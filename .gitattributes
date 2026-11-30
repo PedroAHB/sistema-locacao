@@ -1,0 +1,2 @@
+# Os .bat vao para o GitHub (e saem no ZIP) exatamente como estao aqui: com o fim de linha do Windows, que o cmd exige
+*.bat -text

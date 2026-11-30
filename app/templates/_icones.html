@@ -1,0 +1,16 @@
+{# Ícones do sistema, no mesmo traço do menu lateral (linha de 1,8 px, cor herdada do texto).
+   Uso: {% from "_icones.html" import icone %}  ->  {{ icone("alerta", "aviso") }}
+   Segundo argumento (opcional): aviso | ok | grande. #}
+{% macro icone(nome, classe="") -%}
+<svg class="icone-inline {{ classe }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if nome == "alerta" -%}
+<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>
+{%- elif nome == "globo" -%}
+<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+{%- elif nome == "chave" -%}
+<path d="M14.7 6.3a4 4 0 0 0-5.4 5l-6 6 2.4 2.4 6-6a4 4 0 0 0 5-5.4l-2.7 2.7-2.4-2.4 2.7-2.7z"/>
+{%- elif nome == "check" -%}
+<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m22 4-10 10-3-3"/>
+{%- endif -%}
+</svg>
+{%- endmacro %}

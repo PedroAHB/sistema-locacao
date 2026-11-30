@@ -1,0 +1,15 @@
+{# Cartão "Observações" da ficha do contrato: as anotações avulsas escritas no contrato. No contrato antigo (da planilha, que não abre na Calculadora) o cartão aparece sempre,
+   com o botão Editar para escrever ali mesmo; no contrato do sistema só aparece quando há texto (o campo fica no formulário da Calculadora). #}
+<div class="card" id="cartao-observacoes">
+  <h2>Observações</h2>
+  {% if locacao.observacoes %}<p style="white-space:pre-line; margin:0;">{{ locacao.observacoes }}</p>{% else %}<p class="faint u-m0">Nenhuma observação.</p>{% endif %}
+  {% if locacao.origem == 'migrado' %}
+  <details class="u-mt-2">
+    <summary class="btn btn-ghost btn-sm u-clicavel">Editar</summary>
+    <form method="post" action="/locacoes/{{ locacao.id }}/observacoes" class="u-mt-2">
+      <textarea name="observacoes" maxlength="{{ limite_do_campo('observacoes') }}" aria-label="Observações do contrato" placeholder="anotações avulsas deste contrato (até 500 caracteres)">{{ locacao.observacoes or '' }}</textarea>
+      <div class="u-mt-2"><button class="btn btn-primary btn-sm" type="submit">Salvar observações</button></div>
+    </form>
+  </details>
+  {% endif %}
+</div>

@@ -1,0 +1,91 @@
+﻿COMO RECUPERAR OS DADOS DO SISTEMA DE LOCAÇÃO
+=============================================
+
+Este arquivo vai junto com cada cópia para o pendrive. Guarde-o com o backup.
+Leia com calma, do começo, e siga os passos na ordem.
+
+O QUE VOCÊ PRECISA TER EM MÃOS
+  1. O arquivo de backup mais recente (um arquivo terminado em .db, com nome parecido
+     com locacao_pendrive_20261021_094515.db), que está neste pendrive.
+  2. O programa: o arquivo "programa_locacao_....zip", que está neste pendrive
+     (ou o endereço github.com/PedroAHB/sistema-locacao).
+  3. Internet (só para instalar o Python e as peças do programa).
+  4. Um computador com Windows.
+
+IMPORTANTE: tudo o que foi lançado depois da data e hora do backup se perdeu e precisa
+ser lançado de novo. A data e a hora estão no nome do arquivo (AAAAMMDD_HHMMSS).
+
+
+CASO 1: O COMPUTADOR FOI PERDIDO (você está num computador novo)
+----------------------------------------------------------------
+1. Instale o Python. Acesse python.org/downloads, baixe, abra o arquivo e, na primeira
+   tela, MARQUE a caixinha "Add python.exe to PATH". Depois clique em "Install Now".
+
+2. Coloque o programa no computador.
+   - Pelo pendrive: copie o arquivo programa_locacao_....zip para a pasta Documentos,
+     clique nele com o botão direito, escolha "Extrair Tudo..." e depois "Extrair".
+     Vai aparecer uma pasta chamada "locacao". Essa é a pasta do sistema.
+   - Ou pelo GitHub: siga o README, passo 2.1 (Code > Download ZIP).
+
+3. Instale as peças do programa. Abra a pasta do sistema, depois a pasta "Ferramentas"
+   e dê duplo clique em "Preparar Ambiente.bat". Espere aparecer "Pronto." (precisa de
+   internet; leva alguns minutos). Aperte uma tecla para fechar.
+
+4. Restaure o backup. Ainda na pasta "Ferramentas", dê duplo clique em
+   "Restaurar Backup.bat". Uma janela preta abre e pergunta qual backup usar.
+   Digite o caminho do arquivo .db do pendrive. DICA: arraste o arquivo para dentro da
+   janela preta e o caminho aparece sozinho; aperte Enter.
+   Ele confere o arquivo, mostra a data e a hora do backup e pede para você digitar SIM.
+   Digite SIM e aperte Enter. Leva poucos segundos.
+
+5. Abra o sistema: dê duplo clique em "Iniciar Sistema de Locacao.bat" (pasta Ferramentas).
+   Ele abre em poucos segundos.
+   A janela preta NÃO deve mostrar "Senha inicial gerada". Se mostrar, o backup não foi
+   colocado: feche a janela e refaça o passo 4.
+
+6. Entre com o seu usuário e a senha de sempre (as mesmas de antes: elas vieram no
+   backup). Se alguém esqueceu a senha, use "Redefinir Senha.bat" (pasta Ferramentas).
+
+7. Confira: olhe o Dashboard, a lista de Clientes, os Contratos e o Financeiro.
+   Anote a data e a hora do backup. Lance de novo o que foi feito depois dela.
+
+8. Volte a ter proteção no mesmo dia: em Configurações, no quadro Backup, escreva a
+   pasta do pendrive e clique em "Copiar backup para pendrive".
+
+9. Os outros computadores da empresa entram pelo endereço novo, que aparece em
+   Configurações (o "Iniciar Sistema de Locacao.bat" libera a rede sozinho na primeira vez).
+
+
+CASO 2: O COMPUTADOR LIGA, MAS O BANCO DEU PROBLEMA
+---------------------------------------------------
+1. Feche o sistema: feche a janela preta e espere ela sumir.
+
+2. Pasta do sistema > pasta "Ferramentas" > duplo clique em "Restaurar Backup.bat".
+
+3. Ele mostra os 10 backups mais novos, já conferidos. Aperte Enter para usar o mais
+   novo que está "ok", ou digite o número de outro. Digite SIM para confirmar.
+   O banco de agora NÃO é apagado: ele fica na pasta "data" com o nome
+   locacao_com_problema_(data e hora).db.
+
+4. Abra o sistema, confira os dados e lance de novo o que foi feito depois da hora do backup.
+
+
+SE O "Restaurar Backup.bat" NÃO FUNCIONAR (jeito manual)
+--------------------------------------------------------
+1. Feche o sistema.
+2. Abra a pasta "data" (dentro da pasta do sistema).
+3. Renomeie "locacao.db" para "locacao_com_problema.db". Não apague.
+4. APAGUE também os arquivos "locacao.db-wal" e "locacao.db-shm", se existirem.
+   (Este passo é o mais importante: se sobrar um deles, a restauração dá erro ou traz
+   dados misturados do banco antigo.)
+5. Copie o backup escolhido para dentro da pasta "data" e renomeie-o para "locacao.db"
+   (confira que o nome ficou exatamente assim, sem ".db.db").
+6. Abra o sistema.
+
+
+UMA OBSERVAÇÃO SOBRE AS SENHAS
+------------------------------
+Copiar o backup ANTES da primeira abertura (como fazem os passos acima) traz de volta as
+senhas de sempre. Se você abrir o sistema vazio primeiro e depois usar Configurações >
+Importar Backup, valem as senhas NOVAS, mostradas uma única vez na janela preta da
+primeira abertura (anote-as; se perdeu, use "Redefinir Senha.bat").

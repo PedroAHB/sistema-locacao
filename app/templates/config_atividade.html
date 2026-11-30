@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block title %}Atividade do sistema{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Atividade do sistema</h1><div class="desc">Ações sensíveis já registradas — contratos, relatórios e contas a receber excluídos com dinheiro já registrado, contratos marcados como não devolvidos, ajustes manuais do pagamento do contrato (Cortesia, Não aplicável, Não recebido), troca do valor pago de um relatório, backups e trocas de senha — mais recente primeiro. <a href="/config">← Configurações</a></div></div>
+</div>{% if desde %}<p class="faint u-mb-3">Mostrando só o que aconteceu desde {{ desde|data_hora }}. O registro anterior foi guardado em um arquivo, na pasta data\logs\arquivo.</p>{% endif %}
+
+<form class="filter-bar" id="filtro-da-atividade" method="get" action="/config/atividade">
+  <div class="field">
+    <label for="campo-pessoa">Pessoa</label>
+    <select id="campo-pessoa" name="pessoa" data-envia-ao-mudar>
+      <option value="">Todas</option>
+      {% for nome in pessoas %}<option value="{{ nome }}" {{ 'selected' if nome == pessoa }}>{{ nome }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="campo-periodo-atividade">Período</label>
+    <select id="campo-periodo-atividade" name="periodo" data-filtro-periodo>
+      <option value="" {{ 'selected' if not periodo }}>Todos</option>
+      <option value="hoje" {{ 'selected' if periodo == 'hoje' }}>Hoje</option>
+      <option value="semana" {{ 'selected' if periodo == 'semana' }}>Esta semana</option>
+      <option value="mes" {{ 'selected' if periodo == 'mes' }}>Este mês</option>
+      <option value="personalizado" {{ 'selected' if periodo == 'personalizado' }}>Período personalizado</option>
+    </select>
+  </div>
+  <div class="field-inline periodo-custom" style="display:{{ 'flex' if periodo == 'personalizado' else 'none' }}; gap:8px;">
+    <div class="field"><label for="campo-periodo-inicio-atividade">De</label><input id="campo-periodo-inicio-atividade" type="date" name="periodo_inicio" value="{{ periodo_inicio }}" data-envia-ao-mudar></div>
+    <div class="field"><label for="campo-periodo-fim-atividade">Até</label><input id="campo-periodo-fim-atividade" type="date" name="periodo_fim" value="{{ periodo_fim }}" data-envia-ao-mudar></div>
+  </div>
+  <div class="field">
+    <label for="campo-busca-atividade">Procurar no texto</label>
+    <input id="campo-busca-atividade" type="search" name="busca" value="{{ busca }}" placeholder="Número do contrato, nome, valor…" maxlength="100">
+  </div>
+  <button class="btn btn-primary" type="submit">Filtrar</button>
+  {% if filtrado %}<a class="btn btn-ghost" href="/config/atividade">Limpar filtros</a>{% endif %}
+</form>
+{% if filtrado and total_encontradas is defined %}<p class="faint u-mb-3" id="contagem-da-atividade">{{ total_encontradas|milhar }} de {{ total_registradas|milhar }} {{ "registro" if total_registradas == 1 else "registros" }} combinam com o filtro.</p>{% endif %}
+
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Data e hora</th><th>Usuário</th><th>O que aconteceu</th></tr></thead>
+  <tbody>
+  {% for l in linhas %}
+    <tr>
+      <td class="mono u-nowrap">{{ l.data_hora|data_hora }}</td>
+      <td>{{ l.usuario or "—" }}</td>
+      <td>{{ l.mensagem }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="3" class="table-empty">{{ icone("check", "ok") }}{% if filtrado %}Nenhum registro combina com o filtro. Mude a pessoa, o período ou o texto, ou use “Limpar filtros”.{% else %}Nenhuma ação sensível registrada ainda.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if total_encontradas is defined and limite is defined and total_encontradas > limite %}<p class="faint u-mt-3" id="corte-da-atividade">Mostrando os {{ limite|milhar }} mais recentes de {{ total_encontradas|milhar }}. Para ver os mais antigos, escolha um período.</p>{% endif %}
+<script src="/static/js/financeiro-periodo.js"></script>
+{% endblock %}

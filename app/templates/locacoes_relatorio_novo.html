@@ -1,0 +1,359 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% from "_forma_pagamento.html" import campo_forma_pagamento %}
+{% block title %}{{ "Editar relatório" if relatorio else "Novo relatório" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ "Editar relatório — " ~ relatorio.numero if relatorio else "Novo relatório — " ~ (locacao|numero_do_contrato) }}</h1>
+    <div class="desc">{{ locacao.cliente_nome }} · registre um relatório (remessa, devolução, troca ou assistência) deste contrato.</div>
+  </div>
+</div>
+
+<form class="card" id="form-relatorio" method="post" action="{{ '/locacoes/%d/relatorio/%d/editar' % (locacao.id, relatorio.id) if relatorio else '/locacoes/%d/relatorio/novo' % locacao.id }}">{% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
+  <div class="form-grid">
+    <div class="field">
+      <label for="sel-tipo">Tipo</label>
+      <select name="tipo" id="sel-tipo" aria-describedby="ajuda-do-tipo">
+        {% for valor, label in tipos_relatorio.items() %}
+          <option value="{{ valor }}" {{ 'selected' if (relatorio and relatorio.tipo == valor) or (not relatorio and tipo_inicial == valor) }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {# MEL-13: o que o tipo escolhido faz com o equipamento e com a cobrança. As seis frases vêm do servidor; o JavaScript só mostra a do tipo escolhido e esconde as outras. Sem tipo no link, o navegador escolhe o primeiro da lista #}
+      {% set tipo_escolhido = relatorio.tipo if relatorio else (tipo_inicial or (tipos_relatorio|first)) %}
+      {# VEL-01: o estado que o script (relatorio-novo.js, atualizarBlocos) dá a cada bloco para o tipo escolhido. A tela já chega do servidor assim; o script só repete a regra quando o tipo muda, para a tela
+         não pular depois de aberta. A regra dos dois lados é a mesma e o tests/test_relatorio_sem_pulo.py confere que concordam nos seis tipos. #}
+      {% set eh_remessa = tipo_escolhido == 'remessa' %}{% set eh_troca = tipo_escolhido in ('troca_parcial', 'troca_total') %}{% set eh_assistencia = tipo_escolhido == 'assistencia_tecnica' %}
+      <p class="hint u-m0" id="ajuda-do-tipo">{% for valor, frase in ajuda_dos_tipos.items() %}<span data-ajuda-tipo="{{ valor }}"{% if valor == 'assistencia_tecnica' %} id="ajuda-assistencia"{% endif %}{% if valor != tipo_escolhido %} hidden{% endif %}>{{ frase }}</span>{% endfor %}</p>
+    </div>
+    <div class="field">
+      <label for="campo-numero-relatorio">Número do relatório <span class="req">obrigatório</span></label>
+      <input id="campo-numero-relatorio" type="text" name="numero_relatorio" required placeholder="ex.: RD-2026-00458" value="{{ relatorio.numero if relatorio else '' }}" maxlength="{{ limite_do_campo('numero_relatorio') }}">
+    </div>
+    <div class="field">
+      <label for="input-data-hora">Data e hora <span class="req">obrigatório</span></label>
+      <input type="datetime-local" name="data_hora" required id="input-data-hora" value="{{ relatorio.data_hora_devolucao[:16].replace(' ', 'T') if relatorio and relatorio.data_hora_devolucao else '' }}">
+    </div>
+    <div class="field" id="campo-termino-previsto"{% if not eh_remessa %} style="display:none;"{% endif %}>
+      <div class="rotulo-com-ajuda">
+        <label>Término previsto da remessa (opcional)</label>
+        {% call ajuda("ajuda-termino-remessa", "Término previsto da remessa") %}Só para controle — a cobrança usa a data real da devolução, não esta data.{% endcall %}
+      </div>
+      <input type="datetime-local" name="data_hora_prevista_termino" value="{{ relatorio.data_hora_prevista_termino[:16].replace(' ', 'T') if relatorio and relatorio.data_hora_prevista_termino else '' }}">
+    </div>
+    <div class="field{% if eh_remessa %} span-2{% endif %}" id="campo-responsavel">
+      <label for="campo-responsavel-recebimento">Responsável</label>
+      <input id="campo-responsavel-recebimento" type="text" name="responsavel_recebimento" placeholder="quem recebeu/conferiu" value="{{ (relatorio.responsavel_recebimento or '') if relatorio else '' }}" maxlength="{{ limite_do_campo('responsavel_recebimento') }}">
+    </div>
+  </div>
+
+  <div class="section-title">Equipamentos</div>
+  <div class="table-wrap">
+  <table id="tabela-itens"{% if eh_remessa %} class="tipo-remessa"{% elif eh_troca %} class="tipo-troca"{% endif %}>
+    <thead>
+      <tr>
+        <th>Equipamento</th>
+        <th class="num">Com o cliente{% if relatorio %} (sem este relatório){% endif %}</th>
+        <th class="num">Quantidade neste relatório</th>
+        <th class="col-remessa">Período previsto</th>
+        <th class="col-troca">Substituto</th>
+        <th class="col-troca">Nº de patrimônio retirado</th>
+        <th class="col-troca">Nº de patrimônio novo</th>
+        <th class="col-horimetro">Horímetro</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for s in saldo_itens %}
+      <tr data-equip="{{ s.equipamento_id or '' }}">
+        <td>{{ s.nome }}{% if s.numero_controle %} <span class="faint mono">{{ s.numero_controle }}</span>{% endif %}</td>
+        <td class="num mono">{{ s.em_posse }}</td>
+        <td class="num">
+          <input type="hidden" name="locacao_item_id" value="{{ s.item_id }}">
+          <input type="number" name="quantidade" aria-label="Quantidade de {{ s.nome }}" value="{{ s.quantidade_atual if relatorio else 0 }}" min="0"
+                 data-em-posse="{{ s.em_posse }}" style="width:90px; text-align:right;">
+        </td>
+        <td class="col-remessa">
+          <select name="periodo" aria-label="Período de {{ s.nome }}" style="width:120px;">
+            <option value="">—</option>
+            {% for p in periodos %}
+              <option value="{{ p }}" {{ 'selected' if s.periodo_atual == p }}>{{ {'diaria':'Diária','semana':'Semana','quinzena':'Quinzena','mes':'Mês'}[p] }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td class="col-troca">
+          <select name="equipamento_substituto_id" aria-label="Equipamento que entra no lugar de {{ s.nome }}" style="width:160px;">
+            <option value="">— nenhum —</option>
+            {% for e in equipamentos %}
+              <option value="{{ e.id }}" {{ 'selected' if s.substituto_atual == e.id }}>{{ e.nome }}{% if e.categoria %} [{{ e.categoria }}]{% endif %}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td class="col-troca"><input type="text" name="patrimonio_retirado" aria-label="Patrimônio que sai ({{ s.nome }})" value="{{ s.patrimonio_retirado_atual or s.numero_controle or '' }}" style="width:110px;" maxlength="{{ limite_do_campo('patrimonio_retirado') }}"></td>
+        <td class="col-troca"><input type="text" name="patrimonio_novo" aria-label="Patrimônio que entra ({{ s.nome }})" value="{{ s.patrimonio_novo_atual or '' }}" style="width:110px;" maxlength="{{ limite_do_campo('patrimonio_novo') }}"></td>
+        <td class="col-horimetro">
+          {% if s.horimetro_ativo %}
+            <input type="number" step="0.1" min="{{ s.horimetro_atual or 0 }}" name="horimetro_leitura" aria-label="Leitura do horímetro de {{ s.nome }}" style="width:110px;"
+                   placeholder="{{ '%.1f'|format(s.horimetro_atual) if s.horimetro_atual is not none else 'sem leitura' }}"
+                   data-horimetro-atual="{{ s.horimetro_atual if s.horimetro_atual is not none else '' }}">
+          {% else %}
+            <input type="hidden" name="horimetro_leitura" value="">
+            <span class="faint">—</span>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="table-empty">Este contrato não tem itens.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <div id="bloco-remessa-novos" style="{% if not eh_remessa %}display:none; {% endif %}margin-top:16px; padding-top:16px; border-top:1px dashed var(--border);">
+    <button type="button" class="btn btn-accent btn-lg" id="add-linha-novo">+ Adicionar equipamento novo</button>
+    {% call ajuda("ajuda-equipamento-novo", "Adicionar equipamento novo") %}Equipamento que ainda não faz parte deste contrato. Ele passa a valer no contrato daqui para a frente e é cobrado na devolução, pelos dias em que ficar com o cliente.{% endcall %}
+    <div id="linhas-novos" class="u-mt-4"></div>
+    {% if tem_acessorios %}
+    <div class="u-mt-4">
+      <button type="button" class="btn btn-ghost btn-sm" id="add-acessorio-remessa">+ Adicionar acessório</button>
+      {% call ajuda("ajuda-acessorio-da-remessa", "Adicionar acessório") %}Acessório é peça de preço único (ponteira, talhadeira, broca): o valor (quantidade × preço do cadastro) entra no contrato e é cobrado uma vez, junto com a primeira devolução que leva o 1º item do contrato. A peça fica com o cliente: não volta em devolução.{% endcall %}
+      <div id="linhas-acessorios" class="u-mt-3"></div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="form-grid u-mt-4" id="bloco-motivo"{% if not (eh_troca or eh_assistencia) %} style="display:none;"{% endif %}>
+    <div class="field span-2">
+      <label for="campo-motivo" id="label-motivo">{{ 'Problema identificado' if eh_assistencia else 'Motivo da troca' }}</label>
+      <input id="campo-motivo" type="text" name="motivo" placeholder="ex.: equipamento com defeito" value="{{ motivo_atual or '' }}" maxlength="{{ limite_do_campo('motivo') }}">
+    </div>
+  </div>
+
+  <div class="form-grid u-mt-4" id="bloco-assistencia"{% if not eh_assistencia %} style="display:none;"{% endif %}>
+    <div class="field span-2">
+      <label for="campo-causa-provavel">Causa provável</label>
+      <input id="campo-causa-provavel" type="text" name="causa_provavel" value="{{ (relatorio.causa_provavel or '') if relatorio else '' }}" maxlength="{{ limite_do_campo('causa_provavel') }}">
+    </div>
+    <div class="field span-2">
+      <label for="campo-servico-realizado">Serviço realizado</label>
+      <textarea id="campo-servico-realizado" name="servico_realizado" maxlength="{{ limite_do_campo('servico_realizado') }}">{{ (relatorio.servico_realizado or '') if relatorio else '' }}</textarea>
+    </div>
+    <div class="field span-2">
+      <label for="campo-pecas-utilizadas">Peças utilizadas</label>
+      <input id="campo-pecas-utilizadas" type="text" name="pecas_utilizadas" value="{{ (relatorio.pecas_utilizadas or '') if relatorio else '' }}" maxlength="{{ limite_do_campo('pecas_utilizadas') }}">
+    </div>
+    <div class="field span-2">
+      <label for="campo-resultado">Resultado</label>
+      <input id="campo-resultado" type="text" name="resultado" placeholder="ex.: equipamento liberado, funcionando normalmente" value="{{ (relatorio.resultado or '') if relatorio else '' }}" maxlength="{{ limite_do_campo('resultado') }}">
+    </div>
+  </div>
+
+  <div class="valor-comparativo">
+  <div class="grid-valor-comparativo">
+    <div class="subcard">
+      <div class="section-title">Valor contratado</div>
+      <table class="tabela-igual-espacada">
+        <thead>
+          <tr>
+            <th>Equipamento</th><th class="num">Valor</th><th>Período</th>
+            <th class="num">Desconto (R$)</th><th class="num">Acréscimo (R$)</th><th class="num">Frete (R$)</th>{% if locacao.acessorios %}<th class="num">Acessórios (R$)</th>{% endif %}<th class="num">Total</th>
+          </tr>
+        </thead>
+        {# cada célula leva o rótulo da coluna (data-rotulo) e, se está em branco ("—"), a marca celula-vazia: no celular a linha vira um bloco com cada valor ao lado do rótulo e as células em branco somem (DEF-03 da análise do frontend de 16/11/2026) #}
+        <tbody>
+          {% for it in composicao_valor.itens %}
+          {% set periodo = {'diaria':'Diária','semana':'Semana','quinzena':'Quinzena','mes':'Mês'}.get(it.periodo, "—") %}
+          {% set desconto = locacao.desconto|moeda if loop.first and locacao.desconto else "—" %}
+          {% set acrescimo = locacao.acrescimo|moeda if loop.first and locacao.acrescimo else "—" %}
+          {% set frete = locacao.frete|moeda if loop.first and locacao.frete else "—" %}
+          {% set acessorios = locacao.acessorios|moeda if loop.first else "—" %}
+          <tr>
+            <td class="faint">{{ it.nome }}</td>
+            <td class="num mono" data-rotulo="Valor">{{ it.valor_calculado|moeda }}</td>
+            <td data-rotulo="Período"{% if periodo == "—" %} class="celula-vazia"{% endif %}>{{ periodo }}</td>
+            <td class="num mono{{ ' celula-vazia' if desconto == '—' }}" data-rotulo="Desconto (R$)">{{ desconto }}</td>
+            <td class="num mono{{ ' celula-vazia' if acrescimo == '—' }}" data-rotulo="Acréscimo (R$)">{{ acrescimo }}</td>
+            <td class="num mono{{ ' celula-vazia' if frete == '—' }}" data-rotulo="Frete (R$)">{{ frete }}</td>{% if locacao.acessorios %}<td class="num mono{{ ' celula-vazia' if acessorios == '—' }}" data-rotulo="Acessórios (R$)">{{ acessorios }}</td>{% endif %}
+            <td class="num mono" data-rotulo="Total">{{ it.total|moeda }}</td>
+          </tr>
+          {% endfor %}
+          {% if composicao_valor.extra %}
+          <tr>
+            <td class="faint">Remessas e renovações já lançadas</td><td class="num mono" data-rotulo="Valor">{{ composicao_valor.extra|moeda }}</td>
+            <td class="celula-vazia" data-rotulo="Período">—</td><td class="num celula-vazia" data-rotulo="Desconto (R$)">—</td><td class="num celula-vazia" data-rotulo="Acréscimo (R$)">—</td><td class="num celula-vazia" data-rotulo="Frete (R$)">—</td>{% if locacao.acessorios %}<td class="num celula-vazia" data-rotulo="Acessórios (R$)">—</td>{% endif %}
+            <td class="num mono" data-rotulo="Total">{{ composicao_valor.extra|moeda }}</td>
+          </tr>
+          {% endif %}
+          <tr class="u-negrito">
+            <td>Contrato combinado</td><td class="num celula-vazia" data-rotulo="Valor">—</td><td class="celula-vazia" data-rotulo="Período">—</td><td class="num celula-vazia" data-rotulo="Desconto (R$)">—</td><td class="num celula-vazia" data-rotulo="Acréscimo (R$)">—</td><td class="num celula-vazia" data-rotulo="Frete (R$)">—</td>{% if locacao.acessorios %}<td class="num celula-vazia" data-rotulo="Acessórios (R$)">—</td>{% endif %}
+            <td class="num mono" data-rotulo="Total">{{ valor_contrato|moeda }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="subcard">
+      <div class="section-title">Valor calculado
+        <span class="ajuda" tabindex="0" role="img" aria-label="Como o valor calculado funciona" aria-describedby="ajuda-valor-calculado">
+          <span class="ajuda-icone" aria-hidden="true">?</span>
+          <span class="ajuda-texto" role="tooltip" id="ajuda-valor-calculado">O valor da devolução é calculado sozinho pelos dias em que o equipamento ficou com o cliente, contados pela data (entregue dia 20 e devolvido dia 21 = 1 dia, seja qual for a hora), pelos preços do contrato. Depois de salvar, a tela do relatório mostra como foi calculado.</span>
+        </span>
+      </div>
+      <table class="tabela-igual-espacada">
+        <thead>
+          <tr>
+            <th>Equipamento</th><th class="num">Valor</th><th>Período</th>
+            <th class="num">Desconto (R$)</th><th class="num">Acréscimo (R$)</th><th class="num">Frete (R$)</th>{% if locacao.acessorios %}<th class="num">Acessórios (R$)</th>{% endif %}<th class="num">Total</th>
+          </tr>
+        </thead>
+        <tbody id="corpo-valor-calculado">
+          <tr id="linha-sem-calculo"><td colspan="{{ 8 if locacao.acessorios else 7 }}" class="table-empty" id="texto-sem-calculo">Preencha a quantidade neste relatório para ver o valor calculado.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  </div>
+
+  <div class="subcard">
+    <div class="section-title">Valor pago no relatório</div>
+    <div class="resumo-pago" id="resumo-pago">
+      <strong>{{ financeiro.valor_pago|moeda }}</strong> já pago · <strong>{{ financeiro.valor_em_aberto|moeda }}</strong> pendentes, no contrato inteiro
+    </div>
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label for="input-valor-pago">Valor pago (R$)</label>
+        <span class="ajuda" tabindex="0" role="img" aria-label="Sobre o valor pago" aria-describedby="hint-valor-pago">
+          <span class="ajuda-icone" aria-hidden="true">?</span>
+          <span class="ajuda-texto" role="tooltip" id="hint-valor-pago"></span>
+        </span>
+      </div>
+      <input type="number" step="0.01" name="valor_pago" id="input-valor-pago" placeholder="opcional" value="{{ relatorio.valor_pago if relatorio and relatorio.valor_pago is not none else '' }}">
+    </div>
+    <div class="form-grid u-mt-3" id="como-foi-pago">
+      <div class="field">
+        <label for="campo-forma-pagamento">Forma de pagamento</label>
+        {{ campo_forma_pagamento(relatorio.forma_pagamento if relatorio else none, "campo-forma-pagamento") }}
+      </div>
+      <div class="field">
+        <label for="campo-quem-pagou">Quem pagou</label>
+        <input id="campo-quem-pagou" type="text" name="quem_pagou" placeholder="nome de quem fez o pagamento" value="{{ (relatorio.quem_pagou or '') if relatorio else '' }}" maxlength="{{ limite_do_campo('quem_pagou') }}">
+      </div>
+    </div>
+    <details class="u-mt-3" id="parte-em-outra-forma"{% if relatorio and relatorio.parte_outra_forma %} open{% endif %}>
+      <summary class="u-clicavel u-negrito">Uma parte foi paga de outra forma? (opcional)</summary>
+      <div class="form-grid u-mt-2">
+        <div class="field">
+          <label for="campo-parte-outra-forma">Valor pago nessa outra forma (R$)</label>
+          <input id="campo-parte-outra-forma" type="number" step="0.01" min="0" name="parte_outra_forma" placeholder="opcional" value="{{ relatorio.parte_outra_forma if relatorio and relatorio.parte_outra_forma else '' }}">
+        </div>
+        <div class="field">
+          <label for="campo-outra-forma">Outra forma de pagamento</label>
+          {{ campo_forma_pagamento(relatorio.outra_forma_pagamento if relatorio else none, "campo-outra-forma", nome="outra_forma_pagamento") }}
+        </div>
+        <div class="field span-2"><span class="faint">Exemplo: o cliente pagou R$ 1.000,00 no total, R$ 400,00 em PIX e o resto em dinheiro. Em "Valor pago" coloque 1000, em "Forma de pagamento" escolha Dinheiro, e aqui coloque 400 e PIX.</span></div>
+      </div>
+    </details>
+    <label class="aviso-confirmacao">
+      <input type="checkbox" name="confirmar_valor_pago" value="1">
+      <span>Confirmo mesmo se o valor pago for maior que o devido deste relatório</span>
+    </label>
+  </div>
+
+  <div class="form-grid u-mt-4">
+    <div class="field span-2" id="campo-com-defeito"{% if eh_remessa %} style="display:none;"{% endif %}>
+      <label class="checkbox-row"><input type="checkbox" name="com_defeito" value="1" id="caixa-com-defeito" {{ 'checked' if relatorio and relatorio.com_defeito }}> <span>Algum equipamento voltou com defeito (danificado)</span></label>
+      <span class="faint">Descreva o defeito em "Condição dos equipamentos". Quando todo o equipamento do contrato voltar e algum relatório estiver marcado, a situação do contrato passa a ser "Devolvido danificado".</span>
+    </div>
+    <div class="field span-2">
+      <label for="campo-condicao-equipamentos">Condição dos equipamentos</label>
+      <textarea id="campo-condicao-equipamentos" name="condicao_equipamentos" maxlength="{{ limite_do_campo('condicao_equipamentos') }}">{{ (relatorio.condicao_equipamentos or '') if relatorio else '' }}</textarea>
+    </div>
+    <div class="field span-2">
+      <label for="campo-observacoes">Observações</label>
+      <textarea id="campo-observacoes" name="observacoes" maxlength="{{ limite_do_campo('observacoes') }}">{{ (relatorio.observacoes or '') if relatorio else '' }}</textarea>
+    </div>
+  </div>
+
+  <label class="aviso-confirmacao u-mt-3" data-confirma-leitura data-limite-salto="{{ manut.LIMITE_SALTO_HORIMETRO|int }}" style="display:none;">
+    <input type="checkbox" name="confirmar_leitura" value="1">
+    <span>Confirmo esta leitura (passa de {{ manut.LIMITE_SALTO_HORIMETRO|int }} horas acima da última)</span>
+  </label>
+
+  {% include "_excecao_estoque.html" %}
+
+  <input type="hidden" name="confirmar_data_distante" id="confirmar-data-distante" value="">
+
+  <div class="page-actions u-mt-4">
+    <button class="btn btn-primary" type="submit">{{ "Salvar alterações" if relatorio else "Salvar relatório" }}</button>
+    <a class="btn btn-ghost" href="{{ '/locacoes/%d/relatorio/%d' % (locacao.id, relatorio.id) if relatorio else '/locacoes/%d' % locacao.id }}">Cancelar</a>
+  </div>
+</form>
+
+<template id="acessorio-remessa-template">
+  <div class="calc-line calc-acessorio">
+    <input type="hidden" name="acessorio_linha" class="a-linha" value="">
+    <div class="field">
+      <label>Acessório</label>
+      <select name="acessorio_id" class="a-equip"></select>
+    </div>
+    <div class="field">
+      <label>Qtd.</label>
+      <input type="number" name="acessorio_qtd" class="a-qtd" value="1" min="1">
+    </div>
+    <div class="field">
+      <label>Preço unitário</label>
+      <input type="text" class="a-preco mono" value="R$ 0,00" disabled>
+    </div>
+    <div class="field">
+      <label>Valor</label>
+      <input type="text" class="a-valor mono" value="R$ 0,00" disabled>
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm a-remove">✕</button>
+    <div class="a-nota faint" style="display:none; grid-column:1/-1;"></div>
+  </div>
+</template>
+
+<template id="linha-novo-template">
+  <div class="calc-line linha-novo-equip">
+    <div class="field">
+      <label>Equipamento</label>
+      <select name="novo_equipamento_id" class="ln-equip"></select>
+    </div>
+    <div class="field">
+      <label>Qtd.</label>
+      <input type="number" name="nova_quantidade" class="ln-qtd" value="1" min="1">
+    </div>
+    <div class="field">
+      <label>Período</label>
+      <select name="novo_periodo" class="ln-periodo">
+        <option value="diaria">Diária</option>
+        <option value="semana">Semana</option>
+        <option value="quinzena">Quinzena</option>
+        <option value="mes">Mês</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Nº de controle</label>
+      <input type="text" name="novo_numero_controle" class="ln-controle" placeholder="opcional" maxlength="{{ limite_do_campo('novo_numero_controle') }}">
+    </div>
+    <div class="field">
+      <label>Valor</label>
+      <input type="text" class="ln-valor mono" value="R$ 0,00" disabled>
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm ln-remove">✕</button>
+    <div class="ln-aviso" style="display:none; grid-column:1/-1; font-size:var(--fs-sm); color:var(--warn-fg); background:var(--warn-bg); padding:8px 12px; border-radius:6px;"></div>
+  </div>
+</template>
+
+
+<script src="/static/js/patrimonio.js"></script>
+<script src="/static/js/calculo.js"></script>
+<script id="dados-da-pagina" type="application/json">
+{"equipamentos": {{ equip_json|safe }}, "unidades": {{ unidades_json|safe }}, "acessorios": {{ acessorios_json|safe }}, "acessoriosDaRemessa": {{ acessorios_da_remessa_json|safe }}, "locacaoId": {{ locacao.id }}, "temAcessorios": {{ 'true' if locacao.acessorios else 'false' }},
+ "relatorioId": {{ relatorio.id if relatorio else 'null' }},
+ "autoPreencherDevolucaoTotal": {{ 'true' if not relatorio and tipo_inicial == 'devolucao_total' else 'false' }},
+ "valorPagoAlterado": {{ 'true' if relatorio and relatorio.valor_pago is not none else 'false' }},
+ "limiteSemConfirmar": {{ (limite_sem_confirmar|default(''))|tojson }}, "diasAFrente": {{ (dias_a_frente|default(0))|tojson }},
+ "dataSalva": {{ ((relatorio.data_hora_devolucao or '')[:16].replace(' ', 'T') if relatorio else '')|tojson }}}
+</script>
+<script src="/static/js/relatorio-novo.js"></script>
+{% endblock %}

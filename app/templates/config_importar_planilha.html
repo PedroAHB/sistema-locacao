@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% block title %}Importar planilha{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Importar planilha</h1><div class="desc">Traga para o sistema o catálogo de equipamentos, os clientes e as locações antigas que estão numa planilha do Excel. Nada é gravado antes de você conferir e confirmar.</div></div>
+</div>
+
+<div class="card">
+  <h2>1. Baixe a planilha modelo</h2>
+  <p class="faint u-mt-0 u-mb-3">Ela tem uma aba de instruções e três abas para preencher: Catálogo, Clientes e Locações. Preencha só as que precisar e não mude os títulos da primeira linha.</p>
+  <a class="btn btn-ghost u-fit" href="/config/importar-planilha/modelo.xlsx">Baixar a planilha modelo</a>
+</div>
+
+<div class="card">
+  <div class="titulo-com-ajuda">
+    <h2>2. Envie a planilha preenchida</h2>
+    {% call ajuda("ajuda-importar-planilha", "Como a importação funciona") %}O sistema lê a planilha e mostra o que vai entrar, o que já existia e cada problema com a aba e o número da linha. Só depois da sua confirmação um backup é feito e os dados são gravados. Equipamento com o mesmo nome, cliente com o mesmo CPF/CNPJ (ou, sem documento, com o mesmo nome) e contrato com o mesmo número já importado não são duplicados. As locações entram como histórico (contratos encerrados, sem valores); o que não for encontrado vai para a Fila de revisão.{% endcall %}
+  </div>
+  <form method="post" action="/config/importar-planilha/conferir" enctype="multipart/form-data" class="form-grid cols-1">
+    <div class="field">
+      <label for="campo-planilha">Planilha (.xlsx) <span class="req">obrigatório</span></label>
+      <input id="campo-planilha" type="file" name="arquivo" accept=".xlsx" required>
+    </div>
+    <button class="btn btn-primary u-fit" type="submit">Conferir a planilha</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>O que acontece com cada aba</h2>
+  <ul class="u-m0">
+    <li><strong>Catálogo:</strong> cada linha vira um equipamento, com categoria, forma de cobrança e os preços. Equipamento de locação precisa dos quatro preços (0 nos quatro = cortesia).</li>
+    <li><strong>Clientes:</strong> cada linha vira um cliente, com telefones, endereço e documento. CPF/CNPJ inválido não impede a entrada: o texto fica guardado e o cliente entra sem documento.</li>
+    <li><strong>Locações:</strong> as linhas com o mesmo número de contrato formam um contrato. O cliente é achado pelo CPF/CNPJ ou pelo nome; o equipamento, pelo nome do catálogo.</li>
+  </ul>
+</div>
+{% endblock %}

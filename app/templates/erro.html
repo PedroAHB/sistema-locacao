@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ titulo|default('Algo deu errado') }} — Sistema de Locação</title>
+<link rel="icon" type="image/png" href="/static/img/logo.png">
+<script src="/static/js/tema.js"></script>
+<link rel="preload" href="/static/fonts/Inter-Variable.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/erro.css">
+</head>
+<body>
+  <div class="erro-card">
+    <img src="/static/img/logo.png" alt="Sistema de Locação">
+    <h1>{{ titulo|default('Algo deu errado') }}</h1>
+    <p>{{ texto|default('Nada foi perdido — o erro foi registrado para revisão. Tente novamente ou volte ao início.') }}</p>
+    <a class="btn btn-primary" href="/">Voltar ao início</a>
+  </div>
+</body>
+</html>

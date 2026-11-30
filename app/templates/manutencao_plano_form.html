@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% block title %}{{ 'Editar plano' if plano else 'Novo plano preventivo' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ 'Editar plano preventivo' if plano else 'Novo plano de manutenção preventiva' }}</h1>
+    <div class="desc">Defina a regra — por horímetro, por dias em campo, por tempo, por uma data, ou uma combinação (vale o que chegar primeiro).</div>
+  </div>
+  <div class="page-actions"><a class="btn btn-ghost" href="/manutencao/planos">Cancelar</a></div>
+</div>
+
+<form method="post" action="{{ '/manutencao/planos/%d/editar'|format(plano.id) if plano else '/manutencao/planos/novo' }}" class="card">{% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
+  <div class="form-grid">
+    {% if plano %}
+    <div class="field span-2">
+      <label>Equipamento</label>
+      <div><strong>{{ plano.equipamento_nome }}</strong>{% if plano.patrimonio %} — patrimônio <span class="mono">{{ plano.patrimonio }}</span>{% endif %}</div>
+    </div>
+    {% else %}
+    <div class="field">
+      <label for="sel-equip">Equipamento <span class="req">obrigatório</span></label>
+      <select name="equipamento_id" id="sel-equip" required data-foco-inicial>
+        <option value="">Selecione…</option>
+        {% for e in equipamentos %}<option value="{{ e.id }}" {{ 'selected' if sel_equipamento==e.id }}>{{ e.nome }}{% if e.categoria %} — {{ e.categoria }}{% endif %}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field" id="campo-unidade" style="display:none;">
+      <div class="rotulo-com-ajuda">
+        <label>Unidade (patrimônio) <span class="req">obrigatório</span></label>
+        {% call ajuda("ajuda-unidade-do-plano", "Unidade (patrimônio)") %}Para regras por horas, a unidade precisa ter o controle de horímetro ativado (em Equipamentos → Editar).{% endcall %}
+      </div>
+      <select name="unidade_id" id="sel-unidade"></select>
+    </div>
+    {% endif %}
+
+    <div class="field span-2">
+      <label for="campo-nome">Nome do plano <span class="req">obrigatório</span></label>
+      <input id="campo-nome" type="text" name="nome" value="{{ plano.nome if plano else '' }}" list="sugestoes-plano" required placeholder="ex.: Troca de óleo" maxlength="{{ limite_do_campo('nome') }}">
+      <datalist id="sugestoes-plano">{% for s in sugestoes %}<option value="{{ s }}">{% endfor %}</datalist>
+    </div>
+
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label>A cada quantas horas? (horímetro)</label>
+        {% call ajuda("ajuda-intervalo-horas", "A cada quantas horas") %}Só para unidades com controle de horímetro.{% endcall %}
+      </div>
+      <input type="number" step="0.1" min="0.1" name="intervalo_horas" value="{{ plano.intervalo_horas if plano and plano.intervalo_horas is not none else '' }}" placeholder="ex.: 250">
+    </div>
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label>A cada quantos dias em campo?</label>
+        {% call ajuda("ajuda-intervalo-dias-campo", "A cada quantos dias em campo") %}Conta os dias em que a unidade esteve com clientes, pelos contratos — para quem não tem horímetro.{% endcall %}
+      </div>
+      <input type="number" step="1" min="1" name="intervalo_dias_campo" value="{{ plano.intervalo_dias_campo if plano and plano.intervalo_dias_campo is not none else '' }}" placeholder="ex.: 90">
+    </div>
+    <div class="field">
+      <label for="campo-intervalo-meses">A cada quantos meses?</label>
+      <input id="campo-intervalo-meses" type="number" step="1" min="1" name="intervalo_meses" value="{{ plano.intervalo_meses if plano and plano.intervalo_meses is not none else '' }}" placeholder="ex.: 6">
+    </div>
+    <div class="field">
+      <label for="campo-data-limite">Ou numa data específica (uma vez)</label>
+      <input id="campo-data-limite" type="date" name="data_limite" value="{{ plano.data_limite if plano and plano.data_limite else '' }}">
+    </div>
+
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label>Horímetro na última manutenção (h)</label>
+        {% call ajuda("ajuda-base-horimetro", "Horímetro na última manutenção") %}Ex.: se o óleo foi trocado com o horímetro em 1.000 h, digite 1000.{% endcall %}
+      </div>
+      <input type="number" step="0.1" min="0" name="base_horimetro" value="{{ plano.base_horimetro if plano and plano.base_horimetro is not none else '' }}" placeholder="em branco = usa a leitura atual">
+    </div>
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label>Data da última manutenção</label>
+        {% call ajuda("ajuda-base-data", "Data da última manutenção") %}Os meses e os dias em campo passam a contar a partir desta data.{% endcall %}
+      </div>
+      <input type="date" name="base_data" value="{{ plano.base_data if plano else hoje }}" max="{{ hoje }}">
+    </div>
+
+    <div class="field">
+      <label for="campo-aviso-horas">Avisar "próxima" quando faltar (horas)</label>
+      <input id="campo-aviso-horas" type="number" step="0.1" min="0" name="aviso_horas" value="{{ plano.aviso_horas if plano and plano.aviso_horas is not none else '' }}" placeholder="padrão: 10% do intervalo">
+    </div>
+    <div class="field">
+      <label for="campo-aviso-dias">Avisar "próxima" quando faltar (dias)</label>
+      <input id="campo-aviso-dias" type="number" step="1" min="0" name="aviso_dias" value="{{ plano.aviso_dias if plano and plano.aviso_dias is not none else '' }}" placeholder="padrão: 30">
+    </div>
+    <div class="field span-2">
+      <label for="campo-observacoes">Observações</label>
+      <textarea id="campo-observacoes" name="observacoes" maxlength="{{ limite_do_campo('observacoes') }}">{{ plano.observacoes if plano and plano.observacoes else '' }}</textarea>
+    </div>
+  </div>
+  <div class="page-actions u-mt-4">
+    <button class="btn btn-primary" type="submit">Salvar plano</button>
+    <a class="btn btn-ghost" href="/manutencao/planos">Cancelar</a>
+  </div>
+</form>
+
+{% if not plano %}
+<script id="dados-da-pagina" type="application/json">
+{"unidades": {{ unidades_json|safe }}, "unidadeInicial": {{ sel_unidade or 'null' }}}
+</script>
+<script src="/static/js/plano-form.js"></script>
+{% endif %}
+{% endblock %}

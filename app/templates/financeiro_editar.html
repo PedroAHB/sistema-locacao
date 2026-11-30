@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_forma_pagamento.html" import campo_forma_pagamento %}
+{% block title %}Editar conta a {{ 'receber' if tipo == 'receber' else 'pagar' }}{% endblock %}
+{% block content %}
+<div class="page-head form-estreito u-topo">{# mesma largura do card #}
+  <div>
+    <h1>Editar conta a {{ 'receber' if tipo == 'receber' else 'pagar' }}</h1>
+    <div class="desc">{{ conta.cliente_nome if tipo == 'receber' else conta.fornecedor_nome or "—" }}</div>
+  </div>
+</div>
+
+{# o Excluir fica no fim do formulário, à direita, longe do Salvar (PAD-05: em tela de editar o apagar vai para o fim do formulário; em ficha, no topo).
+   A conta automática de um contrato acompanha o contrato e não se exclui (ver excluir_conta_a_receber) #}
+{% set pode_excluir = tipo == 'receber' and not (conta.locacao_id and conta.automatica) %}
+{% if pode_excluir %}
+  {% if recebido %}
+    {% set aviso = 'Atenção: esta conta já recebeu ' ~ (recebido|moeda) ~ '. Se você excluí-la, esse dinheiro vai "desaparecer" do caixa da empresa — o recebimento é apagado do Caixa e dos totais de entradas. Essa ação não pode ser desfeita. Excluir mesmo assim?' %}
+  {% else %}
+    {% set aviso = 'Excluir esta conta a receber permanentemente? Ela não recebeu nenhum pagamento, então nenhum valor sai do caixa. Essa ação não pode ser desfeita.' %}
+  {% endif %}
+{% endif %}
+
+{% set do_contrato = tipo == 'receber' and conta.locacao_id %}
+{% set automatica = do_contrato and conta.automatica %}
+<div class="card form-estreito">
+  {% if automatica %}
+  <p class="faint u-mt-0">
+    Conta automática do
+    <a href="/locacoes/{{ conta.locacao_id }}">contrato {{ conta|numero_do_contrato }}</a>:
+    o valor é o que falta receber dele. Para o cliente pagar só uma parte, <strong>diminua o valor</strong> — esta
+    conta passa a valer o que você digitar e o restante do contrato vira uma nova conta. Para cobrar mais, altere o contrato.
+    Ela não pode ser excluída: acompanha o contrato (para tirá-la, exclua o contrato ou marque-o como Cortesia ou Não aplicável).
+  </p>
+  {% elif do_contrato %}
+  <p class="faint u-mt-0">
+    Conta do
+    <a href="/locacoes/{{ conta.locacao_id }}">contrato {{ conta|numero_do_contrato }}</a>.
+    O valor pode subir só até o que o contrato ainda não tem em conta própria ({{ livre|moeda }}).
+    Se você excluir esta conta, o valor dela volta para a conta automática do contrato.
+  </p>
+  {% endif %}
+  <form method="post" action="/financeiro/{{ tipo }}/{{ conta.id }}/editar" class="form-grid cols-1">
+    {% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
+    <div class="field"><label for="campo-descricao">Descrição</label><input id="campo-descricao" type="text" name="descricao" value="{{ conta.descricao or '' }}" {{ 'readonly' if automatica }} maxlength="{{ limite_do_campo('descricao') }}"></div>
+    <div class="field"><label for="campo-valor">Valor (R$) <span class="req">obrigatório</span></label>
+      <input id="campo-valor" type="number" step="0.01" min="{{ conta.valor_pago if conta.valor_pago else 0.01 }}" {% if automatica %}max="{{ conta.valor }}"{% elif do_contrato %}max="{{ '%.2f'|format(conta.valor + livre) }}"{% endif %} name="valor" value="{{ conta.valor }}" required>
+    </div>
+    <div class="field"><label for="campo-vencimento">Vencimento <span class="req">obrigatório</span></label><input id="campo-vencimento" type="date" name="vencimento" value="{{ conta.vencimento }}" required></div>
+    {% if tipo == 'receber' %}
+      <div class="field"><label for="campo-forma-pagamento">Forma de pagamento</label>{{ campo_forma_pagamento(conta.forma_pagamento, "campo-forma-pagamento", manter_antiga=true) }}</div>
+    {% else %}
+      <div class="field"><label for="campo-categoria">Categoria</label><input id="campo-categoria" type="text" name="categoria" value="{{ conta.categoria or '' }}" maxlength="{{ limite_do_campo('categoria') }}"></div>
+    {% endif %}
+    {% if conta.valor_pago %}
+      <div class="field"><span class="faint">Já pago: {{ conta.valor_pago|moeda }} — o valor não pode ficar menor que isso.</span></div>
+    {% endif %}
+    <div class="page-actions u-centro">
+      <button class="btn btn-primary" type="submit">Salvar</button>
+      <a class="btn btn-ghost" href="{{ voltar }}">Cancelar</a>
+      {% if pode_excluir %}
+      {# vermelho, no canto direito da fileira do Salvar; o botão envia o formulário de baixo (atributo form=): um formulário não pode ficar dentro de outro #}
+      <button class="btn btn-danger btn-canto-direito" type="submit" form="form-excluir-conta" data-confirma="{{ aviso }}">Excluir</button>
+      {% endif %}
+    </div>
+  </form>
+  {% if pode_excluir %}
+  <form id="form-excluir-conta" method="post" action="/financeiro/receber/{{ conta.id }}/excluir"><input type="hidden" name="confirmar_exclusao" value="1"></form>
+  {% endif %}
+</div>
+{% endblock %}

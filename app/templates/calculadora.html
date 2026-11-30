@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% block title %}{{ "Editar contrato" if locacao else "Novo contrato" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ "Editar contrato" if locacao else "Novo contrato" }}</h1>
+    <div class="desc">Monte os itens do contrato — o valor é calculado a partir da tabela de preços vigente. Desconto, acréscimo e frete são sempre manuais.</div>
+  </div>
+</div>
+
+<form class="card" method="post" action="{{ '/calculadora/%d/editar'|format(locacao.id) if locacao else '/calculadora/gerar' }}" id="calc-form">{% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
+  <div class="form-grid">
+    <div class="field span-2">
+      <label>Cliente <span class="req">obrigatório</span></label>
+      <input type="text" id="cliente-busca" autocomplete="off" placeholder="Buscar por nome, apelido, CPF/CNPJ..."
+             value="{{ cliente.nome if cliente else '' }}" data-restaurar="sem-eventos">
+      <input type="hidden" name="cliente_id" id="cliente-id" value="{{ cliente.id if cliente else '' }}" required>
+      <div id="cliente-resultados" style="position:relative;"></div>
+    </div>
+    {% if cliente and cliente.restricao and not locacao %}
+    {# cliente com restrição (chegou pelo link da ficha dele): só segue com uma exceção autorizada e registrada #}
+    <div class="field span-2 aviso-restricao" id="bloco-excecao" data-cliente="{{ cliente.id }}"
+         style="border:1px solid var(--warn-fg); background:var(--warn-bg); border-radius:8px; padding:12px 16px;">
+      <strong class="u-cor-aviso">Cliente com restrição — não alugar novamente</strong>
+      {% if cliente.restricao_motivo %}<div class="faint u-mt-1">Motivo da restrição: {{ cliente.restricao_motivo }}</div>{% endif %}
+      <label class="u-flex u-gap-2 u-centro u-mt-3 u-normal">
+        <input type="checkbox" name="excecao_restricao" value="1" id="excecao-restricao" required>
+        Autorizo alugar mesmo assim (exceção)
+      </label>
+      <input type="text" name="excecao_motivo" id="excecao-motivo" aria-label="Motivo da exceção" required minlength="5" class="u-mt-2"
+             placeholder="Motivo da exceção — fica registrado no contrato, com o seu nome e a data" maxlength="{{ limite_do_campo('excecao_motivo') }}">
+    </div>
+    {% endif %}
+    <div class="field">
+      <label for="campo-numero-contrato">Número do contrato <span class="req">obrigatório</span></label>
+      <input id="campo-numero-contrato" type="text" name="numero_contrato" required placeholder="ex.: 2026-00458" value="{{ locacao.numero_contrato if locacao and locacao.numero_contrato else '' }}" maxlength="{{ limite_do_campo('numero_contrato') }}">
+    </div>
+    <div class="field span-2">
+      <div class="rotulo-com-ajuda">
+        <label>Endereço da obra / local</label>
+        {% call ajuda("ajuda-endereco-obra", "Endereço da obra / local") %}Também serve para identificar a obra/local — é por esses campos que o filtro "Obra/local" da lista de contratos busca.{% endcall %}
+      </div>
+      <div class="endereco-obra">
+        <input type="text" name="obra_rua" aria-label="Rua e número da obra" placeholder="Rua e número" value="{{ obra.rua if obra else '' }}" maxlength="{{ limite_do_campo('obra_rua') }}">
+        <input type="text" name="obra_bairro" aria-label="Bairro da obra" placeholder="Bairro" value="{{ obra.bairro if obra else '' }}" maxlength="{{ limite_do_campo('obra_bairro') }}">
+        <input type="text" name="obra_cidade" aria-label="Cidade da obra" placeholder="Cidade" value="{{ obra.cidade if obra else '' }}" maxlength="{{ limite_do_campo('obra_cidade') }}">
+        <input type="text" name="obra_uf" aria-label="UF da obra" placeholder="UF" maxlength="2" style="text-transform:uppercase;" value="{{ obra.uf if obra else '' }}">
+      </div>
+    </div>
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label for="campo-entrega">Entrega ou cliente retira?</label>
+        {% call ajuda("ajuda-entrega", "Entrega ou cliente retira") %}Diz como o equipamento chega ao cliente e como volta. Só serve para o quadro "Hoje e amanhã" do Dashboard separar quem leva e quem busca: não muda valor, estoque nem prazo. Pode ficar em branco.{% endcall %}
+      </div>
+      <select name="entrega" id="campo-entrega">
+        <option value=""{{ " selected" if locacao and not locacao.entrega }}>Não informado</option>
+        {% for chave, rotulo in modos_de_entrega %}
+        <option value="{{ chave }}"{{ " selected" if (locacao.entrega if locacao else "entrega") == chave }}>{{ rotulo }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="data-hora-inicio">Início do contrato <span class="req">obrigatório</span></label>
+      <input type="datetime-local" name="data_hora_inicio" required id="data-hora-inicio" value="{{ (locacao.data_hora_inicio or '')|replace(' ', 'T') }}">
+      {% if locacao and devolucoes_cobradas %}
+      <div class="hint">Este contrato já tem {{ devolucoes_cobradas|plural("devolução lançada", "devoluções lançadas") }}: mudar o início recalcula a cobrança delas.</div>
+      {% endif %}
+    </div>
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label>Término previsto <span class="req">obrigatório</span></label>
+        {% call ajuda("ajuda-termino-previsto", "Término previsto") %}Passando do prazo com equipamento ainda com o cliente, o contrato aparece como "Pendente de devolução". Ele só se encerra quando todo o equipamento voltar (o sistema o encerra sozinho). Remessas, devoluções e trocas são lançadas depois, na tela do contrato, em "+ Novo relatório".{% endcall %}
+      </div>
+      <input type="datetime-local" name="data_hora_termino_prevista" required id="data-hora-termino" value="{{ (locacao.data_devolucao_prevista or '')|replace(' ', 'T') }}">
+    </div>
+  </div>
+
+  <div class="section-title">Itens
+    {% if locacao %}
+    {% call ajuda("ajuda-itens-do-contrato", "Itens") %}O preço combinado no contrato é mantido nos itens que você não alterar — só itens novos, ou com equipamento ou período trocado, usam o preço do catálogo de hoje. Itens que já estão em relatórios (remessa, devolução, troca) ficam só para leitura (só o número de patrimônio pode ser corrigido): para mudar a quantidade deles, lance um relatório.{% endcall %}
+    {% endif %}
+  </div>
+  <div id="linhas"></div>
+  <button type="button" class="btn btn-ghost btn-sm" id="add-linha">+ Adicionar item</button>
+
+  {% if tem_acessorios %}
+  <div class="section-title u-mt-4">Acessórios
+    {% call ajuda("ajuda-acessorios-do-contrato", "Acessórios") %}Acessórios são peças de preço único (ponteiras, talhadeiras, brocas): o valor entra no contrato e é cobrado uma vez só, junto com a primeira devolução que leva o 1º item. A peça fica com o cliente e não volta em devolução. Para levar mais acessórios depois, use uma remessa.{% if locacao %} O preço combinado é mantido nos acessórios que você não trocar.{% endif %}{% endcall %}
+  </div>
+  <div id="acessorios"></div>
+  <button type="button" class="btn btn-ghost btn-sm" id="add-acessorio">+ Adicionar acessório</button>
+  {% endif %}
+
+  <div class="calc-total">
+    <div class="row"><div class="l">Subtotal</div><div class="v" id="v-subtotal">R$ 0,00</div></div>
+    <div class="row" id="linha-acessorios" style="display:none;"><div class="l">Acessórios</div><div class="v" id="v-acessorios">R$ 0,00</div></div>
+  </div>
+  <div class="form-grid cols-3 u-mt-3 u-fim">
+    <div class="field"><div class="rotulo-com-ajuda"><label for="desconto">Desconto (R$)</label>{% call ajuda("ajuda-desconto", "Desconto, acréscimo e frete") %}Desconto, acréscimo e frete são digitados por você e entram uma vez só no contrato. Nenhum dos três pode ser negativo. Um desconto de 30% ou mais do valor dos itens pede uma confirmação antes de salvar.{% endcall %}</div><input type="number" step="0.01" min="0" name="desconto" id="desconto" value="{{ locacao.desconto if locacao else 0 }}"></div>
+    <div class="field"><label for="acrescimo">Acréscimo (R$)</label><input type="number" step="0.01" min="0" name="acrescimo" id="acrescimo" value="{{ locacao.acrescimo if locacao else 0 }}"></div>
+    <div class="field"><label for="frete">Frete (R$)</label><input type="number" step="0.01" min="0" name="frete" id="frete" value="{{ locacao.frete if locacao else 0 }}"></div>
+  </div>
+  <input type="hidden" name="confirmar_desconto" id="confirmar-desconto" value="">
+  <input type="hidden" name="confirmar_inicio_distante" id="confirmar-inicio-distante" value="">
+  <div class="calc-total">
+    <div class="row grand"><div class="l">Total</div><div class="v" id="v-total">R$ 0,00</div></div>
+  </div>
+  <div id="aviso-valores" style="display:none; margin-top:8px; font-size:var(--fs-sm); padding:8px 12px; border-radius:6px;"></div>
+  {% if locacao and locacao.valor_original is not none %}
+  <div class="calc-diferenca" id="bloco-diferenca">
+    <div class="row"><div class="l">Valor atual do contrato</div><div class="v" id="v-atual">R$ 0,00</div></div>
+    <div class="row"><div class="l">Diferença ao salvar</div><div class="v" id="v-diferenca">R$ 0,00</div></div>
+  </div>
+  {% endif %}
+
+  {% include "_excecao_estoque.html" %}
+
+  <div class="field span-2 u-mt-4">
+    <label for="campo-observacoes">Observações</label>
+    <textarea id="campo-observacoes" name="observacoes" maxlength="{{ limite_do_campo('observacoes') }}" placeholder="opcional: anotações avulsas deste contrato (até 500 caracteres)">{{ (locacao.observacoes or '') if locacao else '' }}</textarea>
+  </div>
+
+  <div class="page-actions u-mt-4 u-centro">
+    <button class="btn btn-primary" type="submit">{{ "Salvar alterações" if locacao else "Gerar contrato" }}</button>
+    {% if locacao %}<a class="btn btn-ghost" href="/locacoes/{{ locacao.id }}">Cancelar</a>{% endif %}
+  </div>
+</form>
+
+<template id="linha-template">
+  <div class="calc-line">
+    <input type="hidden" name="item_id" class="l-item-id" value="">
+    <div class="field">
+      <label>Equipamento</label>
+      <select name="equipamento_id" class="l-equip"></select>
+    </div>
+    <div class="field">
+      <label>Qtd.</label>
+      <input type="number" name="quantidade" class="l-qtd" value="1" min="1">
+    </div>
+    <div class="field">
+      <label>Período</label>
+      <select name="periodo" class="l-periodo">
+        <option value="diaria">Diária</option>
+        <option value="semana">Semana</option>
+        <option value="quinzena">Quinzena</option>
+        <option value="mes">Mês</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Valor</label>
+      <input type="text" class="l-valor mono" value="R$ 0,00" disabled>
+    </div>
+    <div class="field">
+      <label>Nº de controle</label>
+      <input type="text" name="numero_controle" class="l-controle" placeholder="opcional" maxlength="{{ limite_do_campo('numero_controle') }}">
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm l-remove">✕</button>
+    <div class="l-horimetro" style="display:none; grid-column:1/-1;"></div>
+    <div class="l-aviso" style="display:none; grid-column:1/-1; font-size:var(--fs-sm); color:var(--warn-fg); background:var(--warn-bg); padding:8px 12px; border-radius:6px;"></div>
+    <div class="l-nota faint" style="display:none; grid-column:1/-1;"></div>
+  </div>
+</template>
+
+<template id="acessorio-template">
+  <div class="calc-line calc-acessorio">
+    <input type="hidden" name="acessorio_linha" class="a-linha" value="">
+    <div class="field">
+      <label>Acessório</label>
+      <select name="acessorio_id" class="a-equip"></select>
+    </div>
+    <div class="field">
+      <label>Qtd.</label>
+      <input type="number" name="acessorio_qtd" class="a-qtd" value="1" min="1">
+    </div>
+    <div class="field">
+      <label>Preço unitário</label>
+      <input type="text" class="a-preco mono" value="R$ 0,00" disabled>
+    </div>
+    <div class="field">
+      <label>Valor</label>
+      <input type="text" class="a-valor mono" value="R$ 0,00" disabled>
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm a-remove">✕</button>
+    <div class="a-nota faint" style="display:none; grid-column:1/-1;"></div>
+  </div>
+</template>
+
+<template id="linha-protegida-template">
+  <div class="calc-line" data-protegido="1">
+    <input type="hidden" name="item_id" class="l-item-id" value="">
+    <input type="hidden" name="equipamento_id" class="l-equip">
+    <input type="hidden" name="quantidade" class="l-qtd">
+    <input type="hidden" name="periodo" class="l-periodo">
+    <div class="field"><label>Equipamento</label><input type="text" class="l-nome" disabled></div>
+    <div class="field"><label>Qtd. contratada</label><input type="text" class="l-contratado" disabled></div>
+    <div class="field"><label>Período</label><input type="text" class="l-periodo-nome" disabled></div>
+    <div class="field"><label>Valor</label><input type="text" class="l-valor mono" disabled></div>
+    <div class="field">
+      <label>Nº de controle</label>
+      <input type="text" name="numero_controle" class="l-controle" placeholder="opcional" maxlength="{{ limite_do_campo('numero_controle') }}">
+    </div>
+    <span class="pill pill-muted" style="align-self:center;">Somente leitura</span>
+    <div class="l-horimetro" style="display:none; grid-column:1/-1;"></div>
+    <div class="l-nota faint" style="grid-column:1/-1;">Este item já aparece em relatórios (remessa, devolução ou troca): quantidade e período só mudam por um relatório. O número de controle pode ser corrigido aqui.</div>
+  </div>
+</template>
+
+<script src="/static/js/patrimonio.js"></script>
+<script src="/static/js/calculo.js"></script>
+<script id="dados-da-pagina" type="application/json">
+{"equipamentos": {{ equip_json|safe }}, "itensExistentes": {{ itens_json|safe }}, "parados": {{ parados_json|safe }}, "unidades": {{ unidades_json|safe }},
+ "acessorios": {{ acessorios_json|safe }}, "acessoriosExistentes": {{ acessorios_existentes_json|safe }},
+ "valorAtual": {{ locacao.valor_original if locacao and locacao.valor_original is not none else 'null' }}, "descontoAlto": {{ desconto_alto }},
+ "devolucoesCobradas": {{ devolucoes_cobradas or 0 }},
+ "inicioAtual": {{ ((locacao.data_hora_inicio or '')|replace(' ', 'T') if locacao else '')|tojson }},
+ "descontoAtual": {{ (locacao.desconto or 0) if locacao else 'null' }},
+ "limiteInicio": {{ (limite_inicio_sem_confirmar|default(''))|tojson }}}
+</script>
+<script src="/static/js/calculadora.js"></script>
+{% endblock %}

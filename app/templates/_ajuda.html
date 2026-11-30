@@ -1,0 +1,10 @@
+{# Ícone "?" com a explicação numa dica (aparece ao passar o mouse, ao focar pelo teclado ou ao tocar).
+   Serve para tirar da tela os textos explicativos de um campo ou de um título de cartão, sem perder o texto.
+
+   Uso (o texto da dica vai entre o call e o endcall, exatamente como estava na tela):
+     {% from "_ajuda.html" import ajuda %}
+     <div class="rotulo-com-ajuda"><label>Campo</label>{% call ajuda("ajuda-campo", "Campo") %}Texto.{% endcall %}</div>
+   O primeiro argumento é um id único na página; o segundo é o nome do campo/título, só para leitores de tela. #}
+{% macro ajuda(id, titulo) -%}
+<span class="ajuda" tabindex="0" role="img" aria-label="Ajuda sobre {{ titulo }}" aria-describedby="{{ id }}"><span class="ajuda-icone" aria-hidden="true">?</span><span class="ajuda-texto" role="tooltip" id="{{ id }}">{{ caller() }}</span></span>
+{%- endmacro %}

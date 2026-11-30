@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_manutencao_macros.html" import pill_situacao %}
+{% block title %}Planos preventivos{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Planos de manutenção preventiva</h1>
+    <div class="desc">Regras como "troca de óleo a cada 250 horas" ou "inspeção geral a cada 6 meses" — o sistema avisa sozinho quando chegam perto do limite.</div>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-accent" href="/manutencao/planos/novo">+ Novo plano</a>
+    <a class="btn btn-ghost" href="/manutencao">Painel</a>
+  </div>
+</div>
+
+<form class="filter-bar" method="get" action="/manutencao/planos">
+  <div class="field grow"><label for="campo-q">Buscar</label><input id="campo-q" type="search" name="q" value="{{ q }}" placeholder="Equipamento, patrimônio ou nome do plano"></div>
+  <div class="field">
+    <label for="campo-situacao">Situação</label>
+    <select id="campo-situacao" name="situacao" data-envia-ao-mudar>
+      <option value="">Todas</option>
+      {% for chave, rotulo in manut.SITUACAO_PLANO_LABELS.items() %}
+      <option value="{{ chave }}" {{ 'selected' if situacao==chave }}>{{ rotulo }}{% if contagem.get(chave) %} ({{ contagem[chave] }}){% endif %}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="btn btn-primary" type="submit">Buscar</button>
+</form>
+
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Equipamento</th><th>Plano</th><th>Regra</th><th class="num">Uso atual</th><th class="num">Limite</th><th>Situação</th><th></th></tr></thead>
+  <tbody>
+  {% for p in planos %}
+    {% set av = p.avaliacao %}
+    <tr>
+      <td>
+        {% if p.unidade_id %}<a href="/equipamentos/{{ p.equipamento_id }}/unidades/{{ p.unidade_id }}">{{ p.equipamento_nome }}</a>{% else %}<a href="/equipamentos/{{ p.equipamento_id }}/editar">{{ p.equipamento_nome }}</a>{% endif %}
+        {% if p.patrimonio %}<div class="faint mono">patrimônio {{ p.patrimonio }}</div>{% endif %}
+      </td>
+      <td>{{ p.nome }}<div class="faint">{{ av.mensagem }}</div></td>
+      <td class="faint">
+        {% if p.intervalo_horas %}a cada {{ p.intervalo_horas|horas }}<br>{% endif %}
+        {% if p.intervalo_dias_campo %}a cada {{ p.intervalo_dias_campo }} {{ 'dia' if p.intervalo_dias_campo == 1 else 'dias' }} em campo<br>{% endif %}
+        {% if p.intervalo_meses %}a cada {{ p.intervalo_meses }} {{ 'mês' if p.intervalo_meses == 1 else 'meses' }}<br>{% endif %}
+        {% if p.data_limite %}até {{ p.data_limite|data }}{% endif %}
+      </td>
+      <td class="num mono">{% if av.horimetro_atual is not none %}{{ av.horimetro_atual|horas }}{% elif av.dias_em_campo is not none %}{{ av.dias_em_campo }} {{ 'dia' if av.dias_em_campo == 1 else 'dias' }} em campo{% else %}—{% endif %}</td>
+      <td class="num mono">{{ p.limite_texto }}</td>
+      <td>{{ pill_situacao(av.situacao) }}</td>
+      <td class="actions">
+        {% if p.ativo %}<a class="btn btn-ghost btn-sm" href="/manutencao/os/nova?plano_id={{ p.id }}">Abrir OS</a>{% endif %}
+        <a class="btn btn-ghost btn-sm" href="/manutencao/planos/{{ p.id }}/editar">Editar</a>
+        <form method="post" action="/manutencao/planos/{{ p.id }}/inativar" class="u-inline"
+              data-confirma="Confirma {{ 'inativar' if p.ativo else 'reativar' }} este plano?">
+          <button class="btn btn-ghost btn-sm" type="submit">{{ 'Inativar' if p.ativo else 'Reativar' }}</button>
+        </form>
+        <form method="post" action="/manutencao/planos/{{ p.id }}/excluir" class="u-inline" data-confirma="Excluir este plano? As ordens de serviço já feitas continuam no histórico.">
+          <button class="btn btn-danger btn-sm" type="submit">Excluir</button>
+        </form>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="table-empty">Nenhum plano preventivo cadastrado. Use "+ Novo plano" para criar o primeiro.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

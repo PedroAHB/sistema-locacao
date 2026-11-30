@@ -1,0 +1,106 @@
+{# Peças reutilizadas pelas telas de Manutenção (painel, OS, planos, histórico do equipamento/unidade, dashboard). #}
+
+{% macro pill_os(status) -%}
+<span class="pill {{ manut.PILL_STATUS_OS.get(status, 'pill-muted') }}">{{ manut.STATUS_OS.get(status, status) }}</span>
+{%- endmacro %}
+
+{% macro pill_tipo(tipo) -%}
+<span class="pill pill-muted">{{ manut.TIPOS_OS.get(tipo, tipo) }}</span>
+{%- endmacro %}
+
+{% macro pill_prioridade(prioridade) -%}
+<span class="pill {{ manut.PILL_PRIORIDADE.get(prioridade, 'pill-muted') }}">{{ manut.PRIORIDADES.get(prioridade, prioridade) }}</span>
+{%- endmacro %}
+
+{% macro pill_situacao(situacao) -%}
+<span class="pill {{ manut.PILL_SITUACAO_PLANO.get(situacao, 'pill-muted') }}">{{ manut.SITUACAO_PLANO_LABELS.get(situacao, situacao) }}</span>
+{%- endmacro %}
+
+{# Tabela "Manutenções que exigem atenção": planos vencidos e próximos, do mais urgente ao menos. #}
+{% macro tabela_atencao(itens, vazio="Nenhuma manutenção vencida ou próxima do vencimento.") %}
+{% if itens %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Equipamento</th><th>Manutenção</th><th class="num">Uso atual</th><th class="num">Limite</th><th>Situação</th><th></th></tr></thead>
+  <tbody>
+  {% for p in itens %}
+    <tr>
+      <td>
+        {% if p.unidade_id %}<a href="/equipamentos/{{ p.equipamento_id }}/unidades/{{ p.unidade_id }}">{{ p.equipamento_nome }}</a>
+        {% else %}<a href="/equipamentos/{{ p.equipamento_id }}/editar">{{ p.equipamento_nome }}</a>{% endif %}
+        {% if p.patrimonio %}<div class="faint mono">patrimônio {{ p.patrimonio }}</div>{% endif %}
+      </td>
+      <td>{{ p.nome }}<div class="faint">{{ p.avaliacao.mensagem }}</div></td>
+      <td class="num mono">{% if p.avaliacao.horimetro_atual is not none %}{{ p.avaliacao.horimetro_atual|horas }}{% elif p.avaliacao.dias_em_campo is not none %}{{ p.avaliacao.dias_em_campo }} {{ 'dia' if p.avaliacao.dias_em_campo == 1 else 'dias' }} em campo{% else %}—{% endif %}</td>
+      <td class="num mono">{{ p.limite_texto }}</td>
+      <td>{{ pill_situacao(p.avaliacao.situacao) }}</td>
+      <td class="actions"><a class="btn btn-ghost btn-sm" href="/manutencao/os/nova?plano_id={{ p.id }}">Abrir OS</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="faint u-m0">{{ vazio }}</p>
+{% endif %}
+{% endmacro %}
+
+{# Linha do tempo de manutenção (ordens de serviço + leituras de horímetro). #}
+{% macro linha_tempo(eventos) %}
+{% if eventos %}
+<div class="linha-tempo">
+{% for e in eventos %}
+  {% if e.tipo == 'os' %}
+  {% set o = e.os %}
+  <div class="lt-item">
+    <div class="lt-data">{{ o.data_abertura|data }}</div>
+    <div>
+      <div class="lt-titulo">
+        <a href="/manutencao/os/{{ o.id }}">{{ o.numero }}</a>
+        {{ pill_tipo(o.tipo) }} {{ pill_os(o.status) }}
+        {% if o.tipo == 'corretiva' and o.prioridade in ('alta','urgente') %}{{ pill_prioridade(o.prioridade) }}{% endif %}
+        {% if o.patrimonio %}<span class="faint mono u-normal">patrimônio {{ o.patrimonio }}</span>{% endif %}
+        {% if o.quantidade > 1 and not o.unidade_id %}<span class="faint u-normal">{{ o.quantidade }} peças</span>{% endif %}
+      </div>
+      <div>{{ o.problema or "—" }}</div>
+      <div class="lt-detalhes">
+        {% if o.causa %}<div><div class="r">Causa</div>{{ o.causa }}</div>{% endif %}
+        {% if o.servico_realizado %}<div><div class="r">Serviço realizado</div>{{ o.servico_realizado }}</div>{% endif %}
+        {% if o.pecas_utilizadas %}<div><div class="r">Peças utilizadas</div>{{ o.pecas_utilizadas }}</div>{% endif %}
+        {% if o.fornecedor_nome or o.oficina %}<div><div class="r">Fornecedor/oficina</div>{{ o.fornecedor_nome or o.oficina }}</div>{% endif %}
+        {% if o.responsavel %}<div><div class="r">Responsável</div>{{ o.responsavel }}</div>{% endif %}
+        {% if o.horimetro_abertura is not none %}<div><div class="r">Horímetro na abertura</div><span class="mono">{{ o.horimetro_abertura|horas }}</span></div>{% endif %}
+        {% if o.horimetro_conclusao is not none %}<div><div class="r">Horímetro na conclusão</div><span class="mono">{{ o.horimetro_conclusao|horas }}</span></div>{% endif %}
+        {% if o.data_conclusao %}<div><div class="r">Concluída em</div>{{ o.data_conclusao|data }}</div>{% endif %}
+        {% if o.custo_total %}<div><div class="r">Custo</div><span class="mono">{{ o.custo_total|moeda }}</span></div>{% endif %}
+        {% if o.observacoes %}<div><div class="r">Observações</div>{{ o.observacoes }}</div>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% else %}
+  {% set l = e.leitura %}
+  <div class="lt-item lt-leitura">
+    <div class="lt-data">{{ l.data_leitura|data }}</div>
+    <div>
+      <div class="lt-titulo">
+        Leitura do horímetro: <span class="mono">{{ l.leitura|horas }}</span>
+        <span class="faint mono u-normal">patrimônio {{ l.patrimonio }}</span>
+        {% if l.origem == 'inicial' %}<span class="pill pill-muted">inicial</span>{% endif %}
+      </div>
+      {% if l.responsavel or l.observacoes %}
+      <div class="faint">{% if l.responsavel %}por {{ l.responsavel }}{% endif %}{% if l.responsavel and l.observacoes %} — {% endif %}{{ l.observacoes or "" }}</div>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+{% endfor %}
+</div>
+{% else %}
+<p class="faint u-m0">Nenhuma manutenção ou leitura registrada ainda.</p>
+{% endif %}
+{% endmacro %}
+
+{# Dias com vírgula decimal; abaixo de 1 dia vira "menos de 1 dia" (OS resolvida no mesmo dia). #}
+{% macro fmt_dias(v) -%}
+{%- if v is none -%}—{%- elif v < 1 -%}menos de 1 dia{%- else -%}{{ v|decimal(1, true) }} {{ 'dia' if v == 1 else 'dias' }}{%- endif -%}
+{%- endmacro %}

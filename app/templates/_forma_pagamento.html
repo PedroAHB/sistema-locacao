@@ -1,0 +1,20 @@
+{# Campo "Forma de pagamento": uma lista com as quatro formas aceitas (as mesmas de app/validacao.py), em vez de texto livre.
+
+   Uso:
+     {% from "_forma_pagamento.html" import campo_forma_pagamento %}
+     <div class="field"><label>Forma de pagamento</label>{{ campo_forma_pagamento(conta.forma_pagamento) }}</div>
+   `nome` é o nome do campo no formulário (padrão "forma_pagamento"; use outro quando a mesma tela tem duas listas, como o pagamento dividido do relatório).
+   `atual` é a forma que já está gravada (deixa a lista marcada nela). `manter_antiga` vale só ao corrigir um registro: uma
+   forma de antes da lista (como "Cartão de crédito") aparece como mais uma opção, para poder ser mantida. #}
+{% macro campo_forma_pagamento(atual=none, id=none, manter_antiga=false, nome="forma_pagamento") -%}
+{% set atual = (atual or "")|trim %}
+<select name="{{ nome }}"{% if id %} id="{{ id }}"{% endif %}>
+  <option value="">Não informada</option>
+  {% for forma in formas_de_pagamento %}
+  <option value="{{ forma }}" {{ "selected" if forma|lower == atual|lower }}>{{ forma }}</option>
+  {% endfor %}
+  {% if manter_antiga and atual and atual|lower not in formas_de_pagamento|map("lower")|list %}
+  <option value="{{ atual }}" selected>{{ atual }} (forma antiga)</option>
+  {% endif %}
+</select>
+{%- endmacro %}

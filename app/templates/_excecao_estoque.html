@@ -1,0 +1,16 @@
+{# Exceção de estoque (ACH-15): contrato, remessa ou troca acima do estoque livre só segue com a caixa "Confirmo que passa do estoque" marcada e
+   um motivo escrito (fica registrado na Atividade, com o seu nome). O bloco fica escondido (e os campos desligados, para não irem no envio) até
+   a tela detectar o excesso (excecaoEstoque(true), nas telas que calculam o estoque) ou o servidor recusar (?estoque=1 no endereço). #}
+{% set forcado = request.query_params.get('estoque') %}
+<div id="bloco-excecao-estoque" data-servidor="{{ 1 if forcado else 0 }}" class="aviso-restricao"
+     style="{{ '' if forcado else 'display:none; ' }}margin-top:16px; border:1px solid var(--warn-fg); background:var(--warn-bg); border-radius:8px; padding:12px 16px;">
+  <strong class="u-cor-aviso">Passa do estoque livre agora</strong>
+  <div class="faint u-mt-1">A quantidade pedida é maior do que está livre (em contratos abertos e em manutenção). Para seguir mesmo assim, confirme e explique o motivo: fica registrado na Atividade, com o seu nome.</div>
+  <label class="u-flex u-gap-2 u-centro u-mt-3 u-normal">
+    <input type="checkbox" name="confirmar_estoque" value="1" id="confirmar-estoque" {{ 'required' if forcado else 'disabled' }}>
+    Confirmo que passa do estoque
+  </label>
+  <input type="text" name="motivo_estoque" id="motivo-estoque" aria-label="Motivo para passar do estoque" minlength="5" maxlength="{{ limite_do_campo('motivo_estoque') }}" class="u-mt-2" {{ 'required' if forcado else 'disabled' }}
+         placeholder="Motivo (pelo menos 5 letras) — por exemplo: cliente retira o restante na semana que vem">
+</div>
+<script src="/static/js/excecao-estoque.js"></script>

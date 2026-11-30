@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% from "_indicador.html" import valor_do_indicador %}
+{% block title %}{{ cliente.nome }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ cliente.nome }}</h1>
+    <div class="desc">
+      {{ cliente.tipo_pessoa }} · {{ cliente.cpf_cnpj or "sem documento" }}
+      {% if cliente.origem == 'migrado' %}<span class="pill pill-info">migrado da planilha</span>{% endif %}
+      {% if cliente.restricao %}<span class="pill pill-bad pill-quebra">restrição: {{ cliente.restricao_motivo }}</span>{% endif %}
+      {% if cliente.status_revisao == 'pendente' %}<span class="pill pill-warn">revisão pendente</span>{% endif %}
+      {% if not cliente.ativo %}<span class="pill pill-muted">inativo</span>{% endif %}
+    </div>
+    {% if cliente.inscricao_identidade %}
+    {# o rótulo acompanha o tipo: pessoa física tem identidade, empresa tem inscrição estadual (sem tipo: os dois) #}
+    <div class="desc">{{ {'PF': 'Identidade', 'PJ': 'Inscrição estadual'}.get(cliente.tipo_pessoa, 'Inscrição estadual / Identidade') }}: {{ cliente.inscricao_identidade }}</div>
+    {% endif %}
+    {% if cliente.apelido %}
+    {# o rótulo acompanha o tipo, como o da inscrição acima: pessoa física tem apelido, empresa tem nome fantasia (sem tipo: os dois) #}
+    <div class="desc">{{ {'PF': 'Apelido', 'PJ': 'Nome fantasia'}.get(cliente.tipo_pessoa, 'Apelido ou nome fantasia') }}: {{ cliente.apelido }}</div>
+    {% endif %}
+  </div>
+  <div class="page-actions">
+    {% if cliente.ativo %}
+    <a class="btn btn-ghost" href="/calculadora?cliente_id={{ cliente.id }}">+ Novo contrato{% if cliente.restricao %} (exige autorização){% endif %}</a>
+    {% else %}
+    {# cliente inativo não recebe contrato novo: em vez do botão, o caminho (o botão Reativar fica ao lado, no mesmo grupo de botões) #}
+    <span class="faint" style="align-self:center;">Reative o cliente para alugar</span>
+    {% endif %}
+    <a class="btn btn-ghost" href="/clientes/{{ cliente.id }}/editar">Editar</a>
+    <form method="post" action="/clientes/{{ cliente.id }}/inativar" class="u-inline">
+      <button class="btn btn-danger" type="submit" data-confirma="Confirma {{ 'reativar' if not cliente.ativo else 'inativar' }} este cliente?">
+        {{ "Reativar" if not cliente.ativo else "Inativar" }}
+      </button>
+    </form>
+  </div>
+</div>
+
+{% if cliente.restricao %}
+{# restrição ("não alugar novamente"): entra sozinha ou veio da planilha; quem decide liberar é a pessoa, com um motivo que fica registrado #}
+<details class="card u-mb-4" id="liberar-restricao">
+  <summary><strong>Liberar restrição</strong> <span class="faint">— o cliente volta a alugar sem pedir exceção em cada contrato</span></summary>
+  <form method="post" action="/clientes/{{ cliente.id }}/liberar-restricao" class="form-grid u-mt-3">
+    <div class="field span-2">
+      <label for="motivo-liberacao">Motivo da liberação <span class="req">obrigatório</span></label>
+      <input id="motivo-liberacao" type="text" name="motivo" required maxlength="{{ limite_do_campo('motivo') }}" placeholder="Ex.: pagou a dívida em 10/10, liberado pela diretoria">
+      <span class="hint">Fica registrado na Atividade, com o seu nome e a data. Restrição atual: {{ cliente.restricao_motivo or "sem motivo registrado" }}.</span>
+    </div>
+    <div class="field span-2">
+      <label class="checkbox-row"><input type="checkbox" name="reativar" value="1" {{ "checked" if not cliente.ativo }}> Reativar o cliente também (ele volta a aparecer na busca e a receber contrato)</label>
+    </div>
+    <div class="field">
+      <button class="btn btn-danger" type="submit" data-confirma="Liberar a restrição de {{ cliente.nome }}? O motivo fica registrado na Atividade.">Liberar restrição</button>
+    </div>
+  </form>
+</details>
+{% endif %}
+
+<div class="grid-3">
+  <div class="card">
+    <h2>Contato</h2>
+    {% for t in telefones %}
+      <div class="tel-linha">
+        <div class="tel-numero">
+          {% if t.whatsapp %}
+          <a href="{{ t.whatsapp }}" target="_blank" rel="noopener">{{ t.texto }}</a>
+          {% else %}
+          {{ t.texto }}
+          {% endif %}
+        </div>
+        <div class="tel-acoes">
+          <details class="tel-editar">
+            <summary class="btn btn-ghost btn-sm">Editar</summary>
+            <form method="post" autocomplete="off" action="/clientes/{{ cliente.id }}/telefone/{{ t.id }}/editar" class="tel-form">
+              <input type="tel" name="telefone" value="{{ t.numero_edit }}" aria-label="Telefone" placeholder="Telefone" required>
+              <input type="text" name="pessoa" value="{{ t.pessoa }}" aria-label="Pessoa do telefone (opcional)" placeholder="Pessoa (opcional)" maxlength="{{ limite_do_campo('pessoa') }}">
+              <button class="btn btn-primary btn-sm" type="submit">Salvar</button>
+            </form>
+          </details>
+          <form method="post" action="/clientes/{{ cliente.id }}/telefone/{{ t.id }}/excluir"
+                data-confirma="Excluir este telefone?">
+            <button class="btn btn-danger btn-sm" type="submit">Excluir</button>
+          </form>
+        </div>
+      </div>
+    {% else %}<p class="faint">Nenhum telefone cadastrado. Use “Adicionar telefone”, abaixo.</p>{% endfor %}
+    <form method="post" autocomplete="off" action="/clientes/{{ cliente.id }}/telefone" class="tel-form tel-form-novo so-na-tela">
+      <input type="tel" name="telefone" aria-label="Adicionar telefone" placeholder="Adicionar telefone" required>
+      <input type="text" name="pessoa" aria-label="Pessoa do novo telefone (opcional)" placeholder="Pessoa (opcional)" maxlength="{{ limite_do_campo('pessoa') }}">
+      <button class="btn btn-ghost btn-sm" type="submit">+</button>
+    </form>
+    {% if cliente.endereco or cliente.cep %}<hr class="sep">
+      {% if cliente.endereco %}<div>{{ cliente.endereco }}</div>{% endif %}
+      {# a cidade que já aparece escrita no endereço (ex.: "..., Campinas, SP, CEP: ...") não é repetida embaixo #}
+      {% set cidade_repetida = cliente.cidade and cliente.endereco and (cliente.cidade|lower) in (cliente.endereco|lower) %}
+      {% set cidade_uf = [None if cidade_repetida else cliente.cidade, cliente.uf]|select|join(" ") %}
+      {% if cidade_uf or cliente.cep %}<div class="faint">{{ cidade_uf }}{% if cliente.cep %}{{ " · " if cidade_uf }}CEP {{ cliente.cep }}{% endif %}</div>{% endif %}
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2>Financeiro</h2>
+    <div class="kpi" style="padding:0;">{{ valor_do_indicador(total_aberto|moeda) }}<div class="l">pendente</div></div>
+  </div>
+  <div class="card">
+    <h2>Contratos</h2>
+    <div class="kpi" style="padding:0;"><div class="v">{{ total_locacoes }}</div><div class="l">no histórico</div></div>
+  </div>
+</div>
+
+{# MEL-01: o que o cliente tem agora, sem abrir contrato por contrato (a mesma conta do documento "Equipamentos em campo") #}
+<div class="card" id="com-o-cliente-agora">
+  <h2>Com o cliente agora</h2>
+  {% if com_o_cliente.linhas %}
+  <p class="faint">{{ com_o_cliente.pecas|plural("peça", "peças") }} em {{ com_o_cliente.contratos|plural("contrato", "contratos") }}.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Equipamento</th><th class="num">Quantidade</th><th>Contrato</th><th>Prazo</th></tr></thead>
+    <tbody>
+    {% for r in com_o_cliente.linhas %}
+      <tr>
+        <td>{{ r.equipamento }}</td>
+        <td class="num mono">{{ r.quantidade }}</td>
+        <td class="u-nowrap"><a href="/locacoes/{{ r.locacao_id }}">{{ r.contrato }}</a></td>
+        <td class="u-nowrap">{{ r.prazo|data if r.prazo else "—" }}{% if r.dias_atraso %} <span class="pill pill-bad">{{ r.dias_atraso|plural("dia de atraso", "dias de atraso") }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  {% if com_o_cliente.antigos %}
+  <p class="faint u-mt-3">Contratos antigos, da planilha, marcados como equipamento não devolvido (o sistema não tem a peça por peça deles):</p>
+  <ul style="margin:0; padding-left:var(--sp-5);">
+    {% for a in com_o_cliente.antigos %}<li><a href="/locacoes/{{ a.contrato_id }}">{{ a.contrato }}</a> — {{ a.itens }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if not com_o_cliente.linhas and not com_o_cliente.antigos %}
+  <p class="faint">Nenhum equipamento com este cliente agora.</p>
+  {% endif %}
+</div>
+
+{% if uniao %}
+<div class="card u-borda-aviso" id="aviso-uniao">
+  <h2>Este cadastro foi unido a outro</h2>
+  <p>Em {{ uniao.feito_em|data_hora }}{% if uniao.usuario %}, por {{ uniao.usuario }},{% endif %} ele foi unido ao cadastro <a href="/clientes/{{ uniao.mantido_id }}">{{ uniao.mantido_nome }}</a>: os contratos, as contas a receber e os telefones passaram para lá, e este cadastro ficou inativo.</p>
+  <form method="post" action="/pendencias/unir/{{ uniao.id }}/desfazer" data-confirma="Desfazer a união? O que passou volta para este cadastro, e ele volta a ficar ativo.">
+    <input type="hidden" name="voltar" value="/clientes/{{ cliente.id }}">
+    <button class="btn btn-ghost btn-sm" type="submit">Desfazer a união</button>
+  </form>
+</div>
+{% endif %}
+
+{% if pendencias %}
+<div class="card u-borda-aviso">
+  <h2>Itens para revisão neste cadastro</h2>
+  {% for p in pendencias %}<div class="u-mb-2"><strong>{{ p.motivo }}</strong><div class="faint">{{ p.detalhes }}</div></div>{% endfor %}
+</div>
+{% endif %}
+
+{% if cliente.observacoes %}
+<div class="card"><h2>Observações</h2><p>{{ cliente.observacoes }}</p></div>
+{% endif %}
+
+<div class="card">
+  <h2>Histórico de contratos</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Data</th><th>Contrato</th><th>Relatório</th><th>Situação</th><th class="num">Valor</th><th class="num">Pendente</th><th>Financeiro</th><th></th></tr></thead>
+    <tbody>
+    {% for ll in locacoes_linhas %}
+      {% set l = ll.row %}
+      <tr>
+        <td>{{ l.data_evento|data }}</td>
+        <td>{{ l|numero_do_contrato }}</td>
+        <td class="faint">{{ l.numero_relatorio or "—" }}</td>
+        <td><span class="pill {{ ll.status_label[1] }}">{{ ll.status_label[0] }}</span>{% if ll.row.com_defeito and ll.row.status_efetivo != 'devolvido_danificado' %} <span class="pill pill-warn">com defeito</span>{% endif %}</td>
+        <td class="num mono">{{ ll.valor|moeda if ll.valor is not none else "—" }}</td>
+        <td class="num mono">{{ ll.pendente|moeda if ll.pendente else "—" }}</td>
+        <td><span class="pill {{ financeiro_pill.get(l.status_financeiro, 'pill-muted') }}">{{ financeiro_labels.get(l.status_financeiro, l.status_financeiro) }}</span></td>
+        <td class="actions"><a class="btn btn-ghost btn-sm" href="/locacoes/{{ l.id }}">Abrir</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="table-empty">Nenhum contrato registrado. Para criar o primeiro, use “Novo contrato”.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if pendente_sem_contrato %}
+  {# a conta lançada à parte (sem contrato) não cai em nenhuma linha acima: com esta nota, a soma da coluna Pendente fecha com o cartão Financeiro #}
+  <p class="faint u-mt-3">{{ pendente_sem_contrato|moeda }} {{ "pendente" if pendente_sem_contrato == 1 else "pendentes" }} em contas lançadas à parte, sem contrato (estão no cartão Financeiro, mas em nenhuma linha acima).</p>
+  {% endif %}
+  {% if total_paginas > 1 %}
+  <div class="pagination">
+    {% if pagina > 1 %}<a href="?pagina={{ pagina-1 }}">← anterior</a>{% endif %}
+    <span class="current">página {{ pagina }} de {{ total_paginas }}</span>
+    {% if pagina < total_paginas %}<a href="?pagina={{ pagina+1 }}">próxima →</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

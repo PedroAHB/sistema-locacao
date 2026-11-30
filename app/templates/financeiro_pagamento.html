@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% from "_forma_pagamento.html" import campo_forma_pagamento %}
+{% block title %}{{ 'Registrar recebimento' if tipo == 'receber' else 'Registrar pagamento a fornecedor' }}{% endblock %}
+{% block content %}
+{% set do_contrato = tipo == 'receber' and conta.locacao_id %}
+<div class="page-head">
+  <div>
+    <h1>Registrar pagamento</h1>
+    <div class="desc">{{ (conta.cliente_nome if tipo == 'receber' else conta.fornecedor_nome) or "—" }}{% if do_contrato %} · <a href="/locacoes/{{ conta.locacao_id }}">contrato {{ conta|numero_do_contrato }}</a>{% endif %}</div>
+  </div>
+</div>
+
+<div class="card form-medio">
+  <h2>{{ "De onde vem esta conta" if do_contrato else "Esta conta" }}</h2>
+  {% if composicao %}
+  <table class="compacta" style="width:auto; margin-bottom:12px;">
+    <tbody>
+      {% for it in composicao.itens %}
+      <tr><th scope="row" class="faint">{{ it.nome }}</th><td class="num mono">{{ it.valor_calculado|moeda }}</td></tr>
+      {% endfor %}
+      {% if composicao.desconto %}<tr><th scope="row" class="faint">Desconto</th><td class="num mono">− {{ composicao.desconto|moeda }}</td></tr>{% endif %}
+      {% if composicao.acrescimo %}<tr><th scope="row" class="faint">Acréscimo</th><td class="num mono">+ {{ composicao.acrescimo|moeda }}</td></tr>{% endif %}
+      {% if composicao.frete %}<tr><th scope="row" class="faint">Frete</th><td class="num mono">+ {{ composicao.frete|moeda }}</td></tr>{% endif %}{% for a in composicao.acessorios_itens %}<tr><th scope="row" class="faint">Acessório: {{ a.quantidade }} × {{ a.descricao }}</th><td class="num mono">+ {{ a.valor_total|moeda }}</td></tr>{% endfor %}
+      {% if composicao.extra %}<tr><th scope="row" class="faint">Remessas e renovações já lançadas</th><td class="num mono">+ {{ composicao.extra|moeda }}</td></tr>{% endif %}
+      <tr class="u-negrito"><th scope="row">Contrato combinado</th><td class="num mono">{{ valor_contrato|moeda }}</td></tr>
+    </tbody>
+  </table>
+  <p class="faint u-m0 u-mb-3">{{ financeiro.valor_pago|moeda }} pago no contrato até agora · {{ financeiro.valor_em_aberto|moeda }} pendentes no total dele.</p>
+  <hr class="sep">
+  {% endif %}
+  <table class="compacta" style="width:auto;">
+    <tbody>
+      <tr><th scope="row" class="faint">Descrição</th><td>{{ conta.descricao or "—" }}</td></tr>
+      <tr><th scope="row" class="faint">Vencimento</th><td>{{ conta.vencimento|data }}</td></tr>
+      <tr><th scope="row" class="faint">Valor desta conta</th><td class="num mono">{{ conta.valor|moeda }}</td></tr>
+      {% if conta.valor_pago %}<tr><th scope="row" class="faint">Já pago nesta conta</th><td class="num mono">{{ conta.valor_pago|moeda }}</td></tr>{% endif %}
+      <tr class="u-negrito"><th scope="row">Falta {{ "receber" if tipo == 'receber' else "pagar" }} desta conta</th><td class="num mono">{{ saldo|moeda }}</td></tr>
+    </tbody>
+  </table>
+</div>{% if pagamentos %}
+
+<div class="card form-medio" id="pagamentos-ja-registrados">
+  <h2>Pagamentos já registrados nesta conta</h2>
+  <div class="table-wrap">
+  <table class="compacta">
+    <thead><tr><th>Quando</th><th class="num">Valor</th><th>Forma</th><th>Quem pagou</th></tr></thead>
+    <tbody>
+      {% for p in pagamentos %}
+      <tr><td>{% if ' ' in (p.data or '') %}{{ p.data|data_hora }}{% else %}{{ p.data|data }}{% endif %}</td><td class="num mono">{{ p.valor|moeda }}</td><td>{{ p.forma_pagamento or "—" }}</td><td>{{ p.responsavel or "—" }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="faint u-m0 u-mt-3">Se o sistema deu erro ou ficou sem responder quando você registrou um pagamento, confira aqui se ele já aparece antes de lançar de novo.</p>
+</div>{% endif %}
+
+<div class="card form-medio">
+  <h2>Pagamento</h2>
+  <form method="post" action="/financeiro/{{ tipo }}/{{ conta.id }}/pagamento" class="form-grid">
+    <input type="hidden" name="versao" value="{{ versao }}">
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label>Valor pago (R$) <span class="req">obrigatório</span></label>
+        {% call ajuda("ajuda-valor-pago", "Valor pago") %}Pode ser só uma parte — o restante continua pendente nesta conta.{% endcall %}
+      </div>
+      <input type="number" step="0.01" min="0.01" max="{{ '%.2f'|format(saldo) }}" name="valor" value="{{ '%.2f'|format(saldo) }}" required>
+    </div>
+    <div class="field">
+      <label for="campo-responsavel">Quem pagou</label>
+      <input id="campo-responsavel" type="text" name="responsavel" placeholder="nome de quem fez o pagamento" maxlength="{{ limite_do_campo('responsavel') }}">
+    </div>
+    <div class="field">
+      <label>Forma de pagamento</label>
+      {{ campo_forma_pagamento(conta.forma_pagamento) }}
+    </div>
+    <div class="field">
+      <label for="input-data-hora">Data e hora do pagamento <span class="req">obrigatório</span></label>
+      <input type="datetime-local" name="data_hora" id="input-data-hora" required>
+    </div>
+    <div class="field span-2 u-flex u-gap-2">
+      <button class="btn btn-primary" type="submit">Confirmar pagamento</button>
+      <a class="btn btn-ghost" href="/financeiro?tab={{ tipo }}">Cancelar</a>
+    </div>
+  </form>
+</div>
+
+<script src="/static/js/financeiro-pagamento.js"></script>
+{% endblock %}

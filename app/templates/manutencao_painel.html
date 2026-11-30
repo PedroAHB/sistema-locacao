@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% from "_manutencao_macros.html" import pill_os, pill_tipo, pill_prioridade, tabela_atencao %}
+{% from "_icones.html" import icone %}
+{% block title %}Manutenção{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Manutenção</h1>
+    <div class="desc">Visão geral da frota: o que está parado, o que vence em breve e as ordens de serviço em andamento.</div>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-accent" href="/manutencao/os/nova">+ Nova ordem de serviço</a>
+    <a class="btn btn-ghost" href="/manutencao/planos">Planos preventivos</a>
+    <a class="btn btn-ghost" href="/manutencao/indicadores">Indicadores</a>
+  </div>
+</div>
+
+<div class="manut-kpis">
+  <a class="manut-kpi {{ 'atencao' if resumo.em_manutencao }}" href="/manutencao/os?status=abertas"><div class="v">{{ resumo.em_manutencao }}</div><div class="l">equipamentos em manutenção</div></a>
+  <a class="manut-kpi {{ 'atencao' if resumo.aguardando }}" href="/manutencao/os?status=aberta"><div class="v">{{ resumo.aguardando }}</div><div class="l">aguardando manutenção</div></a>
+  <a class="manut-kpi {{ 'alerta' if resumo.vencidas }}" href="/manutencao/planos?situacao=vencida"><div class="v">{{ resumo.vencidas }}</div><div class="l">manutenções vencidas</div></a>
+  <a class="manut-kpi {{ 'atencao' if resumo.proximas }}" href="/manutencao/planos?situacao=proxima"><div class="v">{{ resumo.proximas }}</div><div class="l">manutenções próximas</div></a>
+  <a class="manut-kpi" href="/manutencao/os?status=aberta&tipo=preventiva"><div class="v">{{ resumo.programadas }}</div><div class="l">manutenções programadas</div></a>
+  <a class="manut-kpi {{ 'bom' if resumo.liberados }}" href="/manutencao/os?status=concluida"><div class="v">{{ resumo.liberados }}</div><div class="l">liberados após manutenção (30 dias)</div></a>
+  <a class="manut-kpi" href="/manutencao/os?status=abertas"><div class="v">{{ resumo.os_abertas }}</div><div class="l">ordens de serviço abertas</div></a>
+</div>
+
+<div class="card{% if resumo.atencao %} u-borda-aviso{% endif %}">
+  <div class="titulo-com-ajuda">
+    <h2>{{ icone("alerta", "aviso") }}Manutenções que exigem atenção</h2>
+    {% call ajuda("ajuda-manutencoes-atencao", "Manutenções que exigem atenção") %}Planos preventivos já vencidos ou perto do limite (por horímetro, tempo ou data).{% endcall %}
+  </div>
+  {{ tabela_atencao(resumo.atencao) }}
+</div>
+
+<div class="card">
+  <h2>Ordens de serviço em aberto</h2>
+  {% if resumo.os_recentes %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>OS</th><th>Equipamento</th><th>Tipo</th><th>Problema</th><th>Prioridade</th><th>Situação</th><th>Abertura</th><th></th></tr></thead>
+    <tbody>
+    {% for o in resumo.os_recentes %}
+      <tr>
+        <td class="mono"><a href="/manutencao/os/{{ o.id }}">{{ o.numero }}</a></td>
+        <td>{{ o.equipamento_nome }}{% if o.patrimonio %}<div class="faint mono">patrimônio {{ o.patrimonio }}</div>{% endif %}</td>
+        <td>{{ pill_tipo(o.tipo) }}</td>
+        <td>{{ o.problema or "—" }}</td>
+        <td>{{ pill_prioridade(o.prioridade) }}</td>
+        <td>{{ pill_os(o.status) }}</td>
+        <td>{{ o.data_abertura|data }}</td>
+        <td class="actions"><a class="btn btn-ghost btn-sm" href="/manutencao/os/{{ o.id }}">Abrir</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if resumo.os_abertas > resumo.os_recentes|length %}
+  <p class="u-m0 u-mt-3"><a href="/manutencao/os?status=abertas">Ver todas as {{ resumo.os_abertas }} ordens abertas →</a></p>
+  {% endif %}
+  {% else %}
+  <p class="faint u-m0">Nenhuma ordem de serviço em aberto. Para registrar um problema ou agendar uma manutenção, use <a href="/manutencao/os/nova">+ Nova ordem de serviço</a>.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Como funciona</h2>
+  <ul class="clean" style="margin:8px 0 0; padding-left:16px;">
+    <li>O <strong>horímetro</strong> e os <strong>planos preventivos</strong> ficam na tela de cada unidade (patrimônio) — em <a href="/equipamentos">Equipamentos</a>.</li>
+    <li>Equipamento com ordem de serviço aberta ou em manutenção <strong>não pode ser incluído em novos contratos</strong>; ao concluir a OS ele é liberado sozinho.</li>
+    <li>Ao conferir uma devolução, dá para abrir a inspeção ou a manutenção direto do contrato ou do relatório.</li>
+  </ul>
+</div>
+{% endblock %}

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Início{% endblock %} — Sistema de Locação</title>
+<link rel="icon" type="image/png" href="/static/img/logo.png">
+<script src="/static/js/tema.js"></script>
+<link rel="preload" href="/static/fonts/Inter-Variable.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/static/css/style.css">
+{% block head %}{% endblock %}
+</head>
+<body>
+<a class="pular-conteudo" href="#conteudo">Pular para o conteúdo</a>
+<div class="shell">
+  <nav class="sidebar" id="sidebar">
+    <div class="brand">
+      <img src="/static/img/logo.png" alt="Sistema de Locação" class="brand-logo">
+      <button type="button" class="sidebar-toggle" id="sidebar-toggle" aria-label="Abrir menu" aria-expanded="false">☰</button>
+    </div>
+
+    <div class="nav-scroll" id="nav-scroll">
+      <div class="sidebar-busca">
+        <svg class="sidebar-busca-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="busca-global-input" autocomplete="off" aria-label="Buscar cliente, contrato, equipamento">
+        <div class="sidebar-busca-resultados" id="busca-global-resultados"></div>
+      </div>
+      <div class="nav-group">
+        <a class="nav-link {{ 'active' if active=='dashboard' }}" href="/">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          Dashboard</a>
+        <a class="nav-link {{ 'active' if active=='clientes' }}" href="/clientes">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c1.5-4 4.5-6 7.5-6s6 2 7.5 6"/></svg>
+          Clientes</a>
+        <a class="nav-link {{ 'active' if active=='locacoes' }}" href="/locacoes">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M8 11h8M8 14.5h8M8 18h5"/></svg>
+          Contratos</a>
+        <a class="nav-link {{ 'active' if active=='equipamentos' }}" href="/equipamentos">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5l-6 6 2.4 2.4 6-6a4 4 0 0 0 5-5.4l-2.7 2.7-2.4-2.4 2.7-2.7z"/></svg>
+          Equipamentos</a>
+        <a class="nav-link {{ 'active' if active=='manutencao' }}" href="/manutencao">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><rect x="5" y="6" width="14" height="15" rx="2"/><path d="m9 14 2 2 4-4"/></svg>
+          Manutenção
+          {% if manutencao_alertas %}<span class="nav-badge">{{ manutencao_alertas }}</span>{% endif %}
+        </a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">Financeiro</div>
+        <a class="nav-link {{ 'active' if active=='financeiro' }}" href="/financeiro">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
+          Contas e caixa</a>
+        <a class="nav-link {{ 'active' if active=='fornecedores' }}" href="/fornecedores">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8l9-4 9 4-9 4-9-4z"/><path d="M3 8v8l9 4 9-4V8"/><path d="M12 12v8"/></svg>
+          Fornecedores</a>
+        <a class="nav-link {{ 'active' if active=='relatorios' }}" href="/relatorios">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          Documentos</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">Sistema</div>
+        <a class="nav-link {{ 'active' if active=='pendencias' }}" href="/pendencias">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 21 19H3L12 3.5z"/><path d="M12 10v4"/><circle cx="12" cy="17" r=".6" fill="currentColor" stroke="none"/></svg>
+          Fila de revisão
+          {% if pendentes_count %}<span class="nav-badge">{{ pendentes_count }}</span>{% endif %}
+        </a>
+        <a class="nav-link {{ 'active' if active=='config' }}" href="/config">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Configurações</a>
+        <button type="button" class="nav-link theme-toggle" id="theme-toggle" aria-label="Alternar entre tema claro e escuro">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g class="icone-sol"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></g>
+            <path class="icone-lua" d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>
+          </svg>
+          <span class="texto-claro">Tema escuro</span><span class="texto-escuro">Tema claro</span>
+        </button>
+      </div>
+      {% if usuario_logado %}
+      <div class="nav-group sidebar-user">
+        <div class="sidebar-user-nome">{{ usuario_logado }}</div>
+        <a class="nav-link sidebar-user-conta {{ 'active' if active=='conta' }}" href="/conta">Minha conta</a>
+        <form method="post" action="/logout">
+          <button type="submit" class="nav-link sidebar-user-sair">Sair</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  </nav>
+  <main id="conteudo" tabindex="-1">
+    {# só no papel (Ctrl+P): o nome, o endereço e o telefone da empresa, de Configurações → Dados da empresa (os mesmos dos Documentos). O `is defined` protege do Python antigo na memória:
+       a produção lê o modelo do disco, e sem a função a tela abre sem o cabeçalho em vez de quebrar (DEF-09 da análise do frontend de 16/11/2026) #}
+    {% if dados_da_empresa is defined %}{% set empresa_papel = dados_da_empresa() %}{% if empresa_papel %}
+    {% set partes_do_papel = [empresa_papel.nome, ('CNPJ ' ~ empresa_papel.cnpj) if empresa_papel.cnpj else '', empresa_papel.endereco, empresa_papel.telefone]|select|list %}
+    <div class="cabecalho-do-papel" aria-hidden="true">{% for parte in partes_do_papel %}{% if loop.first %}<strong>{{ parte }}</strong>{% else %} · {{ parte }}{% endif %}{% endfor %}</div>
+    {% endif %}{% endif %}
+    {% if flash %}
+      {# MEL-05: depois de salvar um relatório que voltou com defeito, a ficha do contrato manda `oferta_de_manutencao` (um link por equipamento) e a oferta fica dentro da mesma faixa #}
+      <div class="flash {{ flash.tipo }}" role="{{ 'alert' if flash.tipo == 'danger' else 'status' }}">{% if oferta_de_manutencao %}<div class="u-cresce">{{ flash.msg }} <strong>Algum equipamento voltou com defeito.</strong> Abrir manutenção: {% for a in oferta_de_manutencao %}<a href="{{ a.url }}" style="color:inherit; font-weight:600; text-decoration:underline;">{{ a.equipamento }}{% if a.patrimonio %} ({{ a.patrimonio }}){% endif %}</a>{{ ", " if not loop.last }}{% endfor %}</div>{% else %}{{ flash.msg }}{% endif %}</div>
+    {% endif %}
+    <div id="faixa-relogio" class="flash warning faixa-relogio" role="alert" data-endereco="/relogio.json" hidden></div>
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<script src="/static/js/base.js"></script>
+<script src="/static/js/relogio.js"></script>
+<script src="/static/js/horimetro.js"></script>
+</body>
+</html>

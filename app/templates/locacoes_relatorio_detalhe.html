@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% from "_manutencao_macros.html" import pill_os, pill_tipo %}
+{% set mostra_manut = relatorio.tipo != 'remessa' %}
+{% block title %}Relatório {{ relatorio.numero }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ tipo_label }} — {{ relatorio.numero }}</h1>
+    <div class="desc">
+      Contrato <a href="/locacoes/{{ locacao.id }}">{{ locacao|numero_do_contrato }}</a>
+      · {{ locacao.cliente_nome }} · {{ relatorio.data_hora_devolucao|data_hora }}
+    </div>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="/locacoes/{{ locacao.id }}/relatorio/{{ relatorio.id }}/editar">Editar</a>
+    {% if relatorio.valor_pago %}
+      {% set confirma_exclusao = 'Este relatório tem ' + (relatorio.valor_pago|moeda) + ' de pagamento registrado. Excluir apaga o relatório E esse recebimento do Caixa — essa ação não pode ser desfeita. Excluir mesmo assim?' %}
+    {% else %}
+      {% set confirma_exclusao = 'Excluir o relatório ' ~ relatorio.numero ~ '? Essa ação não pode ser desfeita.' %}
+    {% endif %}
+    <form method="post" action="/locacoes/{{ locacao.id }}/relatorio/{{ relatorio.id }}/excluir" data-confirma="{{ confirma_exclusao }}">
+      <input type="hidden" name="confirmar_exclusao" value="1">
+      <button class="btn btn-danger" type="submit">Excluir</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Equipamentos movimentados</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr>
+      <th>Equipamento</th><th class="num">Quantidade</th>
+      {% if relatorio.tipo == 'remessa' %}<th>Período</th>{% endif %}
+      {% if relatorio.tipo in ('troca_parcial', 'troca_total') %}<th>Substituto</th><th>Patrimônio (retirado → novo)</th>{% endif %}
+      <th>Motivo</th><th class="num">Valor</th>{% if mostra_manut %}<th class="num">Manutenção</th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {% for m in movimentacoes %}
+      <tr>
+        <td>{{ m.equipamento_nome or m.descricao_original }}
+          {% if explicacoes.get(m.id) %}<div class="faint">Como foi calculado: {{ explicacoes[m.id] }}</div>{% endif %}
+        </td>
+        <td class="num mono">{{ m.quantidade }}</td>
+        {% if relatorio.tipo == 'remessa' %}
+          <td>{{ {'diaria':'Diária','semana':'Semana','quinzena':'Quinzena','mes':'Mês'}.get(m.periodo, "—") }}</td>
+        {% endif %}
+        {% if relatorio.tipo in ('troca_parcial', 'troca_total') %}
+          <td>{% if m.substituto_nome %}{{ m.quantidade_substituta }}x {{ m.substituto_nome }}{% else %}—{% endif %}</td>
+          <td class="faint mono">{{ m.patrimonio_retirado or "—" }} → {{ m.patrimonio_novo or "—" }}</td>
+        {% endif %}
+        <td class="faint">{{ m.motivo or "—" }}</td>
+        <td class="num mono">{{ m.valor_calculado|moeda if m.valor_calculado is not none else "—" }}</td>
+        {% if mostra_manut %}
+        <td class="actions">
+          {% if m.item_equipamento_id %}
+          {% set alvo = "equipamento_id=%s%s&locacao_id=%s&relatorio_id=%s"|format(m.item_equipamento_id, ("&unidade_id=%s"|format(m.manut_unidade_id)) if m.manut_unidade_id else "", locacao.id, relatorio.id) %}
+          <a class="btn btn-ghost btn-sm" href="/manutencao/os/nova?{{ alvo }}&tipo=inspecao&problema={{ 'Inspeção pós-devolução'|urlencode }}">Enviar para inspeção</a>
+          <a class="btn btn-ghost btn-sm" href="/manutencao/os/nova?{{ alvo }}&tipo=corretiva">Abrir manutenção</a>
+          {% endif %}
+        </td>
+        {% endif %}
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="table-empty">Nenhum item.</td></tr>
+    {% endfor %}
+    </tbody>
+    {% if valor_total %}
+    <tfoot><tr>
+      <td colspan="{{ (6 if relatorio.tipo in ('remessa','troca_parcial','troca_total') else 4) + (1 if mostra_manut else 0) }}" class="faint">
+        Valor deste relatório{% if relatorio.valor_manual is not none %} (definido manualmente){% endif %}
+      </td>
+      <td class="num mono u-negrito">{{ valor_total|moeda }}</td>
+    </tr></tfoot>
+    {% endif %}
+  </table>
+  </div>
+</div>
+
+{% if mostra_manut %}
+<div class="card">
+  <h2>Manutenção ligada a este relatório</h2>
+  {% if os_relatorio %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>OS</th><th>Equipamento</th><th>Tipo</th><th>Problema</th><th>Situação</th></tr></thead>
+    <tbody>
+    {% for o in os_relatorio %}
+      <tr>
+        <td class="mono"><a href="/manutencao/os/{{ o.id }}">{{ o.numero }}</a></td>
+        <td>{{ o.equipamento_nome }}{% if o.patrimonio %}<div class="faint mono">patrimônio {{ o.patrimonio }}</div>{% endif %}</td>
+        <td>{{ pill_tipo(o.tipo) }}</td>
+        <td>{{ o.problema or "—" }}</td>
+        <td>{{ pill_os(o.status) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="faint u-m0">Nenhuma inspeção ou manutenção aberta a partir deste relatório. Use os botões da coluna "Manutenção" acima se o equipamento voltou com algum problema ou precisa ser inspecionado antes de ser alugado de novo.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if relatorio.tipo == 'assistencia_tecnica' %}
+<div class="card">
+  <h2>Assistência técnica</h2>
+  <div class="form-grid">
+    <div class="field span-2">
+      <label>Causa provável</label>
+      <div>{{ relatorio.causa_provavel or "—" }}</div>
+    </div>
+    <div class="field span-2">
+      <label>Serviço realizado</label>
+      <div>{{ relatorio.servico_realizado or "—" }}</div>
+    </div>
+    <div class="field span-2">
+      <label>Peças utilizadas</label>
+      <div>{{ relatorio.pecas_utilizadas or "—" }}</div>
+    </div>
+    <div class="field span-2">
+      <label>Resultado</label>
+      <div>{{ relatorio.resultado or "—" }}</div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if relatorio.tipo == 'remessa' and acessorios %}
+<div class="card">
+  <h2>Acessórios entregues nesta remessa</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Acessório</th><th class="num">Qtd.</th><th class="num">Preço</th><th class="num">Valor</th></tr></thead>
+    <tbody>
+    {% for a in acessorios %}
+      <tr><td>{{ a.descricao }}</td><td class="num mono">{{ a.quantidade }}</td><td class="num mono">{{ a.valor_unitario|moeda }}</td><td class="num mono">{{ a.valor_total|moeda }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="faint u-m0 u-mt-2">Preço único: o valor já está no contrato e é cobrado uma vez, junto com a devolução do 1º item do contrato (a primeira devolução cobrada que o traz). A peça fica com o cliente (não volta em devolução).</p>
+</div>
+{% endif %}
+
+{% if relatorio.tipo == 'remessa' %}
+<div class="card">
+  <h2>Cobrança desta remessa</h2>
+  <p class="u-m0">A remessa só registra a <strong>entrega</strong>: não cobra nada agora. O valor nasce na devolução, pelos dias em que o equipamento ficar com o cliente,
+  pela opção de menor valor entre as faixas de preço (diária, semana, quinzena e mês). A tela de cada devolução mostra como o valor foi calculado.</p>
+  <p class="u-m0 u-mt-3"><strong>Cobrado até agora:</strong> <span class="mono">{{ remessa_cobrada|moeda }}</span>
+    {% if not remessa_cobrada %}<span class="faint">— nada devolvido ainda.</span>{% endif %}</p>
+</div>
+{% endif %}
+
+{% if relatorio.tipo == 'remessa' and relatorio.data_hora_prevista_termino %}
+<div class="card">
+  <h2>Período da remessa</h2>
+  <div class="form-grid">
+    <div class="field">
+      <label>Término previsto</label>
+      <div>{{ relatorio.data_hora_prevista_termino|data_hora }}</div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Detalhes</h2>
+  <div class="form-grid">
+    <div class="field">
+      <label>Responsável</label>
+      <div>{{ relatorio.responsavel_recebimento or "—" }}</div>
+    </div>
+    <div class="field">
+      <label>Valor pago neste relatório (R$)</label>
+      <div class="mono">{{ (relatorio.valor_pago|moeda) if relatorio.valor_pago is not none else "—" }}</div>
+    </div>
+    {% if relatorio.valor_pago %}
+    <div class="field">
+      <label>Forma de pagamento</label>
+      <div>{% if relatorio.parte_outra_forma %}{{ (relatorio.valor_pago - relatorio.parte_outra_forma)|round(2)|moeda }} em {{ relatorio.forma_pagamento or "forma não informada" }} e {{ relatorio.parte_outra_forma|moeda }} em {{ relatorio.outra_forma_pagamento or "forma não informada" }}{% else %}{{ relatorio.forma_pagamento or "—" }}{% endif %}</div>
+    </div>
+    <div class="field">
+      <label>Quem pagou</label>
+      <div>{{ relatorio.quem_pagou or "—" }}</div>
+    </div>
+    {% endif %}
+    {% if relatorio.tipo != 'remessa' %}
+    <div class="field span-2">
+      <label>Equipamento voltou com defeito</label>
+      <div>{% if relatorio.com_defeito %}<span class="pill pill-warn">Sim, com defeito</span>{% else %}Não{% endif %}</div>
+    </div>
+    {% endif %}
+    <div class="field span-2">
+      <label>Condição dos equipamentos</label>
+      <div>{{ relatorio.condicao_equipamentos or "—" }}</div>
+    </div>
+    <div class="field span-2">
+      <label>Observações</label>
+      <div>{{ relatorio.observacoes or "—" }}</div>
+    </div>
+  </div>
+  <div class="page-actions u-mt-4">
+    <a class="btn btn-ghost" href="/locacoes/{{ locacao.id }}">Voltar ao contrato</a>
+  </div>
+</div>
+{% endblock %}

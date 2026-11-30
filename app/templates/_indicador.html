@@ -1,0 +1,7 @@
+{# O valor em reais de um indicador (`.kpi .v`). A letra acompanha a largura do cartão pela conta de `.kpi .v` em style.css, que supõe até 13 caracteres ("R$ 159.437,99").
+   Valor mais comprido ganha uma faixa, com a letra menor: `v-longo` de 14 a 16 caracteres ("R$ 1.277.690,67") e `v-muito-longo` de 17 em diante (DEF-05 da análise do frontend de
+   16/11/2026: o fim do número sumia a partir de R$ 1 milhão). Escreva `<div class="v">{{ x|moeda }}</div>` direto num indicador e a faixa é esquecida: um teste recusa.
+   Uso:  {% from "_indicador.html" import valor_do_indicador %}   ...   {{ valor_do_indicador(resumo_receber|moeda) }} #}
+{% macro valor_do_indicador(texto) -%}
+<div class="v{{ ' v-muito-longo' if texto|length >= 17 else (' v-longo' if texto|length >= 14) }}">{{ texto }}</div>
+{%- endmacro %}

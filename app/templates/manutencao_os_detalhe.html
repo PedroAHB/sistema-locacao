@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% from "_manutencao_macros.html" import pill_os, pill_tipo, pill_prioridade %}
+{% block title %}{{ os.numero }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ os.numero }} {{ pill_os(os.status) }}</h1>
+    <div class="desc">
+      {{ pill_tipo(os.tipo) }} {{ pill_prioridade(os.prioridade) }}
+      ·
+      {% if unidade %}<a href="/equipamentos/{{ os.equipamento_id }}/unidades/{{ unidade.id }}">{{ os.equipamento_nome }} — patrimônio {{ os.patrimonio }}</a>
+      {% else %}<a href="/equipamentos/{{ os.equipamento_id }}/editar">{{ os.equipamento_nome }}</a>{% if os.quantidade > 1 %} ({{ os.quantidade }} peças){% endif %}{% if os.patrimonio %} — patrimônio {{ os.patrimonio }} (unidade removida){% endif %}{% endif %}
+    </div>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="/manutencao/os">Voltar à lista</a>
+    {% if os.status in ('aberta','cancelada') %}
+    <form method="post" action="/manutencao/os/{{ os.id }}/excluir" data-confirma="Excluir esta ordem de serviço? Essa ação não pode ser desfeita.">
+      <button class="btn btn-danger" type="submit">Excluir</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{# ------------------------------------------------------------- andamento #}
+<div class="card">
+  <h2>Andamento</h2>
+  {% if os.status == 'cancelada' %}
+    <p><span class="pill pill-muted">Cancelada</span> Esta ordem de serviço foi cancelada e não segura mais o equipamento.</p>
+  {% else %}
+  <div class="os-fluxo">
+    {% set idx = manut.STATUS_FLUXO.index(os.status) %}
+    {% for s in manut.STATUS_FLUXO %}
+      <span class="os-etapa {{ 'atual' if loop.index0 == idx else ('feita' if loop.index0 < idx else '') }}">{{ manut.STATUS_OS[s] }}</span>
+      {% if not loop.last %}<span class="os-seta">→</span>{% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if aberta %}
+  <div class="page-actions u-mt-3">
+    {% for s in ('aberta','em_analise','em_manutencao','aguardando_peca') %}
+      {% if s != os.status %}
+      <form method="post" action="/manutencao/os/{{ os.id }}/status">
+        <input type="hidden" name="novo_status" value="{{ s }}">
+        <button class="btn btn-ghost btn-sm" type="submit">Mover para: {{ manut.STATUS_OS[s] }}</button>
+      </form>
+      {% endif %}
+    {% endfor %}
+    <form method="post" action="/manutencao/os/{{ os.id }}/status" data-confirma="Confirma o cancelamento desta ordem de serviço? O equipamento volta a ficar disponível. Aperte OK para cancelar a OS ou Cancelar para voltar.">
+      <input type="hidden" name="novo_status" value="cancelada">
+      <button class="btn btn-ghost btn-sm" type="submit">Cancelar OS</button>
+    </form>
+  </div>
+  {% else %}
+  <form method="post" action="/manutencao/os/{{ os.id }}/status" class="u-mt-2">
+    <input type="hidden" name="novo_status" value="aberta">
+    <button class="btn btn-ghost btn-sm" type="submit">Reabrir esta OS</button>
+  </form>
+  {% endif %}
+
+  {% if aberta %}
+  <hr class="sep">
+  <details {% if os.status == 'em_manutencao' or os.status == 'aguardando_peca' %}open{% endif %}>
+    <summary class="btn btn-primary u-clicavel">Concluir e liberar o equipamento</summary>
+    <form method="post" action="/manutencao/os/{{ os.id }}/concluir" class="form-grid u-mt-3">
+      <div class="field span-2">
+        <label>Serviço realizado <span class="req">obrigatório</span></label>
+        <textarea name="servico_realizado" required placeholder="O que foi feito?" maxlength="{{ limite_do_campo('servico_realizado') }}">{{ os.servico_realizado or '' }}</textarea>
+      </div>
+      <div class="field">
+        <label for="campo-data-conclusao">Data de conclusão</label>
+        <input id="campo-data-conclusao" type="date" name="data_conclusao" value="{{ hoje }}" min="{{ os.data_abertura }}" max="{{ hoje }}">
+      </div>
+      {% if unidade and unidade.horimetro_ativo %}
+      <div class="field">
+        <div class="rotulo-com-ajuda">
+          <label>Horímetro na conclusão (h)</label>
+          {% call ajuda("ajuda-horimetro-conclusao", "Horímetro na conclusão") %}Em branco = usa a última leitura registrada.{% endcall %}
+        </div>
+        <input type="number" step="0.1" min="{{ unidade.horimetro_atual or 0 }}" name="horimetro_conclusao" placeholder="leitura atual: {{ unidade.horimetro_atual|horas if unidade.horimetro_atual is not none else 'sem leitura' }}" data-horimetro-atual="{{ unidade.horimetro_atual if unidade.horimetro_atual is not none else '' }}">
+        <label class="aviso-confirmacao" data-confirma-leitura data-limite-salto="{{ manut.LIMITE_SALTO_HORIMETRO|int }}" style="display:none;">
+          <input type="checkbox" name="confirmar_leitura" value="1">
+          <span>Confirmo esta leitura (passa de {{ manut.LIMITE_SALTO_HORIMETRO|int }} horas acima da última)</span>
+        </label>
+      </div>
+      {% endif %}
+      <div class="field span-2">
+        <div class="rotulo-com-ajuda">
+          <button class="btn btn-primary u-fit" type="submit">Concluir OS</button>
+          {% call ajuda("ajuda-concluir-os", "Concluir OS") %}Ao concluir, o equipamento é liberado automaticamente para novos contratos.{% endcall %}
+        </div>
+      </div>
+    </form>
+  </details>
+  {% endif %}
+</div>
+
+{# -------------------------------------------------------------- dados e origem #}
+<div class="grid-2">
+  <form method="post" action="/manutencao/os/{{ os.id }}/editar" class="card">
+    {% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
+    <h2>Dados da ordem de serviço</h2>
+    <div class="form-grid">
+      <div class="field span-2">
+        <label for="campo-problema">Problema / descrição</label>
+        <textarea id="campo-problema" name="problema" maxlength="{{ limite_do_campo('problema') }}">{{ os.problema or '' }}</textarea>
+      </div>
+      <div class="field span-2">
+        <label for="campo-causa">Causa</label>
+        <input id="campo-causa" type="text" name="causa" value="{{ os.causa or '' }}" maxlength="{{ limite_do_campo('causa') }}">
+      </div>
+      <div class="field span-2">
+        <label>Serviços realizados</label>
+        <textarea name="servico_realizado" maxlength="{{ limite_do_campo('servico_realizado') }}">{{ os.servico_realizado or '' }}</textarea>
+      </div>
+      <div class="field span-2">
+        <label for="campo-pecas-utilizadas">Peças utilizadas</label>
+        <input id="campo-pecas-utilizadas" type="text" name="pecas_utilizadas" value="{{ os.pecas_utilizadas or '' }}" placeholder="ex.: vela, filtro de óleo, 2 parafusos" maxlength="{{ limite_do_campo('pecas_utilizadas') }}">
+      </div>
+      <div class="field">
+        <label for="campo-prioridade">Prioridade</label>
+        <select id="campo-prioridade" name="prioridade">
+          {% for chave, rotulo in manut.PRIORIDADES.items() %}<option value="{{ chave }}" {{ 'selected' if os.prioridade==chave }}>{{ rotulo }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="campo-data-prevista">Agendada para</label>
+        <input id="campo-data-prevista" type="date" name="data_prevista" value="{{ os.data_prevista or '' }}">
+      </div>
+      <div class="field">
+        <label for="campo-responsavel">Responsável</label>
+        <input id="campo-responsavel" type="text" name="responsavel" value="{{ os.responsavel or '' }}" maxlength="{{ limite_do_campo('responsavel') }}">
+      </div>
+      <div class="field">
+        <label>Fornecedor / oficina</label>
+        <select name="fornecedor_id">
+          <option value="">— nenhum (serviço interno) —</option>
+          {% for f in fornecedores %}<option value="{{ f.id }}" {{ 'selected' if os.fornecedor_id == f.id }}>{{ f.nome }}</option>{% endfor %}
+        </select>
+        {% if os.oficina and not os.fornecedor_id %}
+        <div class="hint">Esta OS foi lançada com a oficina "{{ os.oficina }}" escrita à mão. Escolha o fornecedor na lista (cadastre-o em <a href="/fornecedores/novo">Fornecedores</a> se ainda não existir) para ligar os custos ao Financeiro.</div>
+        {% else %}
+        <div class="hint">Do cadastro de <a href="/fornecedores">Fornecedores</a>.</div>
+        {% endif %}
+      </div>
+      <div class="field span-2">
+        <label for="campo-observacoes">Observações</label>
+        <textarea id="campo-observacoes" name="observacoes" maxlength="{{ limite_do_campo('observacoes') }}">{{ os.observacoes or '' }}</textarea>
+      </div>
+    </div>
+    <button class="btn btn-primary u-mt-3" type="submit">Salvar alterações</button>
+  </form>
+
+  <div>
+    <div class="card">
+      <h2>Datas e horímetro</h2>
+      <table class="compacta"><tbody>
+        <tr><th scope="row" class="faint">Abertura</th><td>{{ os.data_abertura|data }}</td></tr>
+        <tr><th scope="row" class="faint">Agendada para</th><td>{{ os.data_prevista|data }}</td></tr>
+        <tr><th scope="row" class="faint">Conclusão</th><td>{{ os.data_conclusao|data }}</td></tr>
+        <tr><th scope="row" class="faint">Horímetro na abertura</th><td class="mono">{{ os.horimetro_abertura|horas }}</td></tr>
+        <tr><th scope="row" class="faint">Horímetro na conclusão</th><td class="mono">{{ os.horimetro_conclusao|horas }}</td></tr>
+        {% if resumo_h %}<tr><th scope="row" class="faint">Horímetro atual da unidade</th><td class="mono">{{ resumo_h.atual|horas }}</td></tr>{% endif %}
+        {% if os.plano_nome %}<tr><th scope="row" class="faint">Plano preventivo</th><td>{{ os.plano_nome }}</td></tr>{% endif %}
+      </tbody></table>
+    </div>
+
+    <div class="card">
+      <h2>Rastreio: do contrato à solução</h2>
+      {% if locacao %}
+      <ol class="clean" style="margin:0; padding-left:0; list-style:none; display:flex; flex-direction:column; gap:8px;">
+        {% if locacao.cliente_nome %}<li><span class="faint">Cliente</span> · <a href="/clientes/{{ locacao.cliente_id }}">{{ locacao.cliente_nome }}</a></li>{% endif %}
+        <li><span class="faint">Contrato</span> · <a href="/locacoes/{{ locacao.id }}">{{ locacao.numero }}</a></li>
+        {% if relatorio %}<li><span class="faint">Relatório</span> · <a href="/locacoes/{{ locacao.id }}/relatorio/{{ relatorio.id }}">{{ relatorio.numero }}</a></li>{% endif %}
+        <li><span class="faint">Equipamento</span> · {{ os.equipamento_nome }}{% if os.patrimonio %} ({{ os.patrimonio }}){% endif %}</li>
+        <li><span class="faint">Problema</span> · {{ os.problema or "—" }}</li>
+        <li><span class="faint">Manutenção</span> · {{ os.numero }} ({{ manut.STATUS_OS[os.status] }})</li>
+        <li><span class="faint">Solução</span> · {{ os.servico_realizado or "ainda não concluída" }}</li>
+      </ol>
+      {% else %}
+      <p class="faint u-m0">Esta OS não foi aberta a partir de um contrato. Para ligar uma manutenção a um contrato/relatório, use o botão "Abrir manutenção" na tela do contrato ou do relatório.</p>
+      {% endif %}
+      {% if os.tipo == 'inspecao' and aberta %}
+      <hr class="sep">
+      <p class="faint u-m0 u-mb-2">Se a inspeção encontrou algo a consertar, abra a manutenção a partir dela:</p>
+      <a class="btn btn-accent btn-sm" href="/manutencao/os/nova?equipamento_id={{ os.equipamento_id }}{% if os.unidade_id %}&unidade_id={{ os.unidade_id }}{% endif %}&tipo=corretiva{% if os.locacao_id %}&locacao_id={{ os.locacao_id }}{% endif %}{% if os.relatorio_id %}&relatorio_id={{ os.relatorio_id }}{% endif %}&origem_os={{ os.id }}">Precisa de manutenção → abrir OS corretiva</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{# ------------------------------------------------------------------- custos #}
+<div class="card">
+  <div class="titulo-com-ajuda">
+    <h2>Custos da manutenção</h2>
+    {% call ajuda("ajuda-custos-da-manutencao", "Custos da manutenção") %}Peças e serviços comprados de fornecedor: marque "Gerar conta a pagar" — o pagamento é registrado em Financeiro → Contas a pagar, e o custo da manutenção passa a aparecer no caixa.{% endcall %}
+  </div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Categoria</th><th>Descrição</th><th class="num">Valor</th><th>Conta a pagar</th><th></th></tr></thead>
+    <tbody>
+    {% for c in custos %}
+      <tr>
+        <td>{{ manut.CATEGORIAS_CUSTO.get(c.categoria, c.categoria) }}</td>
+        <td class="faint">{{ c.descricao or "—" }}</td>
+        <td class="num mono">{{ c.valor|moeda }}</td>
+        <td>
+          {% if c.conta_pagar_id and c.conta_status %}
+            {% if c.conta_status == 'pago' %}<span class="pill pill-ok">Paga</span>
+            {% elif c.conta_status == 'cancelado' %}<span class="pill pill-muted">Cancelada</span>
+            {% elif c.conta_vencimento < hoje %}<span class="pill pill-bad">Vencida</span>
+            {% elif c.conta_status == 'parcial' %}<span class="pill pill-warn">Parcial</span>
+            {% else %}<span class="pill pill-info">Pendente</span>{% endif %}
+            <span class="faint">{{ c.conta_fornecedor or "—" }} · vence {{ c.conta_vencimento|data }}</span>
+            <a href="/financeiro?tab=pagar&q_pagar={{ os.numero }}">ver no Financeiro</a>
+          {% else %}<span class="faint">—</span>{% endif %}
+        </td>
+        <td class="actions">
+          <form method="post" action="/manutencao/os/{{ os.id }}/custos/{{ c.id }}/excluir" data-confirma="Excluir este custo?">
+            <button class="btn btn-danger btn-sm" type="submit">Excluir</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="table-empty">Nenhum custo lançado ainda.</td></tr>
+    {% endfor %}
+    </tbody>
+    {% if custos %}<tfoot><tr class="u-negrito"><td colspan="2">Custo total da OS</td><td class="num mono">{{ custo_total|moeda }}</td><td></td><td></td></tr></tfoot>{% endif %}
+  </table>
+  </div>
+  <form method="post" action="/manutencao/os/{{ os.id }}/custos" class="u-mt-3 u-flex u-gap-2 u-quebra u-fim">
+    <div class="field" style="min-width:170px;">
+      <label for="campo-categoria">Categoria</label>
+      <select id="campo-categoria" name="categoria">{% for chave, rotulo in manut.CATEGORIAS_CUSTO.items() %}<option value="{{ chave }}">{{ rotulo }}</option>{% endfor %}</select>
+    </div>
+    <div class="field" style="flex:1; min-width:200px;">
+      <label for="campo-descricao">Descrição</label>
+      <input id="campo-descricao" type="text" name="descricao" placeholder="ex.: 2 horas de mecânico, filtro de óleo" maxlength="{{ limite_do_campo('descricao') }}">
+    </div>
+    <div class="field" style="width:140px;">
+      <label for="campo-valor">Valor (R$) <span class="req">obrigatório</span></label>
+      <input id="campo-valor" type="number" name="valor" step="0.01" min="0" required>
+    </div>
+    <div style="flex-basis:100%; display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end;">
+      <label class="u-flex u-gap-2 u-centro u-normal u-mb-2">
+        <input type="checkbox" name="gerar_conta" value="1" id="custo-gerar-conta">
+        Gerar conta a pagar no Financeiro
+      </label>
+      <div class="field" id="custo-conta-campos" style="display:none; min-width:220px;">
+        <label>Fornecedor</label>
+        <select name="fornecedor_id" id="custo-fornecedor" disabled>
+          <option value="">— escolha —</option>
+          {% for f in fornecedores %}<option value="{{ f.id }}" {{ 'selected' if os.fornecedor_id == f.id }}>{{ f.nome }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field" id="custo-conta-venc" style="display:none; width:160px;">
+        <label for="custo-vencimento">Vencimento</label>
+        <input type="date" name="vencimento" id="custo-vencimento" value="{{ hoje }}" disabled>
+      </div>
+    </div>
+    <button class="btn btn-primary" type="submit">+ Lançar custo</button>
+  </form>
+  <script src="/static/js/os-detalhe.js"></script>
+</div>
+
+{# --------------------------------------------------------- trilha de status #}
+<div class="card">
+  <h2>Histórico de situação</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Quando</th><th>Situação</th><th>Quem</th><th>Nota</th></tr></thead>
+    <tbody>
+    {% for t in trilha %}
+      <tr>
+        <td class="mono">{{ t.criado_em|data_hora }}</td>
+        <td>{{ pill_os(t.status) }}</td>
+        <td>{{ t.usuario or "—" }}</td>
+        <td class="faint">{{ t.nota or "—" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

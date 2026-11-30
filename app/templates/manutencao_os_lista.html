@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_manutencao_macros.html" import pill_os, pill_tipo, pill_prioridade %}
+{% block title %}Ordens de serviço{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Ordens de serviço</h1>
+    <div class="desc">{{ total|plural("ordem de serviço encontrada", "ordens de serviço encontradas") }}.</div>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-accent" href="/manutencao/os/nova">+ Nova ordem de serviço</a>
+    <a class="btn btn-ghost" href="/manutencao">Painel</a>
+  </div>
+</div>
+
+<form class="filter-bar" method="get" action="/manutencao/os">
+  <div class="field grow"><label for="campo-q">Buscar</label><input id="campo-q" type="search" name="q" value="{{ q }}" placeholder="Nº da OS, equipamento, patrimônio, problema ou responsável"></div>
+  <div class="field">
+    <label for="campo-status">Situação</label>
+    <select id="campo-status" name="status" data-envia-ao-mudar>
+      <option value="abertas" {{ 'selected' if status=='abertas' }}>Em aberto (todas)</option>
+      <option value="todas" {{ 'selected' if status=='todas' }}>Todas</option>
+      {% for chave, rotulo in manut.STATUS_OS.items() %}
+      <option value="{{ chave }}" {{ 'selected' if status==chave }}>{{ rotulo }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="campo-tipo">Tipo</label>
+    <select id="campo-tipo" name="tipo" data-envia-ao-mudar>
+      <option value="">Todos</option>
+      {% for chave, rotulo in manut.TIPOS_OS.items() %}<option value="{{ chave }}" {{ 'selected' if tipo==chave }}>{{ rotulo }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="campo-prioridade">Prioridade</label>
+    <select id="campo-prioridade" name="prioridade" data-envia-ao-mudar>
+      <option value="">Todas</option>
+      {% for chave, rotulo in manut.PRIORIDADES.items() %}<option value="{{ chave }}" {{ 'selected' if prioridade==chave }}>{{ rotulo }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="campo-equipamento-id">Equipamento</label>
+    <select id="campo-equipamento-id" name="equipamento_id" data-envia-ao-mudar>
+      <option value="">Todos</option>
+      {% for e in equipamentos %}<option value="{{ e.id }}" {{ 'selected' if equipamento_id==e.id }}>{{ e.nome }}</option>{% endfor %}
+    </select>
+  </div>
+  <button class="btn btn-primary" type="submit">Buscar</button>
+</form>
+
+<div class="table-wrap">
+<table>
+  <thead><tr><th>OS</th><th>Equipamento</th><th>Tipo</th><th>Problema</th><th>Prioridade</th><th>Situação</th><th>Abertura</th><th class="num">Custo</th><th></th></tr></thead>
+  <tbody>
+  {% for o in linhas %}
+    <tr>
+      <td class="mono"><a href="/manutencao/os/{{ o.id }}">{{ o.numero }}</a></td>
+      <td>{{ o.equipamento_nome }}{% if o.patrimonio %}<div class="faint mono">patrimônio {{ o.patrimonio }}</div>{% endif %}</td>
+      <td>{{ pill_tipo(o.tipo) }}</td>
+      <td>{{ o.problema or "—" }}</td>
+      <td>{{ pill_prioridade(o.prioridade) }}</td>
+      <td>{{ pill_os(o.status) }}</td>
+      <td>{{ o.data_abertura|data }}</td>
+      <td class="num mono">{{ o.custo_total|moeda if o.custo_total else "—" }}</td>
+      <td class="actions"><a class="btn btn-ghost btn-sm" href="/manutencao/os/{{ o.id }}">Abrir</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="table-empty">Nenhuma ordem de serviço encontrada. Mude os filtros ou abra uma em “+ Nova ordem de serviço”.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if paginas > 1 %}
+{% set base_qs = "q=%s&status=%s&tipo=%s&prioridade=%s&equipamento_id=%s"|format(q, status, tipo, prioridade, equipamento_id or "") %}
+<div class="pagination">
+  {% if pagina > 1 %}<a href="?{{ base_qs }}&pagina={{ pagina-1 }}">← anterior</a>{% endif %}
+  <span class="current">página {{ pagina }} de {{ paginas }}</span>
+  {% if pagina < paginas %}<a href="?{{ base_qs }}&pagina={{ pagina+1 }}">próxima →</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

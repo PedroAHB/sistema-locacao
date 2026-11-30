@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% from "_indicador.html" import valor_do_indicador %}
+{% from "_forma_pagamento.html" import campo_forma_pagamento %}
+{% block title %}Financeiro{% endblock %}
+{% block content %}{# "anterior" e "próxima" da lista da aba aberta (40 por página); os números do topo, os filtros e a ordem valem para a lista inteira. Sem mais de uma página não sai nada (nem linha em branco). #}{% macro paginacao() %}{% if total_paginas is defined and total_paginas > 1 %}
+<div class="pagination">
+  {% if pagina > 1 %}<a href="?{{ base_qs }}{{ '&' if base_qs }}pagina={{ pagina-1 }}">← anterior</a>{% endif %}
+  <span class="current">página {{ pagina }} de {{ total_paginas }}</span>
+  {% if pagina < total_paginas %}<a href="?{{ base_qs }}{{ '&' if base_qs }}pagina={{ pagina+1 }}">próxima →</a>{% endif %}
+</div>
+{% endif %}{% endmacro %}
+<div class="page-head"><div><h1>Financeiro</h1><div class="desc">Contas a receber, contas a pagar e caixa.</div></div></div>
+
+<div class="kpis">
+  <div class="kpi">{{ valor_do_indicador(resumo_receber|moeda) }}<div class="l">a receber (saldo pendente)</div></div>
+  <div class="kpi">{{ valor_do_indicador(resumo_pagar|moeda) }}<div class="l">a pagar (saldo pendente)</div></div>
+  <div class="kpi">{{ valor_do_indicador(entradas|moeda) }}<div class="l">entradas, desde o começo</div></div>
+  <div class="kpi accent">{{ valor_do_indicador(saldo|moeda) }}<div class="l">saldo desde o começo (entradas − saídas)</div></div>
+</div>
+
+<div class="tabs">
+  <a class="tab {{ 'active' if tab=='receber' }}" href="/financeiro?tab=receber">Contas a receber</a>
+  <a class="tab {{ 'active' if tab=='pagar' }}" href="/financeiro?tab=pagar">Contas a pagar</a>
+  <a class="tab {{ 'active' if tab=='movimentacoes' }}" href="/financeiro?tab=movimentacoes">Caixa</a>
+</div>
+
+{% if tab == 'receber' %}{% if pagamentos_a_mais %}
+<div class="flash warning" id="pagamentos-a-mais" role="status">
+  <div class="u-cresce">
+    <strong>{{ pagamentos_a_mais|length }} contrato{{ 's' if pagamentos_a_mais|length != 1 }} com pagamento a mais — {{ total_a_mais|moeda }} para devolver ao cliente.</strong>
+    O cliente pagou mais do que o contrato passou a valer (o equipamento voltou antes do prazo). Abra o contrato e registre a devolução do dinheiro: ela sai do Caixa e o aviso some.
+    <details class="u-mt-2">
+      <summary class="u-clicavel u-negrito">Ver os contratos</summary>
+      <ul style="margin:8px 0 0; padding-left:16px;">
+        {% for p in pagamentos_a_mais[:20] %}
+        <li><a href="/locacoes/{{ p.id }}#pago-a-mais">Contrato {{ p.numero }}</a> — {{ p.cliente }}: <strong>{{ p.valor|moeda }}</strong></li>
+        {% endfor %}
+        {% if pagamentos_a_mais|length > 20 %}<li class="faint">e mais {{ (pagamentos_a_mais|length - 20)|plural("contrato menor", "contratos menores") }}.</li>{% endif %}
+      </ul>
+    </details>
+  </div>
+</div>
+{% endif %}
+<form class="filter-bar" method="get" action="/financeiro">
+  <input type="hidden" name="tab" value="receber">
+  <div class="field grow">
+    <label for="campo-q-receber">Buscar</label>
+    <input id="campo-q-receber" type="search" name="q_receber" value="{{ q_receber }}" placeholder="Cliente ou descrição">
+  </div>
+  <div class="field">
+    <label for="campo-periodo-receber">Período (vencimento)</label>
+    <select id="campo-periodo-receber" name="periodo_receber" data-filtro-periodo>
+      <option value="" {{ 'selected' if not periodo_receber }}>Todos</option>
+      <option value="hoje" {{ 'selected' if periodo_receber=='hoje' }}>Hoje</option>
+      <option value="semana" {{ 'selected' if periodo_receber=='semana' }}>Esta semana</option>
+      <option value="mes" {{ 'selected' if periodo_receber=='mes' }}>Este mês</option>
+      <option value="personalizado" {{ 'selected' if periodo_receber=='personalizado' }}>Período personalizado</option>
+    </select>
+  </div>
+  <div class="field-inline periodo-custom" style="display:{{ 'flex' if periodo_receber=='personalizado' else 'none' }}; gap:8px;">
+    <div class="field"><label for="campo-periodo-inicio-receber">De</label><input id="campo-periodo-inicio-receber" type="date" name="periodo_inicio_receber" value="{{ periodo_inicio_receber }}" data-envia-ao-mudar></div>
+    <div class="field"><label for="campo-periodo-fim-receber">Até</label><input id="campo-periodo-fim-receber" type="date" name="periodo_fim_receber" value="{{ periodo_fim_receber }}" data-envia-ao-mudar></div>
+  </div>
+  <div class="field">
+    <label for="campo-status-receber">Situação</label>
+    <select id="campo-status-receber" name="status_receber" data-envia-ao-mudar>
+      <option value="" {{ 'selected' if not status_receber }}>Todos</option>
+      {% for s in status_conta_opcoes %}
+        <option value="{{ s }}" {{ 'selected' if status_receber==s }}>{{ conta_status_labels.get(s, s) }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="btn btn-primary" type="submit">Buscar</button>
+</form>
+
+<div class="card so-na-tela">
+  <h2>Nova conta a receber</h2>
+  <form method="post" action="/financeiro/receber/novo" class="form-grid cols-3" id="form-receber-novo">
+    <div class="field">
+      <label>Cliente <span class="req">obrigatório</span></label>
+      <input type="text" id="receber-cliente-busca" autocomplete="off" placeholder="Buscar por nome, apelido, CPF/CNPJ..." data-restaurar="sem-eventos">
+      <input type="hidden" name="cliente_id" id="receber-cliente-id">
+      <div id="receber-cliente-resultados" style="position:relative;"></div>
+    </div>
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label>Contrato (opcional)</label>
+        {% call ajuda("ajuda-contrato-da-conta", "Contrato") %}Para dividir um contrato em mais de uma conta (uma parte agora, o resto depois): o valor sai do que ainda não tem conta.{% endcall %}
+      </div>
+      <select name="locacao_id" id="receber-contrato">
+        <option value="">— conta avulsa, sem contrato —</option>
+        {% for c in contratos_livres %}
+        <option value="{{ c.id }}" {{ 'selected' if c.id == locacao_prefill }}>{{ c.numero }} — {{ c.cliente_nome }} (sem conta: {{ c.livre|moeda }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field"><label>Descrição</label><input type="text" name="descricao" id="receber-descricao" maxlength="{{ limite_do_campo('descricao') }}"></div>
+    <div class="field"><label>Valor (R$) <span class="req">obrigatório</span></label><input type="number" step="0.01" min="0.01" name="valor" id="receber-valor" required></div>
+    <div class="field"><label>Vencimento <span class="req">obrigatório</span></label><input type="date" name="vencimento" required></div>
+    <div class="field"><label for="campo-forma-pagamento">Forma de pagamento</label>{{ campo_forma_pagamento(id="campo-forma-pagamento") }}</div>
+    <div class="field" style="align-self:end;"><button class="btn btn-primary" type="submit">Lançar</button></div>
+  </form>
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr>
+    <th>{{ th_sort(request, 'cliente', 'Cliente', ord_receber, dir_receber, 'ord_receber') }}</th>
+    <th>{{ th_sort(request, 'descricao', 'Descrição', ord_receber, dir_receber, 'ord_receber') }}</th>
+    <th class="num">{{ th_sort(request, 'valor', 'Valor', ord_receber, dir_receber, 'ord_receber') }}</th>
+    <th>{{ th_sort(request, 'vencimento', 'Vencimento', ord_receber, dir_receber, 'ord_receber') }}</th>
+    <th>{{ th_sort(request, 'status', 'Situação', ord_receber, dir_receber, 'ord_receber') }}</th>
+    <th></th>
+  </tr></thead>
+  <tbody>
+  {% for r in receber %}
+    <tr>
+      <td>{{ r.cliente_nome or "—" }}</td>
+      <td>
+        {{ r.descricao or "—" }}
+        {% if r.locacao_id %}
+          <div class="faint">
+            <a href="/locacoes/{{ r.locacao_id }}">contrato {{ r|numero_do_contrato }}</a>
+          </div>
+        {% endif %}
+      </td>
+      <td class="num mono">{{ r.valor|moeda }}</td><td>{{ r.vencimento|data }}</td>
+      <td>
+        {% if r.status == 'pago' %}<span class="pill pill-ok">Pago</span>
+        {% elif r.status == 'cancelado' %}<span class="pill pill-muted">Cancelado</span>
+        {% elif r.vencimento < now and ((r.valor - r.valor_pago) * 100)|round > 0 %}<span class="pill pill-bad">Vencido{% if r.status == 'parcial' %} — recebido {{ r.valor_pago|moeda }} de {{ r.valor|moeda }}{% endif %}</span>
+        {% elif r.status == 'parcial' %}<span class="pill pill-warn">Parcial — {{ r.valor_pago|moeda }} de {{ r.valor|moeda }}</span>
+        {% else %}<span class="pill pill-info">{{ conta_status_labels.get(r.status, r.status) }}</span>{% endif %}
+      </td>
+      <td class="actions">
+        {% if r.locacao_id and r.automatica %}<span class="faint">Conta automática</span>{% endif %}
+        {% if r.status not in ('pago', 'cancelado') %}
+          <a class="btn btn-ghost btn-sm" href="/financeiro/receber/{{ r.id }}/pagamento">Registrar pagamento</a>
+        {% endif %}
+        <a class="btn btn-ghost btn-sm" href="/financeiro/receber/{{ r.id }}/editar">Editar</a>
+        {% if r.status == 'aberto' and not r.automatica %}
+        <form method="post" action="/financeiro/receber/{{ r.id }}/cancelar" class="u-inline" data-confirma="Confirma o cancelamento desta conta a receber? Aperte OK para cancelar a conta ou Cancelar para voltar.">
+          <button class="btn btn-ghost btn-sm" type="submit">Cancelar</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}<tr><td colspan="6" class="table-empty">Nenhuma conta a receber lançada ainda. Ela aparece sozinha quando você gerar o primeiro contrato.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>{{ paginacao() }}
+
+{% elif tab == 'pagar' %}
+<form class="filter-bar" method="get" action="/financeiro">
+  <input type="hidden" name="tab" value="pagar">
+  <div class="field grow">
+    <label for="campo-q-pagar">Buscar</label>
+    <input id="campo-q-pagar" type="search" name="q_pagar" value="{{ q_pagar }}" placeholder="Fornecedor, descrição ou categoria">
+  </div>
+  <div class="field">
+    <label for="campo-periodo-pagar">Período (vencimento)</label>
+    <select id="campo-periodo-pagar" name="periodo_pagar" data-filtro-periodo>
+      <option value="" {{ 'selected' if not periodo_pagar }}>Todos</option>
+      <option value="hoje" {{ 'selected' if periodo_pagar=='hoje' }}>Hoje</option>
+      <option value="semana" {{ 'selected' if periodo_pagar=='semana' }}>Esta semana</option>
+      <option value="mes" {{ 'selected' if periodo_pagar=='mes' }}>Este mês</option>
+      <option value="personalizado" {{ 'selected' if periodo_pagar=='personalizado' }}>Período personalizado</option>
+    </select>
+  </div>
+  <div class="field-inline periodo-custom" style="display:{{ 'flex' if periodo_pagar=='personalizado' else 'none' }}; gap:8px;">
+    <div class="field"><label for="campo-periodo-inicio-pagar">De</label><input id="campo-periodo-inicio-pagar" type="date" name="periodo_inicio_pagar" value="{{ periodo_inicio_pagar }}" data-envia-ao-mudar></div>
+    <div class="field"><label for="campo-periodo-fim-pagar">Até</label><input id="campo-periodo-fim-pagar" type="date" name="periodo_fim_pagar" value="{{ periodo_fim_pagar }}" data-envia-ao-mudar></div>
+  </div>
+  <div class="field">
+    <label for="campo-status-pagar">Situação</label>
+    <select id="campo-status-pagar" name="status_pagar" data-envia-ao-mudar>
+      <option value="" {{ 'selected' if not status_pagar }}>Todos</option>
+      {% for s in status_conta_opcoes %}
+        <option value="{{ s }}" {{ 'selected' if status_pagar==s }}>{{ conta_status_labels.get(s, s) }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="btn btn-primary" type="submit">Buscar</button>
+</form>
+
+<div class="card so-na-tela">
+  <h2>Nova conta a pagar</h2>
+  <form method="post" action="/financeiro/pagar/novo" class="form-grid cols-3">
+    <div class="field"><label for="campo-fornecedor-id">Fornecedor</label>
+      <select id="campo-fornecedor-id" name="fornecedor_id">
+        <option value="">—</option>
+        {% for f in fornecedores %}<option value="{{ f.id }}">{{ f.razao_social }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label>Descrição</label><input type="text" name="descricao" maxlength="{{ limite_do_campo('descricao') }}"></div>
+    <div class="field"><label>Valor (R$) <span class="req">obrigatório</span></label><input type="number" step="0.01" min="0.01" name="valor" required></div>
+    <div class="field"><label>Vencimento <span class="req">obrigatório</span></label><input type="date" name="vencimento" required></div>
+    <div class="field"><label>Categoria</label><input type="text" name="categoria" maxlength="{{ limite_do_campo('categoria') }}"></div>
+    <div class="field" style="align-self:end;"><button class="btn btn-primary" type="submit">Lançar</button></div>
+  </form>
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr>
+    <th>{{ th_sort(request, 'fornecedor', 'Fornecedor', ord_pagar, dir_pagar, 'ord_pagar') }}</th>
+    <th>{{ th_sort(request, 'descricao', 'Descrição', ord_pagar, dir_pagar, 'ord_pagar') }}</th>
+    <th class="num">{{ th_sort(request, 'valor', 'Valor', ord_pagar, dir_pagar, 'ord_pagar') }}</th>
+    <th>{{ th_sort(request, 'vencimento', 'Vencimento', ord_pagar, dir_pagar, 'ord_pagar') }}</th>
+    <th>{{ th_sort(request, 'status', 'Situação', ord_pagar, dir_pagar, 'ord_pagar') }}</th>
+    <th></th>
+  </tr></thead>
+  <tbody>
+  {% for p in pagar %}
+    <tr>
+      <td>{{ p.fornecedor_nome or "—" }}</td>
+      <td>{{ p.descricao or "—" }}{% if p.os_id %} <a href="/manutencao/os/{{ p.os_id }}" class="faint">ver OS</a>{% endif %}</td>
+      <td class="num mono">{{ p.valor|moeda }}</td><td>{{ p.vencimento|data }}</td>
+      <td>
+        {% if p.status == 'pago' %}<span class="pill pill-ok">Pago</span>
+        {% elif p.status == 'cancelado' %}<span class="pill pill-muted">Cancelado</span>
+        {% elif p.vencimento < now and ((p.valor - p.valor_pago) * 100)|round > 0 %}<span class="pill pill-bad">Vencido{% if p.status == 'parcial' %} — pago {{ p.valor_pago|moeda }} de {{ p.valor|moeda }}{% endif %}</span>
+        {% elif p.status == 'parcial' %}<span class="pill pill-warn">Parcial — {{ p.valor_pago|moeda }} de {{ p.valor|moeda }}</span>
+        {% else %}<span class="pill pill-info">{{ conta_status_labels.get(p.status, p.status) }}</span>{% endif %}
+      </td>
+      <td class="actions">
+        {% if p.status not in ('pago', 'cancelado') %}
+          <a class="btn btn-ghost btn-sm" href="/financeiro/pagar/{{ p.id }}/pagamento">Registrar pagamento</a>
+        {% endif %}
+        <a class="btn btn-ghost btn-sm" href="/financeiro/pagar/{{ p.id }}/editar">Editar</a>
+        {% if p.status == 'aberto' %}
+        <form method="post" action="/financeiro/pagar/{{ p.id }}/cancelar" class="u-inline" data-confirma="Confirma o cancelamento desta conta a pagar? Aperte OK para cancelar a conta ou Cancelar para voltar.">
+          <button class="btn btn-ghost btn-sm" type="submit">Cancelar</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}<tr><td colspan="6" class="table-empty">Nenhuma conta a pagar lançada ainda. Use o quadro “Nova conta a pagar” para lançar a primeira.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>{{ paginacao() }}
+
+{% else %}
+<div class="card so-na-tela">
+  <div class="titulo-com-ajuda">
+    <h2>Novo lançamento avulso no caixa</h2>
+    {% call ajuda("ajuda-lancamento-avulso", "Novo lançamento avulso no caixa") %}Os pagamentos registrados nos relatórios dos contratos já entram na tabela abaixo sozinhos, como entrada, na data do relatório. Aqui só se lança o que não vem de um contrato.{% endcall %}
+  </div>
+  <form method="post" action="/financeiro/movimentacao/novo" class="form-grid cols-3">
+    <div class="field"><label for="campo-tipo">Tipo</label><select id="campo-tipo" name="tipo"><option value="entrada">Entrada</option><option value="saida">Saída</option></select></div>
+    <div class="field"><label>Valor (R$) <span class="req">obrigatório</span></label><input type="number" step="0.01" min="0.01" name="valor" required></div>
+    <div class="field"><label for="campo-data">Data <span class="req">obrigatório</span></label><input id="campo-data" type="date" name="data" required></div>
+    <div class="field"><label>Categoria</label><input type="text" name="categoria" maxlength="{{ limite_do_campo('categoria') }}"></div>
+    <div class="field span-2"><label>Descrição</label><input type="text" name="descricao" maxlength="{{ limite_do_campo('descricao') }}"></div>
+    <div class="field" style="align-self:end;"><button class="btn btn-primary" type="submit">Lançar</button></div>
+  </form>
+</div>
+<p class="faint u-m0 u-mb-2">Para corrigir ou excluir um lançamento, use o botão Editar da linha (é preciso dizer o motivo, que fica registrado). O pagamento digitado num relatório de contrato se corrige no próprio relatório.</p>
+{# MEL-07: período da lista e resumo do caixa (hoje, este mês e o período da lista); os cartões do topo seguem sendo "desde o começo" #}
+<form class="filter-bar" method="get" action="/financeiro">
+  <input type="hidden" name="tab" value="movimentacoes">
+  <div class="field">
+    <label for="campo-periodo-mov">Período (data do lançamento)</label>
+    <select id="campo-periodo-mov" name="periodo_mov" data-filtro-periodo>
+      <option value="" {{ 'selected' if not periodo_mov }}>Todos</option>
+      <option value="hoje" {{ 'selected' if periodo_mov=='hoje' }}>Hoje</option>
+      <option value="semana" {{ 'selected' if periodo_mov=='semana' }}>Esta semana</option>
+      <option value="mes" {{ 'selected' if periodo_mov=='mes' }}>Este mês</option>
+      <option value="personalizado" {{ 'selected' if periodo_mov=='personalizado' }}>Período personalizado</option>
+    </select>
+  </div>
+  <div class="field-inline periodo-custom" style="display:{{ 'flex' if periodo_mov=='personalizado' else 'none' }}; gap:8px;">
+    <div class="field"><label for="campo-periodo-inicio-mov">De</label><input id="campo-periodo-inicio-mov" type="date" name="periodo_inicio_mov" value="{{ periodo_inicio_mov }}" data-envia-ao-mudar></div>
+    <div class="field"><label for="campo-periodo-fim-mov">Até</label><input id="campo-periodo-fim-mov" type="date" name="periodo_fim_mov" value="{{ periodo_fim_mov }}" data-envia-ao-mudar></div>
+  </div>
+  <button class="btn btn-primary" type="submit">Filtrar</button>
+</form>
+<div class="table-wrap">
+<table id="resumo-do-caixa">
+  <caption class="faint" style="text-align:left; padding-bottom:var(--sp-2);">Resumo do caixa — o total do período da lista é o da lista inteira, não só desta página.</caption>
+  <thead><tr><th>Período</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Saldo</th></tr></thead>
+  <tbody>
+  {% for rotulo, detalhe, r in resumo_do_caixa %}
+    <tr><td style="font-weight:{{ 600 if loop.last else 400 }};">{{ rotulo }}{% if detalhe %}<div class="faint u-normal u-nowrap">{{ detalhe }}</div>{% endif %}</td>
+      <td class="num mono u-nowrap">{{ r.entradas|moeda }}</td><td class="num mono u-nowrap">{{ r.saidas|moeda }}</td><td class="num mono u-nowrap u-negrito">{{ r.saldo|moeda }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr>
+    <th>{{ th_sort(request, 'data', 'Data', ord_mov, dir_mov, 'ord_mov') }}</th>
+    <th>{{ th_sort(request, 'tipo', 'Tipo', ord_mov, dir_mov, 'ord_mov') }}</th>
+    <th>{{ th_sort(request, 'categoria', 'Categoria', ord_mov, dir_mov, 'ord_mov') }}</th>
+    <th>{{ th_sort(request, 'descricao', 'Descrição', ord_mov, dir_mov, 'ord_mov') }}</th>
+    <th class="num">{{ th_sort(request, 'valor', 'Valor', ord_mov, dir_mov, 'ord_mov') }}</th>
+    <th></th>
+  </tr></thead>
+  <tbody>
+  {% for m in movimentacoes %}
+    <tr>
+      <td>{{ m.data|data }}</td>
+      <td><span class="pill {{ 'pill-ok' if m.tipo=='entrada' else 'pill-bad' }}">{{ 'Entrada' if m.tipo=='entrada' else 'Saída' }}</span></td>
+      <td>{{ m.categoria or "—" }}</td>
+      <td>{{ m.descricao or "—" }}{% if m.vinculo in ('conta_receber', 'conta_pagar') %}<div class="faint">pagamento de conta</div>{% endif %}</td>
+      <td class="num mono">{{ m.valor|moeda }}</td>
+      <td class="actions">
+        {% if m.vinculo == 'relatorio' %}
+          {# o "valor pago" do relatório de contrato: se corrige no relatório, não aqui #}
+          <a class="btn btn-ghost btn-sm" href="/locacoes/{{ m.locacao_id }}/relatorio/{{ m.relatorio_id }}">Abrir relatório</a>
+        {% else %}
+          <a class="btn btn-ghost btn-sm" href="/financeiro/movimentacao/{{ m.id }}/editar">Editar</a>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}<tr><td colspan="6" class="table-empty">{% if caixa_filtrado %}Nenhum lançamento no caixa neste período. Mude as datas ou escolha “Todos” no período.{% else %}Nenhum lançamento no caixa ainda. Os pagamentos dos contratos entram sozinhos; use “Novo lançamento avulso no caixa” para o resto.{% endif %}</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>{{ paginacao() }}
+{% endif %}
+
+<script src="/static/js/financeiro-periodo.js"></script>
+
+{% if tab == 'receber' %}
+<script id="dados-da-pagina" type="application/json">
+{"contratos": {{ contratos_livres|tojson }}}
+</script>
+<script src="/static/js/financeiro-receber.js"></script>
+{% endif %}
+{% endblock %}

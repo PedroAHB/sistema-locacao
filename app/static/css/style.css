@@ -1,0 +1,966 @@
+/* Fonte do sistema: Inter (licença SIL OFL, arquivo em static/fonts/ junto com o OFL-Inter.txt), servida pelo próprio
+   sistema — nada é baixado da internet. É uma fonte variável (um arquivo só, todos os pesos e tamanhos ópticos).
+   "Segoe UI" e a fonte do sistema ficam na lista só como reserva, caso o arquivo não carregue. */
+@font-face{
+  font-family:"Inter";
+  src:url("/static/fonts/Inter-Variable.ttf") format("truetype");
+  font-weight:100 900; font-style:normal; font-display:swap;
+}
+:root{
+  color-scheme:light;
+  /* escala tipográfica única (6 passos) — mesmos tamanhos nos dois temas, cor/contraste à parte */
+  --fs-xs:12px;   /* legendas, rótulos pequenos, cabeçalho de tabela — nunca menor que isso */
+  --fs-sm:14px;   /* texto secundário, conteúdo de tabela, campos e botões pequenos */
+  --fs-md:16px;   /* corpo do texto (também o body da página) */
+  --fs-lg:18px;   /* título de card */
+  --fs-xl:24px;   /* título de página (h1) */
+  --fs-kpi:28px;  /* valores de indicador (KPI) */
+  /* régua de espaçamento única (6 passos) — padding/margin/gap do arquivo inteiro migrados para ela */
+  --sp-1:4px;
+  --sp-2:8px;
+  --sp-3:12px;
+  --sp-4:16px;
+  --sp-5:24px;
+  --sp-6:32px;
+  /* altura dos controles (PAD-02 e PAD-03): campo de uma linha e botão normal medem a mesma coisa; o botão pequeno (de tabela) 36 px, seja link, botão ou <summary> */
+  --h-controle:44px;
+  --h-controle-sm:36px;
+  --bg:#F2F4FA;
+  --surface:#FFFFFF;
+  --surface-2:#E9EDF7;
+  --surface-3:#DEE4F2;
+  --border:#D2D9EA;
+  --text:#0B1830;
+  --text-muted:#4A5578;
+  --text-faint:#7683A6;
+  /* borda de campo (input, select, textarea): 3:1 ou mais contra o cartão, o fundo e os cinzas; o --border é só para divisórias */
+  --border-campo:#6A769A;
+  --placeholder:#5E6A8C;    /* texto de exemplo dentro do campo: 4,5:1 sobre o branco e sobre o fundo rosado de erro */
+  --navy:#08215C;
+  --navy-deep:#041133;
+  /* navy "sólido": fundo atrás de texto branco (botão primário, etapa atual da OS) — no
+     claro é igual ao --navy normal; no escuro precisa de um tom próprio, mais escuro que
+     o --navy comum (que no escuro clareia de propósito para continuar legível como TEXTO/
+     link sobre fundo escuro — mas isso mesmo o deixa fraco demais como FUNDO sob texto branco) */
+  --navy-solid:#08215C;
+  --navy-solid-hover:#041133;
+  /* navy fixo de marca — usado só onde a cor NÃO deve mudar entre temas
+     (fundo da barra lateral, tela de login); --navy/--navy-deep acima já
+     mudam de tom no escuro (senão texto/botão navy sumiriam num fundo escuro) */
+  --brand-navy:#08215C;
+  --brand-navy-deep:#041133;
+  /* cinza claro: a cor secundária (a principal é o azul-marinho). Claro demais para texto ou contorno sobre branco: serve de FUNDO (botão de abrir algo novo, selo do menu), sempre com
+     texto azul-marinho fixo (--brand-navy), e de detalhe sobre o azul da barra lateral. Não muda entre os temas */
+  --secundaria:#DDE2EB;
+  --secundaria-hover:#CBD2DF;
+  --secundaria-borda:#A3AEC4;
+  /* anel de foco: azul-marinho nas telas; a barra lateral (fundo azul) redefine para o cinza claro */
+  --foco:var(--navy);
+  /* cor do marcador "obrigatório": cinza-azulado com 4,5:1 ou mais sobre qualquer superfície do sistema */
+  --req-fg:#4A5578;
+  --ok-bg:#E4F3E9; --ok-fg:#1D6B3B; --ok-border:#bfe3cc;
+  --warn-bg:#FFF1DE; --warn-fg:#8A4B0B; --warn-border:#f5dcb3;
+  --bad-bg:#FBE7E6; --bad-fg:#A32B22; --bad-border:#f3c6c2;
+  --info-bg:#E7ECFB; --info-fg:#2A3E7A;
+  /* sombra sutil (cards) e sombra de elevação (menus/popovers) — 2 níveis só */
+  --shadow-card:0 1px 2px rgba(4,17,51,.06), 0 6px 18px -10px rgba(4,17,51,.18);
+  --shadow-pop:0 2px 4px rgba(4,17,51,.08), 0 12px 32px -6px rgba(4,17,51,.30);
+  --zebra:rgba(233,237,247,.45);
+  /* régua de raios única (4 tokens) — nos lugares "de proposito" arredondados por completo
+     (badges, pills, círculos), --r-pill usa um valor bem maior que qualquer caixa real:
+     o navegador limita sozinho a 50% da altura, então funciona tanto para um badge
+     comprido quanto para um círculo perfeito, sem precisar de duas regras diferentes */
+  --r-sm:4px;
+  --r-md:8px;
+  --r-lg:12px;
+  --r-pill:999px;
+  /* larguras: o conteúdo da página para de crescer em telas muito largas. Os formulários usam a largura
+     toda; só as duas telas financeiras pequenas têm largura própria, a de sempre (Editar conta 520px,
+     Registrar pagamento 640px).
+     1600px: num monitor de 1920px o conteúdo ocupa a tela toda, com a mesma margem de 40px dos dois
+     lados de sempre — o limite só age em monitores maiores. Com 1440px, num 1920px sobravam ~113px
+     vazios de cada lado do painel, desequilibrado. */
+  --w-conteudo:1600px;
+  --w-form-estreito:520px;
+  --w-form-medio:640px;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0A0F1F;
+  --surface:#141B2E;
+  --surface-2:#1C2438;
+  --surface-3:#262F48;
+  --border:#2E3856;
+  --text:#E7EAF6;
+  --text-muted:#A6AFCB;
+  --text-faint:#7C86A8;
+  --border-campo:#7C86A8;
+  --placeholder:#9AA4C4;
+  --navy:#4C6FE5;
+  --navy-deep:#6485F0;
+  --navy-solid:#415EC3;
+  --navy-solid-hover:#354EA0;
+  --req-fg:#A6AFCB;
+  --ok-bg:#123526; --ok-fg:#6FDBA0; --ok-border:#1D5138;
+  --warn-bg:#3A2A10; --warn-fg:#F0B968; --warn-border:#5C4419;
+  --bad-bg:#3A1614; --bad-fg:#F58F86; --bad-border:#5C2320;
+  --info-bg:#1C2544; --info-fg:#93A9F5;
+  --shadow-card:0 1px 2px rgba(0,0,0,.35), 0 6px 20px -10px rgba(0,0,0,.6);
+  --shadow-pop:0 2px 4px rgba(0,0,0,.5), 0 12px 32px -6px rgba(0,0,0,.7);
+  --zebra:rgba(255,255,255,.03);
+}
+*{box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:"Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  /* algarismos de largura fixa em todo o sistema: a fonte anterior (Segoe UI) já era assim, e a Inter só faz isso
+     quando pedido — sem isso, valores em R$, datas e telefones deixariam de alinhar nas colunas */
+  font-variant-numeric:tabular-nums;
+  font-size:var(--fs-md); line-height:1.5;
+  transition:background-color .15s, color .15s;
+}
+@media (prefers-reduced-motion: reduce){body{transition:none;}}
+a{color:var(--navy); text-decoration:none;}
+a:hover{text-decoration:underline;}
+/* botões nativos (Sair, Tema, o menu do celular) não herdam a fonte da página por padrão do
+   navegador — sem isso, caem numa fonte do sistema (normalmente Arial), diferente do resto */
+button{font-family:inherit;}
+h1,h2,h3,h4{font-family:"Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif; margin:0 0 var(--sp-1); color:var(--text);}
+.mono{font-variant-numeric:tabular-nums;}
+
+/* ---------------- shell ---------------- */
+.shell{display:grid; grid-template-columns:240px 1fr; min-height:100vh;}
+.sidebar{
+  background:linear-gradient(180deg, var(--brand-navy) 0%, var(--brand-navy-deep) 100%);
+  color:#fff; padding:var(--sp-5) var(--sp-4); display:flex; flex-direction:column; gap:var(--sp-1);
+  position:sticky; top:0; height:100vh; overflow-y:auto;
+  /* em tela baixa a lateral rola sozinha: a barra de rolagem fina (clara sobre o azul) rouba menos largura dos itens */
+  scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.3) transparent;
+}
+.sidebar .brand{display:flex; align-items:center; justify-content:center; padding:var(--sp-1) var(--sp-2) var(--sp-5);}
+.sidebar .brand-logo{
+  width:112px; height:112px; border-radius:16px; flex-shrink:0;
+  box-shadow:var(--shadow-card);
+  display:block;
+}
+.sidebar-toggle{display:none;}
+/* link "Pular para o conteúdo": fica fora da tela até receber o foco do teclado (primeiro Tab), quando aparece no canto e leva direto ao conteúdo */
+.pular-conteudo{position:fixed; left:var(--sp-4); top:var(--sp-4); z-index:100; padding:var(--sp-3) var(--sp-4); background:var(--navy-solid); color:#fff; font-size:var(--fs-sm); font-weight:600; border-radius:var(--r-md); transform:translateY(-200%);}
+.pular-conteudo:focus{transform:none; text-decoration:none;}
+main:focus{outline:none;}
+.sidebar-busca{position:relative; margin-bottom:var(--sp-4);}
+.sidebar-busca-icon{position:absolute; left:10px; top:50%; transform:translateY(-50%); width:17px; height:17px; opacity:.55; pointer-events:none; color:#fff;}
+.sidebar-busca input[type="search"]{
+  /* [type="search"] no seletor (não só ".sidebar-busca input") é de propósito: o reset
+     genérico de formulário (input[type=search]{padding:9px 11px} mais abaixo neste
+     arquivo) tem a mesma especificidade e vem depois no arquivo, então vencia o empate
+     e derrubava esse padding-left — inclusive o texto digitado (não só o placeholder)
+     desenhava por baixo do ícone de lupa sobreposto. Com o atributo aqui também, a
+     especificidade fica maior e este seletor sempre vence, não dependendo de ordem. */
+  width:100%; height:auto; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.55);
+  border-radius:var(--r-md); padding:var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-6); color:#fff; font-size:var(--fs-sm); font-family:inherit;
+  appearance:none; -webkit-appearance:none;
+}
+.sidebar-busca input[type="search"]::placeholder{color:rgba(255,255,255,.6);}
+.sidebar-busca input[type="search"]:focus{outline:2px solid var(--foco); outline-offset:0; border-color:var(--foco); background:rgba(255,255,255,.13);}
+.sidebar-busca input::-webkit-search-cancel-button{-webkit-appearance:none; appearance:none;}
+.sidebar-busca-resultados{
+  position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:40;
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-pop);
+  max-height:360px; overflow-y:auto; display:none;
+}
+.sidebar-busca-item{display:block; padding:var(--sp-2) var(--sp-3); border-bottom:1px solid var(--border); color:var(--text);}
+.sidebar-busca-item:last-child{border-bottom:none;}
+.sidebar-busca-item:hover{background:var(--surface-2); text-decoration:none;}
+.sidebar-busca-tipo{font-size:var(--fs-xs); text-transform:uppercase; letter-spacing:.06em; font-weight:600; color:var(--navy); opacity:.8;}
+.sidebar-busca-titulo{font-size:var(--fs-sm); font-weight:600; margin-top:var(--sp-1);}
+.sidebar-busca-sub{font-size:var(--fs-xs); color:var(--text-muted); margin-top:var(--sp-1);}
+.sidebar-busca-vazio{padding:var(--sp-4) var(--sp-3); font-size:var(--fs-sm); color:var(--text-muted); text-align:center;}
+
+/* sobre o azul da barra lateral o anel de foco é cinza claro; a lista de resultados da busca volta ao fundo do cartão */
+.sidebar{--foco:var(--secundaria);}
+.sidebar-busca-resultados{--foco:var(--navy);}
+
+.nav-scroll{display:flex; flex-direction:column; gap:var(--sp-1); flex:1;}
+.nav-group{margin-top:var(--sp-4);}
+.nav-label{font-size:var(--fs-sm); text-transform:uppercase; letter-spacing:.09em; opacity:.7; padding:var(--sp-2) var(--sp-3); font-weight:600;}
+.nav-link{
+  display:flex; align-items:center; gap:var(--sp-3); padding:var(--sp-2) var(--sp-3); border-radius:var(--r-md);
+  color:rgba(255,255,255,.82); font-size:var(--fs-md); font-weight:400;
+  border-left:3px solid transparent;
+  /* o texto não quebra em duas linhas ("Fila de revisão" + o selo com a contagem, com a barra de rolagem da
+     lateral aparecendo em tela baixa): a folga vem do padding lateral, sem mudar a largura da barra */
+  white-space:nowrap;
+}
+.nav-link:hover{background:rgba(255,255,255,.08); text-decoration:none; color:#fff;}
+.nav-link.active{background:rgba(255,255,255,.14); color:#fff; font-weight:600; border-left-color:var(--secundaria);}
+.nav-icon{width:20px; height:20px; flex-shrink:0; opacity:.85;}
+.nav-link.active .nav-icon{opacity:1;}
+.nav-badge{
+  margin-left:auto; background:var(--secundaria); color:var(--brand-navy); font-size:var(--fs-xs); font-weight:600;
+  padding:var(--sp-1) var(--sp-2); border-radius:var(--r-pill);
+}
+.theme-toggle{border:none; border-left:3px solid transparent; background:none; width:100%; text-align:left; cursor:pointer; font-family:inherit;}
+.theme-toggle .icone-lua, .theme-toggle .texto-escuro{display:none;}
+:root[data-theme="dark"] .theme-toggle .icone-sol{display:none;}
+:root[data-theme="dark"] .theme-toggle .icone-lua{display:block;}
+:root[data-theme="dark"] .theme-toggle .texto-claro{display:none;}
+:root[data-theme="dark"] .theme-toggle .texto-escuro{display:inline;}
+
+.sidebar-user{margin-top:auto; padding-top:var(--sp-4); border-top:1px solid rgba(255,255,255,.14);}
+.sidebar-user-nome{padding:0 var(--sp-3) var(--sp-1); font-size:var(--fs-md); font-weight:600; color:rgba(255,255,255,.9);}
+.sidebar-user-sair{
+  width:100%; background:none; border:none; text-align:left; cursor:pointer;
+  color:rgba(255,255,255,.6); font-size:var(--fs-md);
+}
+.sidebar-user-sair:hover{background:rgba(255,255,255,.08); color:#fff;}
+/* o link "Minha conta" fica no mesmo tom e alinhamento do Sair (sem a borda de 3px que os outros itens do menu reservam para o marcador de tela atual) */
+.sidebar-user-conta{color:rgba(255,255,255,.6); border-left:none;}
+
+/* largura máxima do conteúdo, centralizada na coluna ao lado do menu: em monitor largo o texto e as
+   tabelas não se esticam até as bordas. O padding lateral chega a 40px (o teto do clamp), então o
+   limite da caixa é o do conteúdo + 80px. "width:100%" é necessário: numa célula de grid, margem
+   automática dos dois lados tira o esticamento e a caixa encolheria até o tamanho do conteúdo. */
+main{padding:var(--sp-5) clamp(var(--sp-4),3vw,40px) 60px; min-width:0; width:100%; max-width:calc(var(--w-conteudo) + 80px); margin-inline:auto;}
+.page-head{display:flex; justify-content:space-between; align-items:flex-end; gap:var(--sp-4); margin-bottom:var(--sp-5); flex-wrap:wrap;}
+.page-head h1{font-size:var(--fs-xl); font-weight:700; overflow-wrap:anywhere;}
+.page-head .desc{color:var(--text-muted); font-size:var(--fs-md); margin-top:var(--sp-1);}
+.page-actions{display:flex; gap:var(--sp-2); flex-wrap:wrap;}
+/* menu "Exportar" das telas de Documentos: um botão que abre a lista de formatos (CSV, Excel, PDF). É um <details> (abre e fecha sem JavaScript; menu-exportar.js fecha ao clicar fora, no Esc e depois de escolher).
+   A lista abre alinhada à direita do botão; em tela estreita, à esquerda, para não sair da tela */
+.menu-exportar{position:relative;}
+.menu-exportar > summary{list-style:none; user-select:none;}
+.menu-exportar > summary::-webkit-details-marker{display:none;}
+.menu-exportar > summary::after{
+  content:""; width:.45em; height:.45em; border-right:2px solid currentColor; border-bottom:2px solid currentColor;
+  transform:translateY(-.15em) rotate(45deg);
+}
+.menu-exportar[open] > summary{background:var(--surface-2);}
+.menu-exportar[open] > summary::after{transform:translateY(.1em) rotate(-135deg);}
+.menu-exportar-lista{
+  position:absolute; top:calc(100% + 6px); left:0; z-index:40; min-width:18rem; max-width:calc(100vw - 2 * var(--sp-4));
+  display:flex; flex-direction:column; padding:var(--sp-1);
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-pop);
+}
+@media (min-width:701px){.menu-exportar-lista{left:auto; right:0;}}
+.menu-exportar-item{display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-2) var(--sp-3); border-radius:var(--r-md); color:var(--text);}
+.menu-exportar-item:hover, .menu-exportar-item:focus-visible{background:var(--surface-2); text-decoration:none;}
+.menu-exportar-item strong{font-size:var(--fs-md); font-weight:600;}
+.menu-exportar-item span{font-size:var(--fs-xs); color:var(--text-muted);}
+/* telas de relatório: os totais do filtro (uma faixa de números no alto) e as seções (outras tabelas do mesmo relatório) */
+.resumo-relatorio{display:flex; flex-wrap:wrap; gap:var(--sp-3) var(--sp-5); margin-bottom:var(--sp-4); padding:var(--sp-3) var(--sp-4); background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg);}
+.resumo-relatorio > div{display:flex; flex-direction:column; gap:var(--sp-1);}
+.resumo-relatorio strong{font-size:var(--fs-lg); font-variant-numeric:tabular-nums;}
+.secao-do-relatorio{margin-top:var(--sp-6);}
+.secao-do-relatorio h2{font-size:var(--fs-lg); font-weight:600; margin-bottom:var(--sp-2);}
+/* cabeçalho com um texto longo ao lado de um botão (o motivo de não poder excluir um equipamento): o texto quebra dentro da própria coluna e o botão fica à direita */
+.page-head > .cabecalho-texto{flex:1 1 16rem; min-width:0;}
+.page-head > .cabecalho-texto + .page-actions{align-self:flex-start;}
+/* empurra um botão para o canto direito da fileira de botões (ex.: Inativar, no fim do formulário de editar cliente) */
+.btn-canto-direito{margin-left:auto;}
+/* lista de equipamento de cada item na tela do contrato migrado: não deixa o nome mais comprido alargar a tabela */
+.select-equipamento{max-width:260px;}
+
+/* ---------------- flash ---------------- */
+.flash{display:flex; align-items:flex-start; gap:var(--sp-3); padding:var(--sp-3) var(--sp-4); border-radius:var(--r-lg); margin-bottom:var(--sp-4); font-size:var(--fs-sm); font-weight:400; border:1px solid transparent; animation:flash-in .25s ease-out;}
+.flash::before{font-size:var(--fs-sm); font-weight:600; flex-shrink:0; line-height:1.4;}
+.flash.success{background:var(--ok-bg); color:var(--ok-fg); border-color:var(--ok-border);}
+.flash.success::before{content:"✓";}
+.flash.danger{background:var(--bad-bg); color:var(--bad-fg); border-color:var(--bad-border);}
+.flash.danger::before{content:"✕";}
+.flash.warning{background:var(--warn-bg); color:var(--warn-fg); border-color:var(--warn-border);}
+.faixa-relogio[hidden]{display:none;}
+/* o aviso dentro de um campo de formulário (ex.: CPF/CNPJ repetido, MEL-10) nasce escondido: sem esta regra o "display:flex" do .flash ignora o atributo hidden */
+.flash[hidden]{display:none;}
+.field>.flash{margin-bottom:0;}
+.flash.warning::before{content:""; width:16px; height:16px; margin-top:var(--sp-1); background:currentColor; -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E") center/contain no-repeat; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E") center/contain no-repeat;}
+@keyframes flash-in{from{opacity:0; transform:translateY(-4px);} to{opacity:1; transform:translateY(0);}}
+@media (prefers-reduced-motion: reduce){.flash{animation:none;} a.card:hover{transform:none;}}
+
+/* ---------------- kpis ---------------- */
+.kpis{display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:1px; background:var(--border); border:1px solid var(--border); border-radius:var(--r-lg); overflow:hidden; margin-bottom:var(--sp-5);}
+.kpi{background:var(--surface); padding:var(--sp-4) var(--sp-4); container-type:inline-size;}
+a.kpi{display:block; color:inherit; text-decoration:none;}
+a.kpi:hover{filter:brightness(.97);}
+/* O valor fica numa linha só ("R$ 59.437,99" nunca deixa o "R$" sozinho em cima do número — COR-11 da revisão geral de 10/11/2026) e a fonte acompanha a largura do
+   próprio cartão: cada cartão é um "container" e 100cqw é a largura útil dele. 7,3 é quanto um valor de seis dígitos ("R$ 159.437,99") ocupa por pixel de fonte; o "+ 8px"
+   deixa o texto entrar um pouco no recuo da direita, e a fonte nunca passa de --kpi-max (28px, ou 24px no celular, ver .kpis-5 abaixo) nem desce de 16px. */
+.kpi .v{font-weight:700; font-size:clamp(16px, calc((100cqw + 8px) / 7.3), var(--kpi-max, var(--fs-kpi))); white-space:nowrap; color:var(--navy);}
+/* valor comprido (ver _indicador.html): "R$ 1.277.690,67" ocupa 8,18 vezes o tamanho da letra, "R$ 12.888.888,88" 8,82 e 20 caracteres 11,02 (Inter negrito, medido no navegador); 9,2 e 11,4 deixam uns 4% de folga; o mínimo é 12px (a menor letra da escala): 17 caracteres no celular de 320 px não cabem em 14px */
+.kpi .v.v-longo{font-size:clamp(12px, calc((100cqw + 8px) / 9.2), var(--kpi-max, var(--fs-kpi)));}
+.kpi .v.v-muito-longo{font-size:clamp(12px, calc((100cqw + 8px) / 11.4), var(--kpi-max, var(--fs-kpi)));}
+.kpi .l{font-size:var(--fs-xs); color:var(--text-muted); margin-top:var(--sp-1);}
+.kpi.accent{background:var(--surface-2);}      /* indicador que pede atenção: fundo cinza claro (o número segue azul-marinho) */
+/* Dashboard: 5 indicadores essenciais na faixa + uma linha discreta com os demais.
+   As colunas se ajustam à largura do bloco (não da janela), sem deixar célula vazia:
+   5 lado a lado; 3 + 2 em 6 colunas; e no celular 2 + 2 + 1 (o último ocupa a linha). */
+.kpis-bloco{container:kpis-bloco / inline-size; margin-bottom:var(--sp-5);}
+.kpis-bloco .kpis{margin-bottom:var(--sp-2);}
+.kpis-5{grid-template-columns:repeat(5,1fr);}
+.kpis-extra{display:flex; flex-wrap:wrap; gap:var(--sp-1) var(--sp-5); font-size:var(--fs-sm); color:var(--text-muted);}
+.kpis-extra strong{color:var(--text); font-weight:600;}
+@container kpis-bloco (max-width:799px){
+  .kpis-5{grid-template-columns:repeat(6,1fr);}
+  .kpis-5>.kpi{grid-column:span 2;}
+  .kpis-5>.kpi:nth-child(n+4){grid-column:span 3;}
+}
+/* Cartão estreito (celular, ~180 px): um valor grande como "R$ 120.766,51" em 28px não cabe, e com "1fr" a coluna cresce
+   até o conteúdo (min-content) e o cartão passava da borda do bloco, cortado pelo overflow:hidden de .kpis. Aqui as colunas
+   não crescem além da sua parte (minmax(0,1fr)) e o valor parte do passo --fs-xl da escala (a fonte encolhe mais, se precisar, pela regra de .kpi .v:
+   o valor continua inteiro numa linha, sem quebrar o número no meio). Acima de 640 px de bloco nada disto vale: o desenho de computador fica como estava. */
+@container kpis-bloco (max-width:639px){
+  .kpis-5{grid-template-columns:repeat(6,minmax(0,1fr)); --kpi-max:var(--fs-xl);}
+}
+@container kpis-bloco (max-width:519px){
+  .kpis-5{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .kpis-5>.kpi, .kpis-5>.kpi:nth-child(n+4){grid-column:auto;}
+  .kpis-5>.kpi:last-child{grid-column:1/-1;}
+  .kpis-5>.kpi{padding:var(--sp-3);}
+}
+/* A dica do "?" de "equipamentos disponíveis" abre para baixo e para fora da faixa: com o overflow:hidden de .kpis (que existe só para
+   arredondar os cantos) ela saía cortada pela borda de baixo da faixa. Aqui a faixa do Dashboard não corta nada, e o arredondamento
+   passa para a célula de cada canto, nas três disposições acima (5 em linha; 3 + 2 em 6 colunas; 2 + 2 + 1 no celular). O bloco fica
+   acima do cartão seguinte para a dica aparecer inteira por cima dele. */
+div.kpis-bloco{position:relative; z-index:2;}
+.kpis.kpis-5{overflow:visible; --r-canto:calc(var(--r-lg) - 1px);}
+.kpis-5>.kpi:nth-child(1){border-radius:var(--r-canto) 0 0 var(--r-canto);}
+.kpis-5>.kpi:nth-child(5){border-radius:0 var(--r-canto) var(--r-canto) 0;}
+@container kpis-bloco (max-width:799px){
+  .kpis-5>.kpi:nth-child(1){border-radius:var(--r-canto) 0 0 0;}
+  .kpis-5>.kpi:nth-child(3){border-radius:0 var(--r-canto) 0 0;}
+  .kpis-5>.kpi:nth-child(4){border-radius:0 0 0 var(--r-canto);}
+  .kpis-5>.kpi:nth-child(5){border-radius:0 0 var(--r-canto) 0;}
+}
+@container kpis-bloco (max-width:519px){
+  .kpis-5>.kpi:nth-child(2){border-radius:0 var(--r-canto) 0 0;}
+  .kpis-5>.kpi:nth-child(3){border-top-right-radius:0;}
+  .kpis-5>.kpi:nth-child(4){border-bottom-left-radius:0;}
+  .kpis-5>.kpi:nth-child(5){border-radius:0 0 var(--r-canto) var(--r-canto);}
+}
+
+/* ---------------- ficha do cliente: telefones ----------------
+   Os campos tinham largura fixa (140px cada) e a linha de edição ficava dentro de um grupo que não encolhe: o formulário
+   passava da borda do cartão Contato (de ~340px) e cobria o cartão Financeiro, e no celular o botão Salvar saía da tela.
+   Agora a linha quebra, os campos dividem a largura do cartão (empilham quando faltar) e a edição aberta ocupa a linha toda. */
+.tel-linha{display:flex; flex-wrap:wrap; align-items:center; gap:var(--sp-1); padding:var(--sp-1) 0;}
+.tel-numero{flex:1 1 0; min-width:0; overflow-wrap:anywhere; padding-right:var(--sp-2);}
+.tel-acoes{display:contents;}                 /* Editar e Excluir viram itens da própria linha: o formulário aberto pode passar para a linha de baixo */
+.tel-linha>form{flex-shrink:0;}
+.tel-editar[open]{flex:1 0 100%; order:3;}
+.tel-form{display:flex; flex-wrap:wrap; gap:var(--sp-2); margin-top:var(--sp-2);}
+.tel-form input[type=text]{flex:1 1 140px; width:auto; min-width:0;}
+.tel-form input[type=tel]{flex:1 1 140px; width:auto; min-width:0;}      /* o telefone (IDE-01) é type=tel e divide a linha igual ao campo de texto ao lado */
+.tel-form .btn{flex:0 0 auto;}
+.tel-form-novo{margin-top:var(--sp-3);}
+
+/* ---------------- cards ---------------- */
+.card{background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:var(--sp-5) var(--sp-5); box-shadow:var(--shadow-card); margin-bottom:var(--sp-4);}
+/* título de cartão = nível 2 (era h3 e pulava o nível 2; PAD-06 da análise do frontend de 16/11/2026): o tamanho e o peso vêm da classe, não da etiqueta; o subtítulo de dentro do cartão é h3 e tem a regra própria */
+.card h2{font-size:var(--fs-lg); font-weight:600; margin-bottom:var(--sp-3);}
+/* título de card + área de ações (link/botão) na mesma linha — usado no lugar de um
+   div com display:flex escrito à mão a cada card que precisa disso */
+.card-cabecalho{display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:var(--sp-3); margin-bottom:var(--sp-3);}
+.card-cabecalho h2{margin-bottom:0;}
+/* Dashboard em camadas (Passo 4.3): bloco sem nada a mostrar vira uma linha só (título, frase e
+   link, com o mesmo cartão mas menos altura); lista "das mais..." ganha o link "ver todos" sempre
+   no pé do cartão, na mesma posição nos três, mesmo com alturas de conteúdo diferentes */
+.card.card-linha{display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--sp-1) var(--sp-4); padding-block:var(--sp-3);}
+.card-linha h2{margin-bottom:0;}
+.card-linha p{flex:1 1 20em; margin:0; font-size:var(--fs-sm); color:var(--text-muted);}
+.card-linha a{white-space:nowrap;}
+/* links de "ver todos" / "abrir painel" do Dashboard: no claro é o azul-marinho profundo da marca; no escuro,
+   o azul mais claro (--navy-deep), porque o --navy comum de link dá só 3,84:1 sobre o cartão (mínimo: 4,5:1) */
+.link-camada{color:var(--navy-deep);}
+.card-lista{display:flex; flex-direction:column;}
+.card-lista .ver-todos{align-self:flex-start; margin-top:auto; padding-top:var(--sp-3); font-size:var(--fs-sm);}
+a.card{transition:border-color .15s, transform .15s; text-decoration:none;}
+a.card:hover{border-color:var(--navy); transform:translateY(-2px); text-decoration:none;}
+a.card h2{display:flex; align-items:center; justify-content:space-between;}
+a.card h2::after{content:"→"; color:var(--text-muted); font-weight:400;}
+/* título de cartão com ícone ao lado (tela Documentos): o ícone e o texto ficam juntos, à esquerda; a seta fica na ponta da direita */
+.card-titulo{display:flex; align-items:center; gap:var(--sp-3); min-width:0;}
+.card-icone{width:26px; height:26px; flex:none; color:var(--navy);}
+/* larguras próprias de duas telas financeiras pequenas (Editar conta: estreito; Registrar pagamento: médio).
+   Os formulários de cadastro (cliente, fornecedor, equipamento, contrato, manutenção) NÃO usam classe
+   nenhuma: ocupam a largura toda do conteúdo. */
+.form-estreito{max-width:var(--w-form-estreito);}
+.form-medio{max-width:var(--w-form-medio);}
+.grid-2{display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-4);}
+.grid-3{display:grid; grid-template-columns:repeat(3,1fr); gap:var(--sp-4);}
+.grid-4{display:grid; grid-template-columns:repeat(4,1fr); gap:var(--sp-4);}
+/* sem isso, um filho com conteúdo largo (ex.: uma tabela) não deixa a coluna do grid encolher —
+   o card, e a página inteira, são empurrados para o lado em vez de a tabela rolar por conta própria */
+.grid-2>*, .grid-3>*, .grid-4>*{min-width:0;}
+@media (min-width:901px) and (max-width:1300px){.grid-4{grid-template-columns:repeat(2,1fr);}}
+/* listas do Dashboard: em telas de 901 a 1200px três colunas ficam com ~220px e apertam os nomes;
+   duas colunas e a última ocupando a linha inteira */
+@media (min-width:901px) and (max-width:1200px){
+  .grid-listas{grid-template-columns:repeat(2,1fr);}
+  .grid-listas>:last-child{grid-column:1/-1;}
+}
+/* ficha do contrato: o cartão Itens (tabela de 5 colunas e totais) precisa de ~650px; lado a lado com o Status só cabe em tela de 1650px ou mais — abaixo disso os dois empilham
+   (antes o valor dos itens e os totais ficavam escondidos atrás da rolagem do cartão) */
+@media (max-width:1650px){.grid-itens-status{grid-template-columns:1fr;}}
+@media (max-width:900px){
+  .grid-2,.grid-3,.grid-4{grid-template-columns:1fr;}
+  .shell{grid-template-columns:1fr; grid-template-rows:auto 1fr;}      /* a barra do topo tem a altura dela; a sobra de uma tela curta fica com o conteúdo (antes dividia igual: 220 px em vez de 76) */
+  .sidebar{position:sticky; top:0; z-index:20; height:auto; padding:var(--sp-3) var(--sp-4);}
+  .sidebar .brand{justify-content:space-between; padding:var(--sp-1) var(--sp-1);}
+  .sidebar .brand-logo{width:44px; height:44px; border-radius:10px;}
+  .sidebar-toggle{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:38px; height:38px; background:rgba(255,255,255,.12); border:none;
+    border-radius:var(--r-md); color:#fff; font-size:var(--fs-lg); cursor:pointer;
+  }
+  .sidebar-toggle:hover{background:rgba(255,255,255,.2);}
+  .nav-scroll{display:none; padding-top:var(--sp-3);}
+  .sidebar.open /* sobre o azul da barra lateral o anel de foco é cinza claro; a lista de resultados da busca volta ao fundo do cartão */
+.sidebar{--foco:var(--secundaria);}
+.sidebar-busca-resultados{--foco:var(--navy);}
+
+.nav-scroll{display:flex;}
+}
+
+/* ---------------- tables ---------------- */
+.table-wrap{overflow-x:auto; border:1px solid var(--border); border-radius:var(--r-lg); background:var(--surface);}
+table{border-collapse:collapse; width:100%; font-size:var(--fs-sm);}
+/* min-width só nas tabelas "de lista" (dentro de .table-wrap, que rola por conta própria se precisar) —
+   tabelas pequenas de resumo (.compacta, .tabela-igual-espacada) ficam fora de propósito, para não
+   forçar um piso de largura onde a tabela já foi pensada para encolher, não para rolar */
+.table-wrap table{min-width:560px;}
+/* tabela de menos de 5 colunas (rótulo/valor, totais, 3 ou 4 colunas) não precisa do piso de 560px: cabe no cartão de meia largura e no celular sem rolar de lado */
+.table-wrap table:not(:has(tr > :nth-child(5))){min-width:0;}
+/* o valor em R$ nunca quebra em duas linhas ("R$" de um lado, o número do outro): a coluna cresce, e a tabela rola se precisar */
+.table-wrap th.num, .table-wrap td.num{white-space:nowrap;}
+/* celular: o respiro lateral das células encolhe para a tabela pequena (rótulo/valor) caber nos ~290px do cartão sem rolar de lado */
+@media (max-width:480px){
+  .table-wrap thead th, .table-wrap tbody td, .table-wrap tbody th[scope="row"]{padding-left:var(--sp-2); padding-right:var(--sp-2);}
+}
+thead th{text-align:left; font-size:var(--fs-sm); color:var(--text-muted); font-weight:600; background:var(--surface-2); padding:var(--sp-3) var(--sp-4); border-bottom:1px solid var(--border); white-space:nowrap;}
+th.num .th-sort{display:inline-flex; justify-content:flex-end; width:100%;}
+.th-sort{color:inherit; text-decoration:none; display:inline-block;}
+.th-sort:hover{color:var(--navy); text-decoration:none;}
+tbody td{padding:var(--sp-3) var(--sp-4); border-bottom:1px solid var(--border); vertical-align:middle;}
+tbody tr:last-child td{border-bottom:none;}
+/* ACE-04: o cabeçalho da linha (<th scope="row">) das tabelas pequenas de rótulo e valor tem a cara de uma célula comum: sem o negrito, o centro e o respiro mínimo que o navegador dá a um <th> */
+tbody th[scope="row"]{padding:var(--sp-3) var(--sp-4); border-bottom:1px solid var(--border); vertical-align:middle; text-align:left; font-weight:inherit;}
+tbody tr:last-child th[scope="row"]{border-bottom:none;}
+tbody tr:nth-child(even){background:var(--zebra);}
+tbody tr:hover{background:var(--surface-2);}
+tfoot td{padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--surface-2); vertical-align:middle;}
+/* botões de ação por linha (ex.: unidades individuais de um equipamento) — colunas de
+   largura fixa, para que Editar/Inativar/Excluir caiam no mesmo lugar em todas as
+   linhas, mesmo quando uma linha não tem um dos botões (ex.: sem horímetro) */
+/* as ações de cada unidade quebram em linhas quando a coluna é estreita (antes eram uma grade fixa de 392 px: a tabela passava de 1.214 px e os botões ficavam atrás da rolagem) */
+.acoes-unidade{display:flex; flex-wrap:wrap; gap:var(--sp-2); justify-content:flex-end; align-items:center;}
+.acoes-unidade form{margin:0;}
+.acoes-unidade .btn{white-space:nowrap;}
+.acoes-unidade > span:empty{display:none;}
+table tbody tr.painel-unidade, table tbody tr.painel-unidade:hover{background:var(--surface-2);}
+tr.painel-unidade td{text-align:left; white-space:normal;}
+.painel-form{display:flex; gap:var(--sp-3); align-items:flex-end; flex-wrap:wrap;}
+.painel-form .field{flex:1 1 200px;}
+.painel-form .checkbox-row{padding-bottom:var(--sp-2); font-size:var(--fs-sm);}
+.painel-botoes{display:flex; gap:var(--sp-2); padding-bottom:var(--sp-1);}
+.nova-unidade{margin-top:var(--sp-4); padding-top:var(--sp-4); border-top:1px solid var(--border);}
+.nova-unidade-horimetro{display:flex; align-items:center; gap:var(--sp-3); flex-wrap:wrap; padding-bottom:var(--sp-1);}
+.nova-unidade-horimetro input[type=number]{width:11em;}
+td.num,th.num{text-align:right; font-variant-numeric:tabular-nums;}
+td.actions{white-space:nowrap; text-align:right;}
+.table-empty{padding:var(--sp-6) var(--sp-5); text-align:center; color:var(--text-muted); font-size:var(--fs-sm);}
+/* lista de equipamentos: uma tabela por categoria, mas com as MESMAS larguras de coluna em todas
+   (colgroup + table-layout:fixed), para preço/quantidade/status ficarem alinhados de uma categoria à outra */
+table.tabela-equipamentos{table-layout:fixed; min-width:960px;}
+.tabela-equipamentos th, .tabela-equipamentos td{padding-left:var(--sp-3); padding-right:var(--sp-3);}
+@media (max-width:1500px){.tabela-equipamentos th, .tabela-equipamentos td{padding-left:var(--sp-2); padding-right:var(--sp-2);}}
+.tabela-equipamentos thead th{white-space:normal; line-height:1.25;}
+/* larguras em % (menos o botão Editar): quanto mais larga a tela, mais folga entre as colunas — e são
+   as mesmas em todas as categorias, então tudo continua alinhado */
+.tabela-equipamentos .col-preco{width:9.5%;}
+.tabela-equipamentos .col-qtd{width:11%;}
+.tabela-equipamentos .col-uso{width:8.5%;}
+.tabela-equipamentos .col-status{width:17%;}
+.tabela-equipamentos .col-acoes{width:88px;}
+
+/* ---------------- badges/pills ---------------- */
+.pill{display:inline-flex; align-items:center; gap:var(--sp-1); font-size:var(--fs-xs); font-weight:600; padding:var(--sp-1) var(--sp-3); border-radius:var(--r-pill); white-space:nowrap;}
+.pill-ok{background:var(--ok-bg); color:var(--ok-fg);}
+.pill-warn{background:var(--warn-bg); color:var(--warn-fg);}
+.pill-bad{background:var(--bad-bg); color:var(--bad-fg);}
+.pill-info{background:var(--info-bg); color:var(--info-fg);}
+.pill-muted{background:var(--surface-3); color:var(--text-muted);}
+/* nome comprido sem espaço (arquivo de backup): quebra em qualquer ponto em vez de alargar a tabela */
+.quebra-tudo{overflow-wrap:anywhere;}
+/* selo com texto longo (o motivo da restrição do cliente): quebra em linhas dentro da largura da tela em vez de passar da borda */
+.pill-quebra{white-space:normal; max-width:100%; overflow-wrap:anywhere; text-align:left; border-radius:var(--r-lg);}
+/* ACE-06: no alto contraste do Windows (forced-colors) o navegador tira o fundo colorido da etiqueta e, sem borda, ela vira texto solto. Só nesse modo ela ganha a borda de 1 px na cor do texto: no uso normal
+   a etiqueta não muda (uma borda sempre ligada faria as mais de 2.400 etiquetas crescerem 2 px) */
+@media (forced-colors: active){ .pill{border:1px solid CanvasText;} }
+
+/* ---------------- forms ---------------- */
+.form-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:var(--sp-4) var(--sp-4);}
+.form-grid.cols-1{grid-template-columns:1fr;}
+.form-grid.cols-3{grid-template-columns:repeat(3,1fr);}
+.form-grid.cols-4{grid-template-columns:repeat(4,1fr);}
+@media (max-width:700px){.form-grid, .form-grid.cols-3, .form-grid.cols-4{grid-template-columns:1fr;}}
+@media (min-width:701px) and (max-width:900px){.form-grid.cols-3, .form-grid.cols-4{grid-template-columns:repeat(2,1fr);}}
+.field{display:flex; flex-direction:column; gap:var(--sp-1);}
+.field.span-2{grid-column:span 2;}
+/* sem isso, um campo "span-2" força o grid a criar uma coluna extra implícita
+   mesmo com só 1 coluna definida, e todo o resto do formulário se espalha por
+   ela — mostrando 2 colunas apertadas em vez de empilhar como deveria. Precisa
+   vir DEPOIS da regra ".field.span-2" acima (mesma especificidade — quem
+   decide é a ordem no arquivo). */
+@media (max-width:700px){.field.span-2{grid-column:auto;}}
+.field label{font-size:var(--fs-sm); font-weight:600; color:var(--text-muted);}
+/* marcador de campo obrigatório: a palavra "obrigatório" pequena ao lado do rótulo (no lugar do
+   asterisco solto, que era fácil de não ver e não dizia nada para quem não conhece a convenção) */
+.req{color:var(--req-fg); font-size:var(--fs-xs); font-weight:600; margin-left:var(--sp-1); text-transform:none; letter-spacing:0;}
+.field .hint{font-size:var(--fs-sm); color:var(--text-muted); line-height:1.45;}
+.endereco-obra{display:grid; grid-template-columns:2fr 1fr 1fr 70px; gap:var(--sp-3);}
+@media (max-width:700px){.endereco-obra{grid-template-columns:1fr;}}
+input[type=text], input[type=search], input[type=date], input[type=number],
+input[type=email], input[type=password], input[type=datetime-local], input[type=time],
+input[type=tel], input[type=url], input[type=month], input[type=file], select, textarea{
+  padding:var(--sp-3) var(--sp-3); border:1px solid var(--border-campo); border-radius:var(--r-md); font-size:var(--fs-sm);
+  background:var(--surface); color:var(--text); font-family:inherit; width:100%;
+}
+/* PAD-03: uma altura só para campo de uma linha e botão (a barra de filtro os põe lado a lado). Antes o campo de texto, número, busca e senha tinha 43 px, a lista, a data e a data com hora 45 px
+   e o botão 40 px. O espaço de cima e de baixo sai da altura e não do padding (o miolo da data é mais alto que o do texto e vazaria); o texto de um campo de uma linha se centraliza sozinho.
+   Ficam de fora a caixa de texto (várias linhas), o campo de arquivo e as caixas de marcar. */
+input[type=text], input[type=search], input[type=date], input[type=number],
+input[type=email], input[type=password], input[type=datetime-local], input[type=time],
+input[type=tel], input[type=url], input[type=month], select{height:var(--h-controle); padding-block:0;}
+textarea{resize:vertical; min-height:70px;}
+input::placeholder, textarea::placeholder{color:var(--placeholder); opacity:1;}
+input:focus, select:focus, textarea:focus{outline:2px solid var(--foco); outline-offset:0; border-color:var(--foco);}
+/* erro por campo: borda vermelha e fundo levemente avermelhado — só depois que a pessoa mexeu
+   no campo ou tentou enviar (:user-invalid), nunca num formulário recém-aberto. O atributo
+   aria-invalid (colocado pelo script de base.html junto com a mensagem) cobre navegadores sem
+   :user-invalid. São regras SEPARADAS de propósito: numa lista com vírgula, um navegador que não
+   conhece :user-invalid descartaria a lista inteira, inclusive a parte do aria-invalid. */
+input:user-invalid, select:user-invalid, textarea:user-invalid{border-color:var(--bad-fg); background:var(--bad-bg);}
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"]{border-color:var(--bad-fg); background:var(--bad-bg);}
+input[type=checkbox]:user-invalid{outline:2px solid var(--bad-fg); outline-offset:2px;}
+input[type=checkbox][aria-invalid="true"]{outline:2px solid var(--bad-fg); outline-offset:2px;}
+.campo-erro{color:var(--bad-fg); font-size:var(--fs-sm); line-height:1.45; margin-top:var(--sp-1);}
+.field>.campo-erro{margin-top:0;}
+/* mesmo anel de foco (cor e espessura) para tudo que não é campo — antes só os campos tinham um
+   anel próprio; o resto ficava com o padrão (diferente) do navegador, ou sem nada em alguns casos */
+.btn:focus-visible, a:focus-visible, .nav-link:focus-visible, .tab:focus-visible,
+a.kpi:focus-visible, a.card:focus-visible, summary:focus-visible, .th-sort:focus-visible{
+  outline:2px solid var(--foco); outline-offset:2px;
+}
+.checkbox-row{display:flex; align-items:center; gap:var(--sp-2); padding-top:var(--sp-1);}
+.checkbox-row input{width:auto;}
+/* ACE-05: caixinhas de marcar e bolinhas de escolha com 18 px (eram os 13 px do navegador, pequenos para o dedo no celular e para quem treme a mão) e na cor do botão que grava. Fica depois da regra de cima,
+   que também mira o input, para o 18 px valer dentro do .checkbox-row. Escolha do dono em 19/11/2026. */
+input[type=checkbox], input[type=radio]{width:18px; height:18px; margin-top:0; margin-bottom:0; vertical-align:middle; accent-color:var(--navy); flex-shrink:0;}
+/* (margin-top e margin-bottom 0 e vertical-align:middle: com os 3 px de margem que o navegador dá em cima e embaixo, a caixa de 18 px alinhada pela linha de base do texto crescia a linha em 5 px, como a dos títulos da
+   Fila de revisão; assim ela cabe na linha de 20 px sem empurrar nada. A cor é a --navy e não a --navy-solid: no tema escuro o azul dos botões dá 2,95:1 contra o cartão, abaixo dos 3:1 de uma figura, e o dos links 3,84:1) */
+
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:var(--sp-2);
+  padding:var(--sp-2) var(--sp-4); min-height:var(--h-controle); border-radius:var(--r-md); font-size:var(--fs-sm); font-weight:600;
+  border:1px solid transparent; cursor:pointer; font-family:inherit;
+}
+.btn:hover{text-decoration:none;}
+.btn:active{filter:brightness(.92);}
+/* Cor do botão (PAD-04, regra escolhida pelo dono em 17/11/2026): AZUL (.btn-primary) para todo botão que GRAVA um formulário, ao criar ou ao editar (Salvar, Gerar contrato, Salvar relatório,
+   Abrir ordem de serviço, Lançar, Confirmar...), buscar, filtrar e entrar; CINZA CLARO (.btn-accent) só para ABRIR ou COMEÇAR algo novo: o link "+ Novo ..." que leva a uma tela de cadastro e o botão
+   que só acrescenta uma linha num formulário ainda não enviado; vermelho (.btn-danger) para excluir; neutro (.btn-ghost) para o resto. tests/test_cor_do_botao.py trava: o cinza claro nunca é type=submit. */
+.btn-primary{background:var(--navy-solid); color:#fff;}
+.btn-primary:hover{background:var(--navy-solid-hover);}
+.btn-accent{background:var(--secundaria); color:var(--brand-navy); border-color:var(--secundaria-borda);}
+.btn-accent:hover{background:var(--secundaria-hover);}
+.btn-ghost{background:var(--surface); color:var(--text); border-color:var(--border);}
+.btn-ghost:hover{background:var(--surface-2);}
+.btn-danger{background:var(--bad-bg); color:var(--bad-fg); border-color:var(--bad-border);}
+.btn-danger:hover{background:var(--bad-border);}
+.btn-sm{padding:var(--sp-2) var(--sp-3); min-height:var(--h-controle-sm); font-size:var(--fs-xs);}
+.btn:disabled{opacity:.6; cursor:default;}
+/* botão que liga/desliga uma opção: fica azul como os demais, com uma caixinha que mostra se está marcado */
+.btn-alternar{white-space:nowrap;}
+.btn-alternar-marca{position:relative; width:16px; height:16px; flex-shrink:0; border:2px solid currentColor; border-radius:var(--r-sm);}
+.btn-alternar[aria-pressed="true"]{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--navy);}
+.btn-alternar[aria-pressed="true"] .btn-alternar-marca{background:#fff;}
+.btn-alternar[aria-pressed="true"] .btn-alternar-marca::after{
+  content:""; position:absolute; left:3px; top:-1px; width:4px; height:8px;
+  border:solid var(--navy); border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+
+/* ---------------- search/filter bar ---------------- */
+.fila-grupo th{background:var(--surface-2); font-size:var(--fs-sm); color:var(--text); font-weight:600; text-align:left; padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border);}
+.fila-quem{min-width:12ch;}
+.fila-pendente{min-width:18ch;}
+.fila-partes{margin:0; padding-left:var(--sp-4); display:flex; flex-direction:column; gap:var(--sp-2);}
+.fila-acao{display:flex; gap:var(--sp-2); flex-wrap:wrap; align-items:center; margin-top:var(--sp-1);}
+.fila-acao input{flex:1 1 150px; min-width:0;}
+.fila-fazer{min-width:200px; vertical-align:top;}
+.fila-resolver{margin-top:var(--sp-2);}
+.fila-comparar{margin-top:var(--sp-2);}
+.fila-comparar table{min-width:0;}
+.fila-outros{margin-top:var(--sp-2);}
+/* o topo curto da Fila (melhoria 1 da análise de 12/11/2026), as sugestões, as saídas dos itens que não são do catálogo e a união de cadastros */
+.fila-topo{display:flex; gap:var(--sp-3); flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:var(--sp-3);}
+.filtros-da-fila{margin-bottom:var(--sp-4);}
+.filtros-da-fila > summary, .fila-mais > summary{list-style:none; user-select:none; display:inline-flex; gap:var(--sp-2); align-items:center;}
+.filtros-da-fila > summary::-webkit-details-marker, .fila-mais > summary::-webkit-details-marker{display:none;}
+.filtros-da-fila > summary::after, .fila-mais > summary::after{content:""; width:.45em; height:.45em; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:translateY(-.15em) rotate(45deg);}
+.filtros-da-fila[open] > summary, .fila-mais[open] > summary{background:var(--surface-2);}
+.filtros-da-fila[open] > summary::after, .fila-mais[open] > summary::after{transform:translateY(.1em) rotate(-135deg);}
+.filtros-da-fila > .filter-bar{margin-top:var(--sp-2); margin-bottom:0;}
+.fila-grupos{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap:var(--sp-4);}       /* os três grupos lado a lado quando cabem: o topo da Fila fica numa altura só */
+.fila-grupo-guia h3{font-size:var(--fs-md); font-weight:600; margin-bottom:var(--sp-2);}
+.fila-topo h2{margin-bottom:0;}
+.fila-motivos{list-style:none; margin:0; padding:0;}
+.fila-motivos li{display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:var(--sp-3); align-items:center; padding:var(--sp-2) 0; border-top:1px solid var(--border);}
+.fila-motivos li:first-child{border-top:0;}
+.fila-motivo-nome{min-width:0;}
+.fila-sugestao{display:flex; gap:var(--sp-2); flex-wrap:wrap; align-items:center; margin-top:var(--sp-1);}
+.fila-aviso{flex-basis:100%;}
+.fila-saidas{display:flex; gap:var(--sp-2); flex-wrap:wrap; align-items:center; margin-top:var(--sp-2);}
+.fila-saida{display:inline-flex;}
+.fila-pistas{margin-top:var(--sp-2); display:flex; gap:var(--sp-2); flex-wrap:wrap; align-items:center;}
+.fila-decisao{margin-top:var(--sp-1); font-weight:600;}
+.uniao-cadastro, .uniao-recusada{margin-bottom:var(--sp-3);}
+.uniao-escolha{display:flex; gap:var(--sp-2); align-items:flex-start; font-weight:400;}
+.uniao-lista{margin:var(--sp-3) 0 0; padding-left:var(--sp-4); display:flex; flex-direction:column; gap:var(--sp-2);}
+.uniao-aviso{color:var(--warn-fg);}
+/* o ritmo da Fila (segunda rodada de 12/11/2026): barra de progresso, linha única do "Mesmo texto" com "Mais opções", itens recolhidos nos grupos e a linha em foco (teclado e depois de cada ação) */
+.fila-progresso{margin-top:var(--sp-2); max-width:520px;}
+.fila-progresso-barra{height:8px; border-radius:var(--r-sm); background:var(--surface-3); overflow:hidden;}
+.fila-progresso-barra > span{display:block; height:100%; background:var(--ok-fg);}
+.fila-progresso-texto{margin-top:var(--sp-1);}
+.fila-grupo-linha{display:flex; gap:var(--sp-3); flex-wrap:wrap; align-items:flex-start;}
+.fila-grupo-linha > .fila-sugestao, .fila-grupo-linha > .fila-acao{margin-top:0; flex:1 1 280px;}
+.fila-mais{flex:0 0 auto;}
+.fila-mais-corpo{margin-top:var(--sp-2); display:flex; flex-direction:column; gap:var(--sp-2); min-width:min(100%, 320px);}
+.fila-esconde-agrupados .fila-no-grupo{display:none !important;}          /* !important: no celular a tabela vira cartões (display:block, mais acima) e esta regra tem de valer mesmo assim */
+.fila-agrupados{margin:0 0 var(--sp-3);}
+.fila-em-foco{background:var(--info-bg);}
+.fila-em-foco > td:first-child{box-shadow:inset 3px 0 0 var(--info-fg);}
+.uniao-documento{margin:var(--sp-3) 0 0; padding:var(--sp-3) var(--sp-4); border:1px solid var(--border); border-radius:var(--r-lg); display:flex; flex-direction:column; gap:var(--sp-2);}
+/* no celular a tabela da Fila vira uma pilha de cartões (uma linha = um cartão, com o nome de cada parte em cima dela): o botão de corrigir não fica escondido do lado direito da tabela */
+@media (max-width:700px){
+  #form-lote > .table-wrap > table, #form-lote > .table-wrap > table > tbody, #form-lote > .table-wrap > table > tbody > tr, #form-lote > .table-wrap > table > tbody > tr > td, #form-lote > .table-wrap > table > tbody > tr > th{display:block; width:100%; min-width:0;}
+  #form-lote > .table-wrap > table > thead{display:none;}
+  #form-lote > .table-wrap > table > tbody > tr:not(.fila-grupo){border-bottom:1px solid var(--border); padding:var(--sp-2) 0;}
+  #form-lote > .table-wrap > table > tbody > tr > td{border:0; padding:var(--sp-1) var(--sp-3);}
+  #form-lote > .table-wrap > table > tbody > tr > td[data-rotulo]::before{content:attr(data-rotulo); display:block; font-size:var(--fs-xs); color:var(--text-muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; margin-bottom:var(--sp-1);}
+  .fila-fazer{min-width:0;}
+  /* Valor contratado e Valor calculado do relatório: com 7 colunas numa tela de 390 px ficavam com 276 px (a menor coluna com 39 px, "Equipamento" quebrava em "Equi / pam / ento").
+     No celular cada equipamento vira um bloco: o nome em cima e, embaixo, cada valor ao lado do seu rótulo; o que está em branco ("—") some (DEF-03 da análise do frontend de 16/11/2026) */
+  .tabela-igual-espacada, .tabela-igual-espacada tbody, .tabela-igual-espacada tr{display:block; width:100%;}
+  .tabela-igual-espacada thead{display:none;}
+  .tabela-igual-espacada tr{padding:var(--sp-2) 0; border-bottom:1px solid var(--border);}
+  .tabela-igual-espacada tr:last-child{border-bottom:0;}
+  .tabela-igual-espacada tr[hidden]{display:none;}      /* o `display:block` acima venceria o atributo hidden e a linha "Preencha a quantidade..." ficaria à mostra junto com o cálculo */
+  .tabela-igual-espacada td{display:flex; justify-content:space-between; gap:var(--sp-3); width:100%; padding:var(--sp-1) 0; text-align:right; font-size:var(--fs-sm);}
+  .tabela-igual-espacada td::before{content:attr(data-rotulo); color:var(--text-muted); font-weight:400; text-align:left;}
+  .tabela-igual-espacada td:first-child{display:block; text-align:left; font-weight:600;}
+  .tabela-igual-espacada td:first-child::before{content:none;}
+  .tabela-igual-espacada td.table-empty{font-weight:400; text-align:center;}
+  .tabela-igual-espacada td.celula-vazia{display:none;}
+  /* o quadro "Mesmo texto" faz o mesmo: o texto da planilha em cima, o que fazer embaixo, com o campo do equipamento na largura toda */
+  #mesmo-texto table, #mesmo-texto tbody, #mesmo-texto tr, #mesmo-texto td{display:block; width:100%; min-width:0;}
+  #mesmo-texto thead{display:none;}
+  #mesmo-texto tr{border-bottom:1px solid var(--border); padding:var(--sp-2) 0;}
+  #mesmo-texto td{border:0; padding:var(--sp-1) var(--sp-3);}
+  #mesmo-texto .fila-acao input[type="text"]{flex:1 1 100%;}      /* o campo ocupa a linha toda e o botão desce para a linha de baixo: o texto de dica não fica cortado */
+}
+.fila-quem .numero-do-contrato{white-space:nowrap;}      /* o número do contrato não quebra no meio (CT-2021-103) */
+.filter-bar{display:flex; gap:var(--sp-3); flex-wrap:wrap; align-items:flex-end; margin-bottom:var(--sp-4); background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:var(--sp-4) var(--sp-4);}
+.filter-bar .field{min-width:160px;}
+.filter-bar .field.grow{flex:1; min-width:220px;}
+
+/* ---------------- tabs ---------------- */
+/* flex-wrap + nowrap: se as abas não couberem na largura (celular), a aba inteira desce para a linha de baixo em vez de
+   o texto de cada uma quebrar ao meio — a Inter é ~8% mais larga que a Segoe UI e passou a quebrar "Contas a pagar" no celular */
+.tabs{display:flex; flex-wrap:wrap; gap:var(--sp-1); border-bottom:1px solid var(--border); margin-bottom:var(--sp-4);}
+.tab{padding:var(--sp-3) var(--sp-4); font-size:var(--fs-sm); font-weight:600; color:var(--text-muted); border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap;}
+@media (max-width:480px){.tab{padding-inline:var(--sp-3);}}
+.tab.active{color:var(--navy); border-bottom-color:var(--navy);}
+.tab:hover{text-decoration:none; color:var(--navy);}
+
+/* ---------------- misc ---------------- */
+.muted{color:var(--text-muted);}
+.faint{color:var(--text-muted); font-size:var(--fs-sm); line-height:1.45;}
+.section-title{font-size:var(--fs-sm); color:var(--text-muted); font-weight:600; margin:var(--sp-5) 0 var(--sp-3);}
+.section-title:first-child{margin-top:0;}
+.subcard{background:var(--surface-2); border-radius:var(--r-md); padding:var(--sp-4) var(--sp-4); margin-bottom:var(--sp-4);}
+.subcard .section-title{margin-top:0;}
+.subcard table.compacta{background:transparent;}
+.grid-valor-comparativo{display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-4); align-items:start;}
+.grid-valor-comparativo > .subcard{min-width:0; margin-bottom:0;}
+/* as duas tabelas ficam lado a lado só quando há largura para as 7 colunas de cada uma; abaixo
+   disso (medido no espaço do próprio card, não da janela) empilham, cada uma em largura total */
+.valor-comparativo{container-type:inline-size; margin:var(--sp-4) 0;}
+@container (max-width:1300px){.grid-valor-comparativo{grid-template-columns:1fr;}}
+/* ícone "?" que mostra uma explicação ao passar o mouse (ou ao focar pelo teclado/toque) */
+.ajuda{position:relative; display:inline-flex; vertical-align:middle; margin-left:var(--sp-2); outline:none;}
+.ajuda-icone{
+  display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:var(--r-pill);
+  border:1.5px solid var(--text-muted); color:var(--text-muted); font-size:var(--fs-xs); font-weight:600; line-height:1;
+  text-transform:none; letter-spacing:0; cursor:help;
+}
+.ajuda:hover .ajuda-icone, .ajuda:focus .ajuda-icone{border-color:var(--info-fg); color:var(--info-fg); background:var(--info-bg);}
+.ajuda:focus-visible .ajuda-icone{outline:2px solid var(--info-fg); outline-offset:2px;}
+.ajuda-texto{
+  display:none; position:absolute; left:0; top:calc(100% + 8px); z-index:30; width:360px; max-width:80vw;
+  padding:var(--sp-3) var(--sp-4); background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:var(--r-md);
+  box-shadow:var(--shadow-pop);
+  font-size:var(--fs-sm); font-weight:400; line-height:1.5; text-transform:none; letter-spacing:0; white-space:normal; text-align:left;
+}
+.ajuda:hover .ajuda-texto, .ajuda:focus .ajuda-texto{display:block;}
+/* Esc fecha a dica sem tirar o mouse nem o foco do lugar (ela volta ao passar o mouse ou focar de novo) */
+.ajuda.ajuda-fechada .ajuda-texto{display:none;}
+.rotulo-com-ajuda{display:flex; align-items:center;}
+.rotulo-com-ajuda .ajuda{margin-left:var(--sp-2);}
+/* título de card com o "?" ao lado (o h2 perde a margem; ela passa para o conjunto) */
+.titulo-com-ajuda{display:flex; align-items:center; margin-bottom:var(--sp-3);}
+.titulo-com-ajuda h2{margin-bottom:0;}
+.resumo-pago{
+  display:inline-block; margin-bottom:var(--sp-4); padding:var(--sp-3) var(--sp-4); font-size:var(--fs-md); line-height:1.4;
+  border:1px solid var(--info-fg); background:var(--info-bg); color:var(--info-fg); border-radius:var(--r-md);
+}
+.resumo-pago strong{font-size:var(--fs-lg); font-variant-numeric:tabular-nums;}
+.tabela-igual-espacada{table-layout:fixed; width:100%; background:transparent; min-width:0;}
+.tabela-igual-espacada th, .tabela-igual-espacada td{
+  overflow-wrap:break-word; padding:var(--sp-2) var(--sp-3); font-size:var(--fs-xs);
+}
+/* cabeçalho um pouco menor para "EQUIPAMENTO" caber inteiro (sem quebrar no meio) na coluna estreita */
+.tabela-igual-espacada th{white-space:normal; line-height:1.25; font-size:var(--fs-xs); letter-spacing:.02em;}
+/* 7 colunas fixas num celular de 390px sobram pouco mais de 30px cada — com o padding padrão
+   (8px 10px) o cabeçalho quebrava palavra por letra; menos padding lateral aqui devolve espaço
+   ao texto sem precisar reduzir a fonte de novo */
+@media (max-width:600px){
+  .tabela-igual-espacada th, .tabela-igual-espacada td{padding:var(--sp-2) var(--sp-1);}
+}
+/* Período (3ª coluna) alinhado à direita como as colunas de valor, para não colar no Valor ao lado */
+.tabela-igual-espacada th:nth-child(3), .tabela-igual-espacada td:nth-child(3){text-align:right;}
+.valor-destaque{font-size:var(--fs-xl); font-weight:600; font-variant-numeric:tabular-nums;}
+.aviso-confirmacao{
+  display:inline-flex; gap:var(--sp-3); align-items:center; margin-top:var(--sp-4); font-weight:600;
+  border:1px solid var(--warn-fg); background:var(--warn-bg); border-radius:var(--r-md); padding:var(--sp-3) var(--sp-4);
+  white-space:nowrap;
+}
+.aviso-confirmacao input{margin:0; flex-shrink:0;}
+@media (max-width:700px){.aviso-confirmacao{white-space:normal;}}
+hr.sep{border:none; border-top:1px solid var(--border); margin:var(--sp-4) 0;}
+.pagination{display:flex; gap:var(--sp-2); align-items:center; margin-top:var(--sp-4); font-size:var(--fs-sm); color:var(--text-muted);}
+.pagination a{padding:var(--sp-1) var(--sp-3); border:1px solid var(--border); border-radius:var(--r-md); color:var(--text);}
+.pagination a:hover{background:var(--surface-2); text-decoration:none;}
+.pagination .current{padding:var(--sp-1) var(--sp-3); font-weight:600;}
+
+.calc-line{display:grid; grid-template-columns:2fr 0.5fr 1fr 1fr 1fr auto; gap:var(--sp-3); align-items:end; margin-bottom:var(--sp-3);}
+@media (max-width:800px){.calc-line{grid-template-columns:1fr 1fr;}}
+/* a linha de item com 6 colunas fica apertada demais quando o cartão do contrato tem entre 601px e 820px
+   (janela estreita, ao lado do menu): o nome do equipamento é cortado e um valor acima de R$ 10.000,00 não
+   cabe na coluna. Nessa faixa o equipamento ganha a linha inteira e o resto vai embaixo. Medido no
+   próprio cartão (não na janela): abaixo de 601px vale a regra de 2 colunas do celular, acima. */
+#calc-form{container:calc-form / inline-size;}
+@container calc-form (min-width:601px) and (max-width:820px){
+  .calc-line{grid-template-columns:.7fr 1fr 1.1fr 1.1fr auto;}
+  .calc-line>.field:first-of-type{grid-column:1/-1;}
+}
+/* acessórios do contrato: nome, quantidade, preço unitário, valor e o botão de tirar */
+.calc-line.calc-acessorio{grid-template-columns:2fr 0.5fr 1fr 1fr auto;}
+@media (max-width:800px){.calc-line.calc-acessorio{grid-template-columns:1fr 1fr;}}
+@container calc-form (min-width:601px) and (max-width:820px){
+  .calc-line.calc-acessorio{grid-template-columns:.7fr 1fr 1.1fr auto;}
+}
+.l-horimetro{
+  display:flex; align-items:baseline; gap:var(--sp-2); background:var(--info-bg); color:var(--info-fg);
+  border-radius:var(--r-md); padding:var(--sp-3) var(--sp-4); font-size:var(--fs-sm); margin-top:var(--sp-1);
+}
+.l-horimetro .l-horimetro-valor{font-size:var(--fs-lg); font-weight:600; font-variant-numeric:tabular-nums;}
+.calc-total{display:flex; justify-content:flex-end; gap:var(--sp-6); padding-top:var(--sp-4); border-top:1px solid var(--border); margin-top:var(--sp-3);}
+.calc-total .row{text-align:right;}
+.calc-total .row .l{font-size:var(--fs-xs); color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em;}
+.calc-total .row .v{font-size:var(--fs-md); font-weight:600;}
+.calc-total .row.grand .v{font-size:var(--fs-xl); color:var(--navy);}
+.calc-diferenca{display:flex; justify-content:flex-end; gap:var(--sp-6); padding-top:var(--sp-3);}
+.calc-diferenca .row{text-align:right;}
+.calc-diferenca .row .l{font-size:var(--fs-xs); color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em;}
+.calc-diferenca .row .v{font-size:var(--fs-sm); font-weight:600; font-variant-numeric:tabular-nums;}
+.calc-diferenca.mudou #v-diferenca{color:var(--warn-fg);}
+
+.empty-state{text-align:center; padding:50px var(--sp-5); color:var(--text-muted);}      /* ACE-03: era --text-faint (3,4:1 no tema claro, abaixo dos 4,5:1); o mesmo cinza das outras listas vazias (.table-empty) */
+.empty-state .big{font-size:var(--fs-kpi); margin-bottom:var(--sp-2);}
+
+/* ---------------- lista de rótulo/valor (substitui <table> cru p/ dados simples) ---------------- */
+
+.pizza-wrap{display:flex; align-items:center; gap:var(--sp-4); flex-wrap:wrap;}
+.pizza{width:120px; height:120px; border-radius:var(--r-pill); flex-shrink:0;}
+.pizza-legenda{display:flex; flex-direction:column; gap:var(--sp-2); font-size:var(--fs-sm); flex:1; min-width:150px;}
+.pizza-item{display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3);}
+.pizza-item-label{display:flex; align-items:center; gap:var(--sp-2);}
+.pizza-dot{width:9px; height:9px; border-radius:var(--r-pill); flex-shrink:0;}
+
+.trend-chart{display:flex; align-items:flex-end; gap:var(--sp-2); padding-top:var(--sp-5);}
+.trend-col{flex:1; display:flex; flex-direction:column; align-items:center; min-width:0;}
+.trend-track{width:100%; height:130px; display:flex; align-items:flex-end; justify-content:center;}
+.trend-bar{position:relative; width:70%; max-width:34px; min-height:3px; background:var(--navy); border-radius:var(--r-sm) var(--r-sm) 0 0;}
+.trend-value{position:absolute; left:50%; top:-18px; transform:translateX(-50%); font-size:var(--fs-xs); font-weight:600; color:var(--text); font-variant-numeric:tabular-nums; white-space:nowrap;}
+.trend-label{margin-top:var(--sp-2); font-size:var(--fs-xs); color:var(--text-muted); white-space:nowrap;}
+/* celular: 12 meses lado a lado dão ~25px por coluna e "Nov/25" tem ~40px — o rótulo deita na vertical (lido de baixo para cima) e todos os meses continuam legíveis */
+@media (max-width:520px){
+  .trend-label{writing-mode:vertical-rl; transform:rotate(180deg);}
+}
+
+.btn-icon-edit{display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; vertical-align:middle; margin-left:var(--sp-2); border:1px solid var(--border); border-radius:var(--r-md); background:var(--surface); color:var(--text-muted); cursor:pointer;}
+.btn-icon-edit svg{width:14px; height:14px;}
+.btn-icon-edit:hover{background:var(--surface-2); color:var(--navy);}
+.input-titulo{font-family:"Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif; font-size:var(--fs-xl); font-weight:600; color:var(--text); padding:var(--sp-1) var(--sp-2); border:1px solid var(--border-campo); border-radius:var(--r-md); width:min(480px, 100%);}
+
+/* ---------------- manutenção ---------------- */
+.linha-tempo{display:flex; flex-direction:column;}
+.lt-item{display:grid; grid-template-columns:92px 1fr; gap:var(--sp-4); padding:var(--sp-3) 0; border-top:1px solid var(--border);}
+.lt-item:first-child{border-top:none;}
+.lt-data{font-size:var(--fs-sm); color:var(--text-muted); font-variant-numeric:tabular-nums; padding-top:var(--sp-1);}
+.lt-titulo{display:flex; flex-wrap:wrap; gap:var(--sp-2) var(--sp-2); align-items:center; margin-bottom:var(--sp-1); font-weight:600;}
+.lt-detalhes{display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:var(--sp-1) var(--sp-5); margin-top:var(--sp-2); font-size:var(--fs-sm);}
+.lt-detalhes .r{color:var(--text-muted); font-size:var(--fs-xs); text-transform:uppercase; letter-spacing:.03em;}
+.lt-leitura .lt-titulo{font-weight:400; color:var(--text-muted);}
+@media (max-width:600px){.lt-item{grid-template-columns:1fr; gap:var(--sp-1);}}
+.os-fluxo{display:flex; flex-wrap:wrap; gap:var(--sp-2); align-items:center; margin:var(--sp-1) 0 var(--sp-2);}
+.os-etapa{padding:var(--sp-2) var(--sp-4); border-radius:var(--r-pill); font-size:var(--fs-sm); font-weight:600; border:1px solid var(--border); background:var(--surface); color:var(--text-muted);}
+.os-etapa.feita{color:var(--ok-fg); background:var(--ok-bg); border-color:var(--ok-border);}
+.os-etapa.atual{background:var(--navy-solid); color:#fff; border-color:var(--navy-solid);}
+.os-seta{color:var(--text-faint); font-size:var(--fs-sm);}
+.manut-kpis{display:grid; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:var(--sp-3); margin-bottom:var(--sp-5);}
+.manut-kpi{display:block; background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); padding:var(--sp-4) var(--sp-4); color:inherit; text-decoration:none;}
+.manut-kpi:hover{border-color:var(--navy); text-decoration:none;}
+.manut-kpi .v{font-size:var(--fs-kpi); font-weight:700; color:var(--navy);}
+.manut-kpi .l{font-size:var(--fs-xs); color:var(--text-muted); margin-top:var(--sp-1);}
+.manut-kpi.alerta .v{color:var(--bad-fg);}
+.manut-kpi.atencao .v{color:var(--warn-fg);}
+.manut-kpi.bom .v{color:var(--ok-fg);}
+.icone-inline{width:16px; height:16px; flex-shrink:0; vertical-align:-3px; margin-right:var(--sp-2);}
+.icone-inline.aviso{color:var(--warn-fg);}
+.icone-inline.ok{color:var(--ok-fg);}
+.icone-inline.grande{display:block; width:38px; height:38px; margin:0 auto;}
+.barra-custo{height:8px; border-radius:var(--r-sm); background:var(--surface-3); overflow:hidden; min-width:80px;}
+.barra-custo > span{display:block; height:100%; background:var(--navy);}
+@media (max-width:400px){.barra-custo{min-width:40px;}}      /* a 320 px o piso de 80 px fazia a tabela de barras de Manutenção → Indicadores ("Maior custo") passar 16 px do cartão (PAD-09) */
+table.compacta{min-width:0;}
+
+/* tela do relatório do contrato (Novo relatório / Editar relatório): colunas que dependem do tipo e a linha de equipamento novo */
+#tabela-itens .col-remessa, #tabela-itens .col-troca { display: none; }
+#tabela-itens.tipo-remessa .col-remessa { display: table-cell; }
+#tabela-itens.tipo-troca .col-troca { display: table-cell; }
+#tabela-itens.tipo-remessa .col-horimetro { display: none; }
+.linha-novo-equip { grid-template-columns: 2fr 1fr 1fr 1fr 1fr auto; }
+.btn-lg { padding: var(--sp-3) 22px; font-size: var(--fs-sm); }
+
+/* Dashboard — agenda "Hoje e amanhã": quatro listas lado a lado (uma coluna no celular) */
+.agenda-blocos{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:var(--sp-5);}
+.agenda-bloco h3{font-size:var(--fs-sm); font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:var(--text-muted); margin:0 0 var(--sp-2);}
+.agenda-lista{list-style:none; margin:0; padding:0; display:flex; flex-direction:column;}
+/* duas colunas (a hora e o texto); a etiqueta ou o botão da linha desce para a coluna do texto. Com a etiqueta numa terceira coluna ("Entrega não informada" tem 156 px) o nome do cliente ficava
+   com 41 a 68 px de largura nos monitores de 1456 a 1920 px e quebrava a cada 4 letras (DEF-01 da análise do frontend de 16/11/2026): agora o texto tem no mínimo 200 px */
+.agenda-lista li{display:grid; grid-template-columns:7.5em minmax(0,1fr); gap:var(--sp-1) var(--sp-3); align-items:baseline; padding:var(--sp-2) 0; border-top:1px solid var(--border);}
+.agenda-lista li > .pill, .agenda-lista li > .btn{grid-column:2; justify-self:start;}
+.agenda-lista li:first-child{border-top:0;}
+.agenda-quando{font-size:var(--fs-sm); color:var(--text-muted);}
+.agenda-corpo{min-width:0; overflow-wrap:anywhere;}
+.agenda-detalhe{display:block; font-size:var(--fs-sm);}
+.agenda-bloco .ver-todos{display:inline-block; margin-top:var(--sp-2); font-size:var(--fs-sm);}
+@media (max-width:520px){ .agenda-lista li{grid-template-columns:minmax(0,1fr);} .agenda-lista li > .pill, .agenda-lista li > .btn{grid-column:1; justify-self:start;} }
+/* Resumo de Locação (Documentos): a escolha do cliente, dos contratos e dos relatórios */
+.rl-cliente{display:flex; justify-content:space-between; align-items:center; gap:var(--sp-3); flex-wrap:wrap;}
+.rl-barra{display:flex; justify-content:space-between; align-items:center; gap:var(--sp-3); flex-wrap:wrap; margin-bottom:var(--sp-3);}
+.rl-barra-esquerda{display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap;}
+.rl-barra-fim{margin-top:var(--sp-3); margin-bottom:0;}
+.rl-erro{color:var(--bad-fg); font-size:var(--fs-sm); margin:0 0 var(--sp-3);}
+.rl-titulo{margin:var(--sp-5) 0 var(--sp-2); font-size:var(--fs-lg); font-weight:600;}      /* título de seção do Resumo (h2): fora de um cartão, tinha o tamanho padrão do navegador; agora o do título de cartão */
+.rl-tabela .rl-marca{width:44px; text-align:center;}
+.rl-contrato td{background:var(--surface-2);}
+.rl-relatorio td{font-size:var(--fs-sm);}
+.rl-relatorio .checkbox-row{padding-top:0;}
+.rl-obra{font-size:var(--fs-xs);}
+.rl-opcao{margin:0 0 var(--sp-3);}
+/* Resumo de Locação: busca de cliente com sugestões, busca dentro do cliente e prévia do documento */
+.rl-barra-direita{display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap;}
+.rl-aviso{background:var(--warn-bg); color:var(--warn-fg); border:1px solid var(--warn-border); border-radius:var(--r-md); padding:var(--sp-2) var(--sp-3); font-size:var(--fs-sm); margin:0 0 var(--sp-3);}
+.rl-aviso[hidden], .rl-erro[hidden], .rl-previa[hidden], .rl-sugestoes[hidden], .table-wrap[hidden], .rl-titulo[hidden]{display:none;}
+.rl-tabela tr[hidden]{display:none;}
+.rl-busca-campo{position:relative;}
+.rl-sugestoes{position:absolute; top:100%; left:0; right:0; margin-top:var(--sp-1); background:var(--surface); border:1px solid var(--border); border-radius:var(--r-md); box-shadow:var(--shadow-pop); z-index:20; max-height:340px; overflow-y:auto;}
+.rl-sugestao{display:flex; justify-content:space-between; align-items:center; gap:var(--sp-3); padding:var(--sp-2) var(--sp-3); cursor:pointer; font-size:var(--fs-sm); border-bottom:1px solid var(--border);}
+.rl-sugestao:last-child{border-bottom:none;}
+.rl-sugestao:hover, .rl-sugestao[aria-selected="true"]{background:var(--surface-2);}
+.rl-sugestao-texto{display:flex; flex-wrap:wrap; column-gap:var(--sp-2); min-width:0;}
+.rl-sugestao-nome{font-weight:600;}
+.rl-sugestao-detalhe{font-size:var(--fs-xs);}
+.rl-sugestao-lado{display:flex; align-items:center; gap:var(--sp-2); white-space:nowrap;}
+.rl-sugestao-nota{padding:var(--sp-2) var(--sp-3); font-size:var(--fs-sm);}
+.rl-filtro{display:flex; align-items:flex-end; gap:var(--sp-3); flex-wrap:wrap; margin:0 0 var(--sp-3);}
+.rl-filtro-contagem{padding-bottom:var(--sp-2);}
+.rl-filtro .field.grow{flex:1 1 320px; max-width:680px;}
+.rl-previa{border:1px solid var(--border); border-radius:var(--r-lg); background:var(--surface-2); margin:0 0 var(--sp-4); padding:var(--sp-3);}
+.rl-previa-topo{display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3); flex-wrap:wrap; padding-bottom:var(--sp-3);}
+.rl-previa-estado{flex:1 1 auto;}
+.rl-previa-acoes{display:flex; gap:var(--sp-2); flex-wrap:wrap;}
+.rl-previa-corpo{max-height:75vh; overflow:auto; padding:var(--sp-1) 0 var(--sp-2);}
+
+/* Peças utilitárias (PAD-01 da análise do frontend de 16/11/2026): no lugar do style="..." escrito direto nas telas. Cada uma faz uma coisa só, com os números da régua (--sp-N:
+   1 = 4 px, 2 = 8, 3 = 12, 4 = 16, 5 = 24; só existe a que alguma tela usa: precisou de outra, acrescente aqui). Ficam no fim, depois de todas as regras das telas, para vencer um empate de força. Têm `!important` (o style="..." que elas substituem
+   vencia qualquer regra de tela; sem isso um `.field label{font-weight:600}` ganhava de `.u-normal`), menos `.u-flex` e `.u-inline`: o display é ligado e desligado por script
+   (`style.display`) e pelo atributo `hidden`. NÃO servem para o que um script liga e desliga (display:none), nem para valor calculado (largura de barra): esses continuam escritos na própria tela. tests/test_estilos_nos_modelos.py trava a contagem de style por modelo. */
+.u-m0{margin:0 !important;}
+.u-mt-0{margin-top:0 !important;} .u-mt-1{margin-top:var(--sp-1) !important;} .u-mt-2{margin-top:var(--sp-2) !important;} .u-mt-3{margin-top:var(--sp-3) !important;} .u-mt-4{margin-top:var(--sp-4) !important;}
+.u-mb-0{margin-bottom:0 !important;} .u-mb-1{margin-bottom:var(--sp-1) !important;} .u-mb-2{margin-bottom:var(--sp-2) !important;} .u-mb-3{margin-bottom:var(--sp-3) !important;} .u-mb-4{margin-bottom:var(--sp-4) !important;}
+.u-flex{display:flex;} .u-col{flex-direction:column !important;} .u-quebra{flex-wrap:wrap !important;} .u-entre{justify-content:space-between !important;} .u-cresce{flex:1 !important; min-width:0 !important;}
+.u-centro{align-items:center !important;} .u-topo{align-items:flex-start !important;} .u-fim{align-items:flex-end !important;} .u-base{align-items:baseline !important;}
+.u-gap-2{gap:var(--sp-2) !important;} .u-gap-3{gap:var(--sp-3) !important;}
+.u-negrito{font-weight:600 !important;} .u-normal{font-weight:400 !important;} .u-sublinhado{text-decoration:underline !important;} .u-nowrap{white-space:nowrap !important;}
+.u-cor-aviso{color:var(--warn-fg) !important;} .u-cor-erro{color:var(--bad-fg) !important;} .u-borda-aviso{border-color:var(--warn-fg) !important;}
+.u-clicavel{cursor:pointer !important;} .u-inline{display:inline;} .u-fit{width:fit-content !important;}
+
+/* Impressão (DEF-09 da análise do frontend de 16/11/2026). Decidido com o dono em 17/11/2026: folha A4 em pé em tudo, com as tabelas encolhidas para caber; preto sobre branco, com as
+   etiquetas de situação só com borda; no alto, o nome, o endereço e o telefone da empresa (sem logotipo); e sem botão Imprimir (continua o Ctrl+P). Antes não havia nenhuma regra de
+   impressão: saíam o menu, os botões (108 no Financeiro), o fundo cinza, as sombras e a tabela cortada na borda do papel. Não é o contrato para assinar: isso é outro pedido. */
+.cabecalho-do-papel{display:none;}
+@media print{
+  @page{size:A4 portrait; margin:14mm;}
+  /* sempre claro e sem cor, mesmo com o tema escuro ligado: o escuro troca as variáveis em :root[data-theme="dark"] (mais forte que :root), então as duas são redefinidas */
+  :root, :root[data-theme="dark"]{
+    color-scheme:light;
+    --bg:#fff; --surface:#fff; --surface-2:#fff; --surface-3:#fff; --border:#999; --border-campo:#666; --text:#000; --text-muted:#222; --text-faint:#444; --placeholder:#444;
+    --navy:#000; --navy-solid:#000; --secundaria:#fff; --foco:#000; --req-fg:#000;
+    --ok-bg:#fff; --ok-fg:#000; --ok-border:#666; --warn-bg:#fff; --warn-fg:#000; --warn-border:#666; --bad-bg:#fff; --bad-fg:#000; --bad-border:#666; --info-bg:#fff; --info-fg:#000;
+    --shadow-card:none; --shadow-pop:none; --zebra:#fff;
+    --fs-papel:11px; --fs-papel-etiqueta:10px;      /* só no papel: 11 px (8 pt) na tabela e 10 px na etiqueta; com os 12 px mínimos da tela as listas de 7 ou mais colunas passam da borda da folha */
+  }
+  html, body{background:#fff; color:#000;}
+  .shell{display:block;}
+  main{padding:0; max-width:none;}
+  /* o que não é conteúdo não sai no papel: menu, link de pular, faixas de aviso do alto, botões, filtros, menu de exportar, dica "?", os links de página e os blocos marcados
+     .so-na-tela (cartões e mini-formulários de lançamento rápido numa tela de consulta: nova conta, novo lançamento no caixa, adicionar telefone, unidade nova) */
+  .sidebar, .pular-conteudo, main > .flash, .faixa-relogio, .page-actions, .filter-bar, .menu-exportar, .ajuda, .btn, button, summary.btn, input[type="submit"], .pagination a, .so-na-tela, #cabecalho-da-empresa{display:none;}      /* #cabecalho-da-empresa: o cabeçalho próprio dos relatórios de Documentos; o do papel (acima das telas) já mostra a empresa */
+  .tab:not(.active){display:none;}
+  .tab.active{border:0; padding:0 0 var(--sp-2);}
+  .cabecalho-do-papel{display:block; margin:0 0 var(--sp-3); padding-bottom:var(--sp-2); border-bottom:1px solid #000; font-size:var(--fs-xs); line-height:1.4;}
+  .cabecalho-do-papel strong{font-size:var(--fs-md);}
+  .card, .subcard, .kpis, .kpi{box-shadow:none; background:#fff;}
+  .card, .subcard{border:1px solid #999;}
+  .kpi{break-inside:avoid;}
+  h1, h2, h3, h4{break-after:avoid;}
+  a{color:#000; text-decoration:none;}
+  .pill, .pill-ok, .pill-warn, .pill-bad, .pill-info, .pill-muted{background:none; color:#000; border:1px solid #444; font-size:var(--fs-papel-etiqueta); padding:0 var(--sp-1);}
+  /* tabelas: a largura da folha (sem barra de rolagem e sem a coluna cortada na borda), letra menor, o cabeçalho repete a cada página e uma linha não se parte no meio */
+  .table-wrap{overflow:visible; border:0;}
+  table, .table-wrap table{width:100%; min-width:0; table-layout:auto; font-size:var(--fs-papel);}
+  th, td, thead th, tbody td, tbody th[scope="row"], tfoot td, .table-wrap thead th, .table-wrap tbody td, .table-wrap tbody th[scope="row"], .tabela-equipamentos th, .tabela-equipamentos td{padding:var(--sp-1); white-space:normal; overflow-wrap:break-word;}
+  /* (os seletores a mais são para vencer as regras das telas, como `tbody td{padding:12px 16px}`; sem isso cada linha ficava com 58 px de altura)
+     break-word e não anywhere: o anywhere deixa cada coluna caber numa letra só e a tabela esmaga as colunas de texto ("E n s a i o") */
+  thead th, .table-wrap th.num{white-space:normal;}        /* o cabeçalho das telas é `nowrap` (regra mais forte): sem isto as colunas não encolhem e a tabela passa da borda da folha */
+  td.num{white-space:nowrap;}
+  thead{display:table-header-group;}
+  tr{break-inside:avoid;}
+  /* a coluna só de botões (td.actions, com o cabeçalho vazio ou "Ações") não tem o que mostrar no papel e gasta uns 50 px de largura */
+  td.actions, th.actions, thead th:empty, col.col-acoes{display:none;}
+}

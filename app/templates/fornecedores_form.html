@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ "Editar fornecedor" if fornecedor else "Novo fornecedor" }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ "Editar fornecedor" if fornecedor else "Novo fornecedor" }}</h1></div></div>
+
+<form class="card" method="post" autocomplete="off" action="{{ '/fornecedores/%d/editar'|format(fornecedor.id) if fornecedor else '/fornecedores/novo' }}">{% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
+  <div class="form-grid">
+    <div class="field span-2"><label for="campo-razao-social">Razão social <span class="req">obrigatório</span></label><input id="campo-razao-social" type="text" name="razao_social" required value="{{ fornecedor.razao_social if fornecedor else '' }}"{% if not fornecedor %} data-foco-inicial{% endif %} maxlength="{{ limite_do_campo('razao_social') }}"></div>
+    <div class="field"><label for="campo-nome-fantasia">Nome fantasia</label><input id="campo-nome-fantasia" type="text" name="nome_fantasia" value="{{ (fornecedor.nome_fantasia or '') if fornecedor else '' }}" maxlength="{{ limite_do_campo('nome_fantasia') }}"></div>
+    <div class="field"><label for="campo-cnpj-cpf">CPF/CNPJ</label><input id="campo-cnpj-cpf" type="text" name="cnpj_cpf" value="{{ (fornecedor.cnpj_cpf or '') if fornecedor else '' }}"></div>
+    <div class="field"><label for="campo-telefone">Telefone</label><input id="campo-telefone" type="tel" name="telefone" value="{{ (fornecedor.telefone or '') if fornecedor else '' }}"></div>
+    <div class="field"><label for="campo-email">E-mail</label><input id="campo-email" type="email" name="email" value="{{ (fornecedor.email or '') if fornecedor else '' }}"></div>
+    <div class="field span-2"><label for="campo-endereco">Endereço</label><input id="campo-endereco" type="text" name="endereco" value="{{ (fornecedor.endereco or '') if fornecedor else '' }}" maxlength="{{ limite_do_campo('endereco') }}"></div>
+    <div class="field"><label for="campo-categoria">Categoria</label><input id="campo-categoria" type="text" name="categoria" value="{{ (fornecedor.categoria or '') if fornecedor else '' }}" maxlength="{{ limite_do_campo('categoria') }}"></div>
+    <div class="field span-2"><label for="campo-observacoes">Observações</label><textarea id="campo-observacoes" name="observacoes" maxlength="{{ limite_do_campo('observacoes') }}">{{ (fornecedor.observacoes or '') if fornecedor else '' }}</textarea></div>
+  </div>
+  <div class="page-actions u-mt-4 u-centro">
+    <button class="btn btn-primary" type="submit">Salvar</button>
+    <a class="btn btn-ghost" href="/fornecedores">Cancelar</a>
+  </div>
+</form>
+{% endblock %}

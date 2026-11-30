@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Minha conta{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Minha conta</h1><div class="desc">Você entrou como <strong>{{ usuario_logado }}</strong>.</div></div></div>
+
+<div class="card form-estreito">
+  <h2>Trocar minha senha</h2>
+  <p class="faint u-mt-0">Digite a senha de agora e a nova senha duas vezes. A nova senha precisa ter pelo menos {{ minimo_senha }} caracteres; misture letras e números e evite o seu nome e datas de aniversário. Ao trocar, esta conta é encerrada nos outros computadores e navegadores onde estiver aberta: neles será preciso entrar de novo com a senha nova. Aqui você continua entrado.</p>
+  <form method="post" action="/conta/senha" class="form-grid cols-1">
+    <input type="text" value="{{ usuario_logado }}" autocomplete="username" hidden readonly tabindex="-1" aria-hidden="true">{# só para o navegador saber de que conta é a senha que ele vai guardar #}
+    <div class="field">
+      <label for="senha-atual">Senha atual <span class="req">obrigatório</span></label>
+      <input type="password" id="senha-atual" name="senha_atual" required autocomplete="current-password" maxlength="{{ maximo_senha }}">
+    </div>
+    <div class="field">
+      <label for="nova-senha">Nova senha <span class="req">obrigatório</span></label>
+      <input type="password" id="nova-senha" name="nova_senha" required autocomplete="new-password" minlength="{{ minimo_senha }}" maxlength="{{ maximo_senha }}">
+    </div>
+    <div class="field">
+      <label for="confirmar-senha">Repita a nova senha <span class="req">obrigatório</span></label>
+      <input type="password" id="confirmar-senha" name="confirmar_senha" required autocomplete="new-password" minlength="{{ minimo_senha }}" maxlength="{{ maximo_senha }}">
+    </div>
+    <button class="btn btn-primary u-fit" type="submit">Trocar senha</button>
+  </form>
+  <p class="faint u-mb-0">Esqueceu a senha de agora? Quem cuida do sistema define uma nova no computador onde ele fica aberto, com o <strong>Redefinir Senha.bat</strong> (dentro da pasta <strong>Ferramentas</strong>, na pasta do sistema).</p>
+</div>
+{% endblock %}

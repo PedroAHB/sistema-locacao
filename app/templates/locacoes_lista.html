@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Contratos{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Contratos</h1>
+    <div class="desc">{{ total|plural("contrato encontrado", "contratos encontrados") }}.</div>
+  </div>
+  <div class="page-actions"><a class="btn btn-accent" href="/calculadora">+ Novo contrato</a></div>
+</div>
+
+<form class="filter-bar" method="get" action="/locacoes">
+  <div class="field grow">
+    <label for="campo-q">Buscar</label>
+    <input id="campo-q" type="search" name="q" value="{{ q }}" placeholder="Cliente, número do contrato/relatório ou equipamento">
+  </div>
+  <div class="field">
+    <label for="campo-obra">Obra/local</label>
+    <input id="campo-obra" type="search" name="obra" value="{{ obra }}" placeholder="ex.: Rua das Flores">
+  </div>
+  <div class="field">
+    <label for="campo-periodo">Período</label>
+    <select id="campo-periodo" name="periodo" data-filtro-periodo>
+      <option value="" {{ 'selected' if not periodo }}>Todos</option>
+      <option value="hoje" {{ 'selected' if periodo=='hoje' }}>Hoje</option>
+      <option value="semana" {{ 'selected' if periodo=='semana' }}>Esta semana</option>
+      <option value="mes" {{ 'selected' if periodo=='mes' }}>Este mês</option>
+      <option value="personalizado" {{ 'selected' if periodo=='personalizado' }}>Período personalizado</option>
+    </select>
+  </div>
+  <div id="periodo-custom" class="field-inline" style="display:{{ 'flex' if periodo=='personalizado' else 'none' }}; gap:8px;">
+    <div class="field">
+      <label for="campo-periodo-inicio">De</label>
+      <input id="campo-periodo-inicio" type="date" name="periodo_inicio" value="{{ periodo_inicio }}" data-envia-ao-mudar>
+    </div>
+    <div class="field">
+      <label for="campo-periodo-fim">Até</label>
+      <input id="campo-periodo-fim" type="date" name="periodo_fim" value="{{ periodo_fim }}" data-envia-ao-mudar>
+    </div>
+  </div>
+  <div class="field">
+    <label for="campo-status-operacional">Situação do contrato</label>
+    <select id="campo-status-operacional" name="status_operacional" data-envia-ao-mudar>
+      <option value="" {{ 'selected' if not status_operacional }}>Todos</option>
+      <option value="andamento" {{ 'selected' if status_operacional=='andamento' }}>Em andamento</option>
+      <option value="pendente" {{ 'selected' if status_operacional=='pendente' }}>Pendente de devolução</option>
+      <option value="encerrado" {{ 'selected' if status_operacional=='encerrado' }}>Devolvido</option>
+      <option value="devolvido_danificado" {{ 'selected' if status_operacional=='devolvido_danificado' }}>Devolvido danificado</option>
+      <option value="devolvido_parcial" {{ 'selected' if status_operacional=='devolvido_parcial' }}>Devolvido parcial</option>
+      <option value="nao_devolvido" {{ 'selected' if status_operacional=='nao_devolvido' }}>Não devolvido</option>
+      <option value="nao_aplicavel" {{ 'selected' if status_operacional=='nao_aplicavel' }}>Não aplicável</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="campo-status-financeiro">Situação do pagamento</label>
+    <select id="campo-status-financeiro" name="status_financeiro" data-envia-ao-mudar>
+      <option value="" {{ 'selected' if not status_financeiro }}>Todos</option>
+      {% for s in status_financeiro_opcoes %}
+        <option value="{{ s }}" {{ 'selected' if status_financeiro==s }}>{{ financeiro_labels.get(s, s) }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="campo-origem">Origem</label>
+    <select id="campo-origem" name="origem" data-envia-ao-mudar>
+      <option value="" {{ 'selected' if not origem }}>Todas</option>
+      <option value="sistema" {{ 'selected' if origem=='sistema' }}>Criadas no sistema</option>
+      <option value="migrado" {{ 'selected' if origem=='migrado' }}>Migradas da planilha</option>
+    </select>
+  </div>
+  <button class="btn btn-primary" type="submit">Buscar</button>
+</form>
+
+<script src="/static/js/locacoes-lista.js"></script>
+
+<div class="table-wrap">
+<table>
+  <thead><tr>
+    <th>{{ th_sort(request, 'data', 'Data', ordenar, direcao) }}</th>
+    <th>{{ th_sort(request, 'cliente', 'Cliente', ordenar, direcao) }}</th>
+    <th>{{ th_sort(request, 'contrato', 'Contrato', ordenar, direcao) }}</th>
+    <th>Relatório</th>
+    <th class="num">Itens</th>
+    <th>Situação</th>
+    <th>Financeiro</th>
+    <th class="num">{{ th_sort(request, 'valor', 'Valor', ordenar, direcao) }}</th>
+    <th></th>
+  </tr></thead>
+  <tbody>
+  {% for l in linhas %}
+    {% set row = l.row %}
+    <tr>
+      <td>{{ row.data_evento|data }}</td>
+      <td>{% if row.cliente_id %}<a href="/clientes/{{ row.cliente_id }}">{{ row.cliente_nome }}</a>{% else %}<span class="faint">não identificado</span>{% endif %}</td>
+      <td>{{ row|numero_do_contrato }}</td>
+      <td>{{ row.numeros_relatorios or "—" }}</td>
+      <td class="num mono">{{ row.n_itens }}</td>
+      <td><span class="pill {{ l.status_label[1] }}">{{ l.status_label[0] }}</span>
+          {% if row.com_defeito and row.status_efetivo != 'devolvido_danificado' %}<span class="pill pill-warn">com defeito</span>{% endif %}
+          {% if row.status_revisao=='pendente' %}<span class="pill pill-warn">revisão</span>{% endif %}</td>
+      <td><span class="pill {{ financeiro_pill.get(row.status_financeiro, 'pill-muted') }}">{{ financeiro_labels.get(row.status_financeiro, row.status_financeiro) }}</span></td>
+      <td class="num mono">{{ row.valor_total|moeda }}</td>
+      <td class="actions"><a class="btn btn-ghost btn-sm" href="/locacoes/{{ row.id }}">Abrir</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="table-empty">Nenhum contrato encontrado. Mude os filtros ou crie um em “+ Novo contrato”.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if total_paginas > 1 %}
+{% set base_qs = "q=%s&obra=%s&status_operacional=%s&status_financeiro=%s&origem=%s&periodo=%s&periodo_inicio=%s&periodo_fim=%s&ordenar=%s&direcao=%s"|format(q, obra, status_operacional, status_financeiro, origem, periodo, periodo_inicio, periodo_fim, ordenar, direcao) %}
+<div class="pagination">
+  {% if pagina > 1 %}<a href="?{{ base_qs }}&pagina={{ pagina-1 }}">← anterior</a>{% endif %}
+  <span class="current">página {{ pagina }} de {{ total_paginas }}</span>
+  {% if pagina < total_paginas %}<a href="?{{ base_qs }}&pagina={{ pagina+1 }}">próxima →</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

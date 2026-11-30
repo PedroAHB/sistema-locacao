@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% block title %}{{ "Editar cliente" if cliente else "Novo cliente" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ "Editar cliente" if cliente else "Novo cliente" }}</h1></div>
+</div>
+
+<form class="card" method="post" autocomplete="off" action="{{ '/clientes/%d/editar'|format(cliente.id) if cliente else '/clientes/novo' }}">{% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
+  {# Tipo, CPF/CNPJ e Endereço são obrigatórios no cliente NOVO. No cliente que já existe, só o que ele JÁ TEM não se apaga: o que ele não tinha (muitos clientes antigos da planilha sem um dos três) pode continuar em branco,
+     senão até corrigir um apelido ficaria travado. O servidor confere a mesma regra (validar_dados_obrigatorios_do_cliente). #}
+  {% set exige_tipo = not cliente or cliente.tipo_pessoa in ('PF', 'PJ') %}
+  {% set exige_documento = not cliente or cliente.cpf_cnpj %}
+  {% set exige_endereco = not cliente or cliente.endereco %}
+  <div class="form-grid">
+    {# o nome e o apelido dividem a linha em duas colunas; a explicação do apelido fica na dica "?" (o mesmo componente das outras telas) #}
+    <div class="field">
+      <label for="campo-nome">Nome / Razão social <span class="req">obrigatório</span></label>
+      <input id="campo-nome" type="text" name="nome" required value="{{ cliente.nome if cliente else '' }}"{% if not cliente %} data-foco-inicial{% endif %} maxlength="{{ limite_do_campo('nome') }}">
+    </div>
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label for="campo-apelido">Apelido ou nome fantasia</label>
+        {% call ajuda("ajuda-apelido-do-cliente", "Apelido ou nome fantasia") %}Como o cliente é conhecido, quando é diferente do nome do cadastro (por exemplo, o nome da firma ou o apelido do dono). Não é obrigatório. A busca do menu, a lista de Clientes e a busca do Resumo de Locação também acham o cliente por ele.{% endcall %}
+      </div>
+      <input id="campo-apelido" type="text" name="apelido" value="{{ (cliente.apelido or '') if cliente else '' }}" maxlength="{{ limite_do_campo('apelido') }}">
+    </div>
+    <div class="field">
+      <label for="campo-tipo-pessoa">Tipo{% if exige_tipo %} <span class="req">obrigatório</span>{% endif %}</label>
+      <select id="campo-tipo-pessoa" name="tipo_pessoa"{% if exige_tipo %} required{% endif %}>
+        {% if not cliente %}<option value="" selected>Escolha…</option>{% endif %}
+        <option value="PF" {{ 'selected' if cliente and cliente.tipo_pessoa=='PF' }}>Pessoa física</option>
+        <option value="PJ" {{ 'selected' if cliente and cliente.tipo_pessoa=='PJ' }}>Pessoa jurídica</option>
+        {% if cliente and not exige_tipo %}<option value="PENDENTE" selected>Não informado</option>{% endif %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="campo-cpf-cnpj">CPF/CNPJ{% if exige_documento %} <span class="req">obrigatório</span>{% endif %}</label>
+      <input id="campo-cpf-cnpj" type="text" name="cpf_cnpj" aria-describedby="aviso-documento-repetido"{% if exige_documento %} required{% endif %}{% if cliente %} data-excluir-id="{{ cliente.id }}"{% endif %} value="{{ (cliente.cpf_cnpj or '') if cliente else '' }}">
+      {# MEL-10: o aviso de documento repetido, montado pelo clientes-form.js assim que o documento é digitado (começa escondido) #}
+      <div class="flash warning" id="aviso-documento-repetido" role="status" hidden></div>
+    </div>
+    {% if not cliente %}
+    <div class="field">
+      <label for="campo-telefone">Telefone</label>
+      <input id="campo-telefone" type="tel" name="telefone" placeholder="(19) 9....-....">
+    </div>
+    {% endif %}
+    <div class="field">
+      <label for="inscricao_identidade">Inscrição estadual / Identidade</label>
+      <input type="text" name="inscricao_identidade" id="inscricao_identidade" maxlength="40"
+             value="{{ (cliente.inscricao_identidade or '') if cliente else '' }}">
+    </div>
+    {% if cliente %}
+    {# célula vazia: na edição não há Telefone ao lado, e assim o Endereço (com o CEP ao lado) começa na linha de baixo #}
+    <div class="field" aria-hidden="true"></div>
+    {% endif %}
+    <div class="field">
+      <label for="campo-endereco">Endereço{% if exige_endereco %} <span class="req">obrigatório</span>{% endif %}</label>
+      <input id="campo-endereco" type="text" name="endereco"{% if exige_endereco %} required{% endif %} value="{{ (cliente.endereco or '') if cliente else '' }}" maxlength="{{ limite_do_campo('endereco') }}">
+    </div>
+    <div class="field">
+      <label for="cep">CEP</label>
+      <input type="text" name="cep" id="cep" inputmode="numeric" maxlength="9" placeholder="00000-000"
+             value="{{ (cliente.cep or '') if cliente else '' }}">
+    </div>
+    <div class="field">
+      <label for="campo-cidade">Cidade</label>
+      <input id="campo-cidade" type="text" name="cidade" value="{{ (cliente.cidade or '') if cliente else '' }}" maxlength="{{ limite_do_campo('cidade') }}">
+    </div>
+    <div class="field">
+      <label for="campo-uf">UF</label>
+      <input id="campo-uf" type="text" name="uf" maxlength="2" value="{{ (cliente.uf or '') if cliente else '' }}">
+    </div>
+    <div class="field span-2">
+      <label for="campo-observacoes">Observações</label>
+      <textarea id="campo-observacoes" name="observacoes" maxlength="{{ limite_do_campo('observacoes') }}">{{ (cliente.observacoes or '') if cliente else '' }}</textarea>
+    </div>
+  </div>
+  <div class="page-actions u-mt-4 u-centro">
+    <button class="btn btn-primary" type="submit">Salvar</button>
+    <a class="btn btn-ghost" href="{{ '/clientes/%d'|format(cliente.id) if cliente else '/clientes' }}">Cancelar</a>
+    {% if cliente %}
+    {# vermelho, no canto inferior direito, como os demais botões de exclusão; o botão fica na fileira do Salvar mas envia o
+       formulário de baixo (atributo form=): um formulário não pode ficar dentro de outro #}
+    <button class="btn btn-danger btn-canto-direito" type="submit" form="form-inativar-cliente"
+            data-confirma="Confirma {{ 'reativar' if not cliente.ativo else 'inativar' }} este cliente? O que você digitou aqui e ainda não salvou será descartado.">
+      {{ "Reativar" if not cliente.ativo else "Inativar" }}
+    </button>
+    {% endif %}
+  </div>
+</form>
+{% if cliente %}
+<form id="form-inativar-cliente" method="post" action="/clientes/{{ cliente.id }}/inativar"></form>
+{% endif %}
+<script src="/static/js/clientes-form.js"></script>
+{% endblock %}

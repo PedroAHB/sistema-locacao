@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Unir cadastros de clientes{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Unir cadastros de clientes</h1>
+  <div class="desc">Confira o que fica, o que é unido a ele e o que muda. Nada é apagado: o cadastro unido fica inativo e dá para desfazer a união depois (aba Resolvidos da Fila, ou a ficha do cadastro unido).</div></div>
+</div>
+
+<div class="card" id="uniao-quem-fica">
+  <h2>O cadastro que fica</h2>
+  <p><a href="/clientes/{{ mantido.id }}"><strong>{{ mantido.nome }}</strong></a> <span class="faint">(cadastro {{ mantido.id }})</span></p>
+  <p class="faint">{{ 'CPF/CNPJ ' ~ mantido.cpf_cnpj if mantido.cpf_cnpj else 'Sem CPF/CNPJ' }}{% if mantido.cidade %} · {{ mantido.cidade }}{% endif %}{% if not mantido.ativo %} · <strong>inativo</strong>{% endif %}</p>
+</div>
+
+{% if pode_unir %}
+<form method="post" action="/pendencias/unir" id="form-unir">
+  <input type="hidden" name="manter" value="{{ mantido.id }}">
+  <input type="hidden" name="voltar" value="{{ voltar }}">
+  {% for p in previas %}
+  {% if p.erro %}
+  <div class="card uniao-recusada">
+    <h2>{{ p.removido.nome if p.removido else 'Cadastro' }}{% if p.removido %} <span class="faint">(cadastro {{ p.removido.id }})</span>{% endif %}</h2>
+    <p>Não pode ser unido: {{ p.erro }}</p>
+  </div>
+  {% else %}
+  <div class="card uniao-cadastro">
+    <label class="uniao-escolha">
+      <input type="checkbox" name="unir" value="{{ p.removido.id }}" checked>
+      <span>Unir <strong>{{ p.removido.nome }}</strong> <span class="faint">(cadastro {{ p.removido.id }}{% if not p.removido.ativo %}, inativo{% endif %})</span> ao cadastro que fica</span>
+    </label>
+    <input type="hidden" name="conferido" value="{{ p.assinatura }}">
+    {% if p.escolha_de_documento %}
+    {% set e = p.escolha_de_documento %}
+    <fieldset class="uniao-documento">
+      <legend><strong>Qual CPF/CNPJ está certo?</strong></legend>
+      <p class="faint">Os dois cadastros têm documentos parecidos, mas diferentes (pode ser erro de digitação). Escolha o certo: ele fica no cadastro que permanece, e o outro fica anotado nas observações.</p>
+      <label class="uniao-escolha"><input type="radio" name="documento_certo" value="{{ p.removido.id }}:mantido"{{ ' checked' if e.sugerido == 'mantido' }}>
+        <span><strong>{{ e.mantido.documento }}</strong> <span class="faint">(do cadastro que fica){% if e.mantido.confere is true %} · os dígitos verificadores conferem{% elif e.mantido.confere is false %} · os dígitos verificadores não conferem{% endif %}</span></span></label>
+      <label class="uniao-escolha"><input type="radio" name="documento_certo" value="{{ p.removido.id }}:removido"{{ ' checked' if e.sugerido == 'removido' }}>
+        <span><strong>{{ e.removido.documento }}</strong> <span class="faint">(do cadastro unido){% if e.removido.confere is true %} · os dígitos verificadores conferem{% elif e.removido.confere is false %} · os dígitos verificadores não conferem{% endif %}</span></span></label>
+    </fieldset>
+    {% endif %}
+    <ul class="uniao-lista">
+      <li><strong>{{ p.contratos|milhar }}</strong> {{ 'contrato passa' if p.contratos == 1 else 'contratos passam' }} para o cadastro que fica.</li>
+      <li><strong>{{ p.contas|milhar }}</strong> {{ 'conta a receber passa' if p.contas == 1 else 'contas a receber passam' }} para o cadastro que fica.</li>
+      <li>{% if p.telefones == 0 %}Este cadastro não tem telefone.{% else %}<strong>{{ p.telefones_novos|milhar }}</strong> de {{ p.telefones|milhar }} {{ 'telefone é acrescentado' if p.telefones == 1 else 'telefones são acrescentados' }}; o que o cadastro que fica já tem não se repete (fica no cadastro unido).{% endif %}</li>
+      {% if p.campos %}<li>O que está em branco no cadastro que fica é preenchido com o que este tinha:
+        {% for rotulo, valor in p.campos %}<span class="pill pill-info">{{ rotulo }}: {{ valor }}</span> {% endfor %}</li>{% endif %}
+      {% if p.documento_antigo and not p.escolha_de_documento %}<li>Um dos cadastros tem CPF e o outro CNPJ: é a mesma pessoa, e o CNPJ passa a ser o documento. O outro documento ({{ p.documento_antigo }}) fica anotado nas observações.</li>{% endif %}
+      {% if p.restricao_passa %}<li class="uniao-aviso"><strong>Atenção:</strong> este cadastro está com restrição (“não alugar mais”). A restrição passa para o cadastro que fica.</li>{% endif %}
+      <li>Este cadastro fica <strong>inativo</strong> e ganha uma nota nas observações dizendo a que cadastro foi unido. Nada é apagado.</li>
+    </ul>
+  </div>
+  {% endif %}
+  {% endfor %}
+  <label class="faint u-flex u-gap-2 u-topo u-normal u-mt-3 u-mb-3">
+    <input type="checkbox" name="confirmar" value="1" required>
+    <span>Conferi os cadastros e quero uni-los. Dá para desfazer depois.</span>
+  </label>
+  <div class="page-actions">
+    <button class="btn btn-primary" type="submit" id="btn-unir">Unir os cadastros</button>
+    <a class="btn btn-ghost" href="{{ voltar }}">Cancelar</a>
+  </div>
+</form>
+{% else %}
+{% for p in previas %}
+<div class="card uniao-recusada">
+  <h2>{{ p.removido.nome if p.removido else 'Cadastro' }}{% if p.removido %} <span class="faint">(cadastro {{ p.removido.id }})</span>{% endif %}</h2>
+  <p>Não pode ser unido: {{ p.erro }}</p>
+</div>
+{% endfor %}
+<div class="page-actions"><a class="btn btn-ghost" href="{{ voltar }}">Voltar para a Fila</a></div>
+{% endif %}
+{% endblock %}

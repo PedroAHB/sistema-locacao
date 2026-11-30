@@ -1,0 +1,560 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% from "_indicador.html" import valor_do_indicador %}
+{% from "_forma_pagamento.html" import campo_forma_pagamento %}
+{% from "_manutencao_macros.html" import pill_os, pill_tipo %}
+{% block title %}Contrato {{ locacao|numero_do_contrato }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>
+      <span id="titulo-numero">{% if locacao.numero_contrato %}Contrato {{ locacao.numero_contrato }}{% else %}{{ locacao|numero_do_contrato }}{% endif %}</span>
+      {% if locacao.origem == 'migrado' %}
+      <button type="button" id="btn-editar-numero" class="btn-icon-edit" title="Corrigir número/identificação" aria-label="Corrigir o número ou a identificação do contrato">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25ZM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z"/></svg>
+      </button>
+      {% endif %}
+    </h1>
+    {% if locacao.origem == 'migrado' %}
+    <form method="post" action="/locacoes/{{ locacao.id }}/numero_original" id="form-numero-original" style="display:none; margin:-4px 0 8px;">
+      <input type="text" name="numero_original" id="input-numero-original" aria-label="Número original do contrato" value="{{ locacao.numero_original or '' }}" class="input-titulo" maxlength="{{ limite_do_campo('numero_original') }}">
+    </form>
+    {% endif %}
+    <div class="desc">
+      <span id="texto-data-evento">{{ locacao.data_evento|data }}</span>
+      {% if locacao.origem == 'migrado' %}
+      <button type="button" id="btn-editar-data" class="btn-icon-edit" title="Corrigir a data do contrato" aria-label="Corrigir a data do contrato">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25ZM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z"/></svg>
+      </button>
+      {% endif %}
+      {% if locacao.cliente_id %} · <a href="/clientes/{{ locacao.cliente_id }}">{{ locacao.cliente_nome }}</a>{% endif %}
+      <span class="pill {{ status_label[1] }}">{{ status_label[0] }}</span>
+      {% if etiqueta_de_defeito %}<span class="pill pill-warn">com defeito</span>{% endif %}
+      {% if locacao.origem == 'migrado' %}<span class="pill pill-info">migrado da planilha</span>{% endif %}
+      {% if locacao.status_revisao == 'pendente' %}<span class="pill pill-warn">revisão pendente</span>{% endif %}
+    </div>
+    {% if locacao.origem == 'migrado' %}
+    <form method="post" action="/locacoes/{{ locacao.id }}/data" id="form-data-evento" class="u-gap-2 u-centro u-quebra u-mt-2 u-mb-2" style="display:none;">
+      <label for="input-data-evento" class="u-m0">Data do contrato</label>
+      <input type="date" name="data_evento" id="input-data-evento" required min="1990-01-01" max="{{ hoje_iso }}" value="{{ (locacao.data_evento or '')[:10] }}" style="width:auto;">
+      <button class="btn btn-primary btn-sm" type="submit">Salvar data</button>
+      <button class="btn btn-ghost btn-sm" type="button" id="btn-cancelar-data">Cancelar</button>
+    </form>
+    {% endif %}
+    {% if locacao.excecao_restricao_em %}
+    <div class="faint u-mt-2">
+      <span class="pill pill-warn">exceção de restrição</span>
+      autorizada por {{ locacao.excecao_restricao_por or "—" }} em {{ locacao.excecao_restricao_em|data_hora }} — {{ locacao.excecao_restricao_motivo }}
+    </div>
+    {% endif %}
+  </div>
+  <div class="page-actions">
+    {% if locacao.origem == 'sistema' %}
+      <a class="btn btn-ghost" href="/calculadora?locacao_id={{ locacao.id }}">Editar</a>
+    {% endif %}
+    {% if locacao.origem == 'migrado' %}
+      {% set confirm_msg = 'Este registro veio da planilha importada. Excluir aqui apaga o registro do sistema — para recuperá-lo só restaurando um backup anterior (Configurações → Importar Backup), o que também desfaz tudo o que foi lançado depois dele. Excluir mesmo assim?' %}
+    {% elif financeiro and (financeiro.valor_pago or financeiro.devolvido_ao_cliente) %}
+      {% set confirm_msg = 'Este contrato tem ' + ((financeiro.valor_pago + financeiro.devolvido_ao_cliente)|moeda) + ' de pagamento já registrado. Excluir apaga o contrato E esse recebimento do Caixa' + (' (e a devolução de ' + (financeiro.devolvido_ao_cliente|moeda) + ' feita ao cliente)' if financeiro.devolvido_ao_cliente else '') + ' — essa ação não pode ser desfeita. Excluir mesmo assim?' %}
+    {% else %}
+      {% set confirm_msg = 'Excluir este contrato permanentemente? Essa ação não pode ser desfeita.' %}
+    {% endif %}
+    <form method="post" action="/locacoes/{{ locacao.id }}/excluir" data-confirma="{{ confirm_msg }}">
+      <input type="hidden" name="confirmar_exclusao" value="1">
+      <button class="btn btn-danger" type="submit">Excluir</button>
+    </form>
+  </div>
+</div>
+
+{% if pendencias %}
+<div class="card u-borda-aviso">
+  <h2>Itens para revisão</h2>
+  {% for p in pendencias %}<div class="u-mb-2"><strong>{{ p.motivo }}</strong><div class="faint">{{ p.detalhes }}</div></div>{% endfor %}
+</div>
+{% endif %}{% if locacao.origem == 'migrado' %}{% include "_observacoes_do_contrato.html" %}{% endif %}
+
+{% if locacao.origem == 'sistema' %}
+<div class="grid-3">
+  <div class="card"><h2>Início</h2><div class="v" style="font-size:var(--fs-md); font-weight:600;">{{ locacao.data_hora_inicio|data_hora }}</div>{% if locacao.entrega %}<div class="faint u-mt-1">{{ locacao.entrega|modo_de_entrega }}</div>{% endif %}</div>
+  <div class="card">
+    <div class="card-cabecalho">
+      <h2>Término previsto</h2>
+      {% if locacao.status_operacional != 'encerrado' %}
+      <details>
+        <summary class="btn btn-ghost btn-sm u-clicavel">Renovar</summary>
+        <form method="post" action="/locacoes/{{ locacao.id }}/renovar" id="form-renovar"
+              class="u-flex u-col u-gap-2 u-mt-2 u-fim">
+          <div class="u-flex u-gap-2">
+            <input type="number" name="vezes" id="renovar-vezes" aria-label="Renovar por quantos períodos" min="1" max="60" value="1" required style="width:64px;">
+            <select name="periodo" id="renovar-periodo" aria-label="Período da renovação" style="width:130px;">
+              <option value="diaria">Diária(s)</option>
+              <option value="semana">Semana(s)</option>
+              <option value="quinzena">Quinzena(s)</option>
+              <option value="mes">Mês(es)</option>
+            </select>
+          </div>
+          <div class="faint" id="renovar-previa" style="text-align:right; max-width:300px;"></div>
+          <button class="btn btn-primary btn-sm" type="submit">Confirmar renovação</button>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+    <div class="v" style="font-size:var(--fs-md); font-weight:600;">{{ locacao.data_devolucao_prevista|data_hora }}</div>
+  </div>
+  <div class="card"><h2>Equipamentos com o cliente</h2><div class="v" style="font-size:var(--fs-md); font-weight:600;">{{ saldo_total_em_posse }}</div></div>
+</div>{% if locacao.observacoes %}{% include "_observacoes_do_contrato.html" %}{% endif %}
+
+{% if renovacoes %}
+<div class="card">
+  <div class="titulo-com-ajuda">
+    <h2>Renovações</h2>
+    {% call ajuda("ajuda-renovacoes", "Renovações") %}Cada renovação soma a cobrança do que o cliente ainda tem do contrato original ao valor do contrato e move o vencimento da conta a receber. Depois da devolução total, vale o valor calculado pelos dias reais.{% endcall %}
+  </div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Registrada em</th><th>Renovado por</th><th>Novo término</th><th class="num">Cobrança</th><th></th></tr></thead>
+    <tbody>
+    {% for r in renovacoes %}
+      <tr>
+        <td class="faint mono">{{ r.criado_em|data_hora }}</td>
+        <td>{{ r.vezes|plural(periodo_nomes[r.periodo][0], periodo_nomes[r.periodo][1]) }}</td>
+        <td>{{ r.data_nova|data_hora }}</td>
+        <td class="num mono">{{ r.valor|moeda if r.valor else "—" }}</td>
+        <td class="actions">
+          {% if loop.last and locacao.status_operacional != 'encerrado' %}
+          <form method="post" action="/locacoes/{{ locacao.id }}/renovacoes/{{ r.id }}/desfazer"
+                data-confirma="Desfazer esta renovação? O término e a cobrança voltam ao que eram antes.">
+            <button class="btn btn-ghost btn-sm" type="submit">Desfazer</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<script id="dados-da-pagina" type="application/json">
+{"previa": {{ ('/locacoes/' ~ locacao.id ~ '/renovar/previa')|tojson }}}
+</script>
+<script src="/static/js/contrato-renovacao.js"></script>
+{% endif %}
+
+<div class="grid-2 grid-itens-status">
+  <div class="card">
+    <h2>Itens</h2>
+    {% if locacao.origem == 'migrado' and itens %}<form method="post" action="/locacoes/{{ locacao.id }}/equipamentos">{% endif %}
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Descrição original</th><th>Equipamento (catálogo)</th><th>Nº de controle</th><th class="num">Qtd.</th><th class="num">Valor</th></tr></thead>
+      <tbody>
+      {% for it in itens %}
+        <tr>
+          <td>{{ it.descricao_original }}</td>
+          <td>
+            {% if locacao.origem == 'migrado' %}
+              {% if not it.equipamento_id %}<div><span class="pill pill-warn">não mapeado</span></div>{% endif %}
+              <input type="hidden" name="item_id" value="{{ it.id }}">
+              <select name="equipamento_id" aria-label="Equipamento do catálogo para {{ it.descricao_original }}" class="select-equipamento">
+                <option value="">— não mapeado —</option>
+                {% for e in equipamentos_catalogo %}<option value="{{ e.id }}" {{ 'selected' if e.id == it.equipamento_id }}>{{ e.nome }}{% if e.categoria %} [{{ e.categoria }}]{% endif %}</option>{% endfor %}
+              </select>
+            {% elif it.equipamento_nome %}{{ it.equipamento_nome }}{% else %}<span class="pill pill-warn">não mapeado</span>{% endif %}
+          </td>
+          <td class="faint">{{ it.numero_controle or "—" }}</td>
+          <td class="num mono">{{ it.quantidade_contratada }}</td>
+          <td class="num mono">{{ it.valor_total_item|moeda }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="table-empty">Nenhum item neste contrato (a planilha antiga não trazia itens). Confira na Fila de revisão.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>{% if acessorios %}
+    <div class="table-wrap u-mt-3">
+    <table>
+      <thead><tr><th>Acessório</th><th class="num">Qtd.</th><th class="num">Preço</th><th class="num">Valor</th></tr></thead>
+      <tbody>
+      {% for a in acessorios %}
+        <tr><td>{{ a.descricao }}{% if a.relatorio_numero %} <span class="faint">(remessa {{ a.relatorio_numero }})</span>{% endif %}</td><td class="num mono">{{ a.quantidade }}</td><td class="num mono">{{ a.valor_unitario|moeda }}</td><td class="num mono">{{ a.valor_total|moeda }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <div class="faint u-mt-2">Acessórios têm preço único: são cobrados uma vez e ficam com o cliente (não voltam em devolução).</div>{% endif %}
+    {% if locacao.origem == 'migrado' and itens %}
+    <div class="u-mt-3"><button class="btn btn-primary" type="submit">Salvar equipamentos</button></div>
+    </form>
+    {% endif %}
+    {% set remessas = (historico|selectattr('relatorio.tipo', 'equalto', 'remessa')|list) if historico is defined else [] %}
+    {% if locacao.valor_total %}
+    {% if locacao.origem == 'sistema' and (locacao.desconto or locacao.acrescimo or locacao.frete or locacao.acessorios or remessas or renovacoes) %}
+    <div class="table-wrap u-mt-3">
+    <table>
+      <tbody>
+        {# o item que ENTROU NUMA TROCA não tem valor próprio (ver _criar_substitutos_de_troca): fica de fora da soma #}
+        <tr><th scope="row" class="faint">Subtotal dos itens</th><td class="num mono">{{ itens|map(attribute='valor_calculado')|select|sum|moeda }}</td></tr>
+        {% if locacao.desconto %}<tr><th scope="row" class="faint">Desconto</th><td class="num mono">− {{ locacao.desconto|moeda }}</td></tr>{% endif %}
+        {% if locacao.acrescimo %}<tr><th scope="row" class="faint">Acréscimo</th><td class="num mono">+ {{ locacao.acrescimo|moeda }}</td></tr>{% endif %}
+        {% if locacao.frete %}<tr><th scope="row" class="faint">Frete</th><td class="num mono">+ {{ locacao.frete|moeda }}</td></tr>{% endif %}{% if locacao.acessorios %}<tr><th scope="row" class="faint">Acessórios</th><td class="num mono">+ {{ locacao.acessorios|moeda }}</td></tr>{% endif %}
+        {% for r in renovacoes %}
+        <tr>
+          <th scope="row" class="faint">+ Renovação ({{ r.vezes|plural(periodo_nomes[r.periodo][0], periodo_nomes[r.periodo][1]) }}, até {{ r.data_nova|data }})</th>
+          <td class="num mono">+ {{ r.valor|moeda }}</td>
+        </tr>
+        {% endfor %}
+        {% for h in remessas %}
+        <tr>
+          <th scope="row" class="faint">
+            + Remessa <a href="/locacoes/{{ locacao.id }}/relatorio/{{ h.relatorio.id }}">{{ h.relatorio.numero }}</a>
+            ({{ h.relatorio.data_hora_devolucao|data }}): {% for m in h.movimentacoes %}{{ m.quantidade }}x {{ m.equipamento_nome or m.descricao_original }}{% if not loop.last %}, {% endif %}{% endfor %}
+          </th>
+          <td class="num mono">{% set cobrado = remessa_cobrada.get(h.relatorio.id, 0) %}{% if cobrado %}+ {{ cobrado|moeda }}{% else %}<span class="faint">cobrado na devolução</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% endif %}
+    <div class="calc-total">
+      <div class="row grand">
+        <div class="l">{{ "Valor realizado" if valor_exibicao != locacao.valor_total else "Total" }}</div>
+        <div class="v">{{ valor_exibicao|moeda }}</div>
+        {% if valor_exibicao != locacao.valor_total %}
+          <div class="faint u-mt-1">contratado: {{ locacao.valor_total|moeda }}</div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    {% if locacao.origem == 'sistema' %}
+    <div class="titulo-com-ajuda">
+      <h2>Situação</h2>
+      <span class="ajuda" tabindex="0" role="img" aria-label="Como a situação do contrato é definida" aria-describedby="ajuda-situacao-contrato">
+        <span class="ajuda-icone" aria-hidden="true">?</span>
+        <span class="ajuda-texto" role="tooltip" id="ajuda-situacao-contrato">A situação do contrato (em andamento, pendente de devolução, devolvido parcial, devolvido, devolvido danificado...) é calculada sozinha pelos prazos e pelos relatórios: ele passa a "devolvido" assim que todo o equipamento volta, sem precisar fechar nada. Se algum relatório foi marcado com "Algum equipamento voltou com defeito", ao voltar tudo ele passa a "devolvido danificado" (enquanto ainda há peça com o cliente, só aparece a etiqueta "com defeito"). Só "não devolvido" é uma decisão sua, pelo botão "Marcar como não devolvido", que aparece lá embaixo depois do prazo.</span>
+      </span>
+    </div>
+    {% else %}
+    <h2>Situação</h2>
+    {% endif %}
+    <form method="post" action="/locacoes/{{ locacao.id }}/status">
+      <div class="form-grid cols-1">
+        {% if locacao.origem == 'migrado' %}
+        <div class="field">
+          <label for="campo-status-operacional">Situação do contrato</label>
+          <select id="campo-status-operacional" name="status_operacional">
+            <option value="aberto" {{ 'selected' if locacao.status_operacional=='aberto' }}>Aberto</option>
+            <option value="encerrado" {{ 'selected' if locacao.status_operacional=='encerrado' }}>Devolvido</option>
+          </select>
+        </div>
+        {% endif %}
+        <div class="field">
+          <div class="rotulo-com-ajuda">
+            <label for="campo-situacao-manual">Ajuste manual da situação do contrato</label>
+            <span class="ajuda" tabindex="0" role="img" aria-label="Quando usar o ajuste manual da situação" aria-describedby="ajuda-situacao-manual">
+              <span class="ajuda-icone" aria-hidden="true">?</span>
+              <span class="ajuda-texto" role="tooltip" id="ajuda-situacao-manual">Use "Não aplicável" quando alguma informação do contrato se perdeu ou há dúvida sobre ele: a situação passa a ser "Não aplicável" e o contrato sai dos avisos de atraso (Devoluções vencidas, Hoje e amanhã e Dashboard). O equipamento que os relatórios mostram com o cliente continua em "Equipamentos em campo" e no estoque. "Automático" volta a calcular a situação pelos prazos e pelos relatórios.</span>
+            </span>
+          </div>
+          <select id="campo-situacao-manual" name="situacao_manual">
+            <option value="automatico" {{ 'selected' if locacao.situacao_manual != 'nao_aplicavel' }}>Automático (pelos prazos e relatórios)</option>
+            <option value="nao_aplicavel" {{ 'selected' if locacao.situacao_manual == 'nao_aplicavel' }}>Não aplicável (informação perdida ou contrato em dúvida)</option>
+          </select>
+        </div>
+        {% if locacao.origem == 'sistema' %}
+        <div class="field">
+          <label>Situação do pagamento</label>
+          <div>
+            <span class="pill {{ financeiro_pill.get(locacao.status_financeiro, 'pill-muted') }}">{{ financeiro_labels.get(locacao.status_financeiro, locacao.status_financeiro) }}</span>
+            {% if locacao.status_financeiro in ('pago', 'parcial', 'pendente') %}
+            <span class="faint">calculada dos pagamentos registrados (nos relatórios e no Financeiro): {{ financeiro.valor_pago|moeda }} pagos de {{ valor_exibicao|moeda }}</span>
+            {% elif financeiro.valor_pago %}
+            <span class="faint">{{ financeiro.valor_pago|moeda }} já recebido antes deste ajuste manual — o ajuste muda só a cobrança do contrato; o valor recebido continua no Caixa.</span>
+            {% endif %}
+          </div>
+        </div>
+        <div class="field">
+          <div class="rotulo-com-ajuda">
+            <label>Ajuste manual</label>
+            <span class="ajuda" tabindex="0" role="img" aria-label="Como os pagamentos entram no contrato" aria-describedby="ajuda-ajuste-manual">
+              <span class="ajuda-icone" aria-hidden="true">?</span>
+              <span class="ajuda-texto" role="tooltip" id="ajuda-ajuste-manual">Os pagamentos são lançados no campo "valor pago" dos relatórios do contrato ou em "Registrar pagamento", nas contas a receber do Financeiro (pode ser só uma parte); o Pago, o Parcial e o Pendente mudam sozinhos. Cortesia ou Não aplicável tiram o contrato do faturamento e do ranking do Dashboard. Use "Não aplicável" quando há dúvida sobre o pagamento ou alguma informação do contrato se perdeu.</span>
+            </span>
+          </div>
+          <select name="status_financeiro">
+            <option value="automatico" {{ 'selected' if locacao.status_financeiro not in ('cortesia', 'nao_aplicavel', 'nao_recebido') }}>Automático (pelos pagamentos)</option>
+            <option value="cortesia" {{ 'selected' if locacao.status_financeiro=='cortesia' }}>Cortesia (nada a cobrar)</option>
+            <option value="nao_recebido" {{ 'selected' if locacao.status_financeiro=='nao_recebido' }}>Não recebido</option>
+            <option value="nao_aplicavel" {{ 'selected' if locacao.status_financeiro=='nao_aplicavel' }}>Não aplicável (dúvida no pagamento ou informação perdida)</option>
+          </select>
+          {% if financeiro.valor_pago %}
+          <label class="faint u-flex u-gap-2 u-topo u-normal u-mt-2">
+            <input type="checkbox" name="confirmar_ajuste" value="1">
+            <span>Confirmo mudar para Cortesia/Não aplicável mesmo já tendo {{ financeiro.valor_pago|moeda }} de pagamento registrado neste contrato.</span>
+          </label>
+          {% endif %}
+        </div>
+        {% else %}
+        <div class="field">
+          <label>Situação do pagamento</label>
+          <select name="status_financeiro">
+            {% for s in ['nao_aplicavel','pago','pendente','parcial','cortesia','nao_recebido'] %}
+              <option value="{{ s }}" {{ 'selected' if locacao.status_financeiro==s }}>{{ financeiro_labels.get(s, s) }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+      </div>
+      <button class="btn btn-primary u-mt-3" type="submit">Atualizar situação</button>
+    </form>
+
+    <hr class="sep">
+    <div class="section-title u-mt-0">Dados originais preservados</div>
+    <div class="table-wrap">
+    <table>
+      <tbody>
+        <tr><th scope="row" class="faint">Endereço do evento</th><td>{{ locacao.endereco_evento or "—" }}</td></tr>
+        <tr><th scope="row" class="faint">Situação (texto original)</th><td>{{ locacao.situacao_original or "—" }}</td></tr>
+        <tr><th scope="row" class="faint">Tipo do registro original</th><td>{{ locacao.tipo_documento or "—" }}</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+{% if locacao.origem == 'sistema' %}
+<div class="card">
+  <div class="titulo-com-ajuda">
+    <h2>Financeiro do contrato</h2>
+    <span class="ajuda" tabindex="0" role="img" aria-label="O que é o valor realizado" aria-describedby="ajuda-valor-realizado">
+      <span class="ajuda-icone" aria-hidden="true">?</span>
+      <span class="ajuda-texto" role="tooltip" id="ajuda-valor-realizado">"Valor realizado" é a soma do que já foi calculado nos relatórios registrados — pode ser menor que o valor contratado quando o equipamento volta antes, ou maior quando fica além do prazo: a devolução é cobrada pelos dias em que o equipamento ficou com o cliente. A remessa só registra a entrega; o valor dela nasce na devolução. No contrato marcado como não devolvido, entra também o equipamento que não voltou, cobrado pelos dias até a marcação.</span>
+    </span>
+  </div>
+  <div class="kpis u-m0">
+    <div class="kpi">{{ valor_do_indicador(locacao.valor_total|moeda) }}<div class="l">valor contratado</div></div>
+    <div class="kpi">{{ valor_do_indicador(financeiro.valor_realizado|moeda) }}<div class="l">valor realizado (relatórios até agora)</div></div>
+    <div class="kpi">{{ valor_do_indicador(financeiro.valor_pago|moeda) }}<div class="l">valor pago</div></div>
+    <div class="kpi {{ 'accent' if financeiro.valor_em_aberto }}">{{ valor_do_indicador(financeiro.valor_em_aberto|moeda) }}<div class="l">pendente</div></div>
+  </div>{% if financeiro.pago_a_mais %}
+  <div class="flash warning u-m0 u-mt-4" id="pago-a-mais" role="status">
+    <div class="u-cresce">
+      <strong>Pago a mais: {{ financeiro.pago_a_mais|moeda }} — devolver ao cliente.</strong>
+      O contrato tem {{ financeiro.valor_pago|moeda }} pagos{% if financeiro.devolvido_ao_cliente %} (já sem o que foi devolvido ao cliente){% endif %} e passou a valer {{ valor_exibicao|moeda }} (o equipamento voltou antes do prazo). Quando devolver a
+      diferença, registre aqui: o valor sai do Caixa e este aviso some. O pagamento que o cliente fez não é alterado.
+      <details class="u-mt-2">
+        <summary class="u-clicavel u-negrito">Registrar devolução ao cliente</summary>
+        <form method="post" action="/locacoes/{{ locacao.id }}/devolucao-ao-cliente" class="form-grid u-mt-3">
+          <input type="hidden" name="versao" value="{{ versao_devolucao }}">
+          <div class="field">
+            <div class="rotulo-com-ajuda">
+              <label for="devolucao-valor">Valor devolvido (R$) <span class="req">obrigatório</span></label>
+              {% call ajuda("ajuda-valor-devolvido", "Valor devolvido") %}Pode ser só uma parte do que foi pago a mais.{% endcall %}
+            </div>
+            <input id="devolucao-valor" type="number" step="0.01" min="0.01" max="{{ '%.2f'|format(financeiro.pago_a_mais) }}" name="valor" value="{{ '%.2f'|format(financeiro.pago_a_mais) }}" required>
+          </div>
+          <div class="field">
+            <label for="devolucao-quem">Quem devolveu</label>
+            <input id="devolucao-quem" type="text" name="responsavel" placeholder="nome de quem fez a devolução" maxlength="{{ limite_do_campo('responsavel') }}">
+          </div>
+          <div class="field">
+            <label for="devolucao-forma">Forma de pagamento</label>
+            {{ campo_forma_pagamento(none, id="devolucao-forma") }}
+          </div>
+          <div class="field">
+            <div class="rotulo-com-ajuda">
+              <label for="devolucao-data">Data e hora da devolução</label>
+              {% call ajuda("ajuda-data-da-devolucao", "Data e hora da devolução") %}Em branco vale agora.{% endcall %}
+            </div>
+            <input type="datetime-local" name="data_hora" id="devolucao-data">
+          </div>
+          <div class="field span-2">
+            <button class="btn btn-primary" type="submit">Registrar devolução</button>
+          </div>
+        </form>
+      </details>
+    </div>
+  </div>
+  {% endif %}{% if financeiro.devolvido_ao_cliente %}
+  <p class="faint u-m0 u-mt-3">Já devolvido ao cliente: {{ financeiro.devolvido_ao_cliente|moeda }} (saída lançada no <a href="/financeiro?tab=movimentacoes">Caixa</a>). O "valor pago" acima já está sem esse dinheiro.</p>
+  {% endif %}
+
+  {% if historico or (nao_devolvido and nao_devolvido.por_item) %}
+  <div class="table-wrap u-mt-4">
+  <table>
+    <thead><tr><th>Relatório</th><th>Data</th><th class="num">Valor</th></tr></thead>
+    <tbody>
+    {% for h in historico %}
+      <tr>
+        <td><a href="/locacoes/{{ locacao.id }}/relatorio/{{ h.relatorio.id }}">{{ h.tipo_label }} — {{ h.relatorio.numero }}</a>{% if h.relatorio.com_defeito %} <span class="pill pill-warn">com defeito</span>{% endif %}</td>
+        <td class="faint mono">{{ h.relatorio.data_hora_devolucao|data_hora }}</td>
+        <td class="num mono">{% if h.valor %}{{ h.valor|moeda }}{% elif h.valor_zero == 'cortesia' %}R$ 0,00 <span class="faint">— cortesia</span>{% elif h.valor_zero %}R$ 0,00{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    {% if nao_devolvido and nao_devolvido.por_item %}
+      <tr>
+        <td>Equipamento não devolvido — cobrado pelos dias até a marcação{% if nao_devolvido.extras %} <span class="faint">(com o frete, acréscimo, desconto e acessórios do contrato)</span>{% endif %}</td>
+        <td class="faint mono">{{ nao_devolvido.data|data_hora }}</td>
+        <td class="num mono">{{ nao_devolvido.total|moeda }}</td>
+      </tr>
+    {% endif %}
+    </tbody>
+    <tfoot>
+      <tr class="u-negrito"><td colspan="2">Valor realizado</td><td class="num mono">{{ financeiro.valor_realizado|moeda }}</td></tr>
+    </tfoot>
+  </table>
+  </div>
+  {% endif %}
+
+  {% if contas_contrato %}
+  <div class="table-wrap u-mt-4">
+  <table>
+    <thead><tr><th>Contas a receber deste contrato</th><th>Vencimento</th><th class="num">Valor</th><th class="num">Recebido</th><th>Situação</th></tr></thead>
+    <tbody>
+    {% for c in contas_contrato %}
+      <tr>
+        <td>{{ c.descricao or "—" }}{% if c.automatica %} <span class="faint">(automática)</span>{% endif %}</td>
+        <td>{{ c.vencimento|data }}</td>
+        <td class="num mono">{{ c.valor|moeda }}</td>
+        <td class="num mono">{{ c.valor_pago|moeda }}</td>
+        <td>{% if c.status == 'pago' %}<span class="pill pill-ok">Paga</span>{% elif c.status == 'parcial' %}<span class="pill pill-warn">Parcial</span>{% else %}<span class="pill pill-info">Pendente</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}{% if lancamentos %}
+  <details class="u-mt-4" id="lancamentos-do-contrato">
+    <summary class="u-clicavel u-negrito">Pagamentos e devoluções registrados neste contrato ({{ lancamentos|length }}{% if lancamentos|length >= 15 %}, os 15 mais recentes{% endif %})</summary>
+    <div class="table-wrap u-mt-2">
+    <table>
+      <thead><tr><th>Quando</th><th>O que foi</th><th class="num">Valor</th><th>Forma</th><th>Quem</th></tr></thead>
+      <tbody>
+      {% for l in lancamentos %}
+        <tr>
+          <td>{% if ' ' in (l.data or '') %}{{ l.data|data_hora }}{% else %}{{ l.data|data }}{% endif %}</td>
+          <td>{% if l.tipo == 'saida' %}{{ l.origem }}{% else %}Recebido — {{ l.origem }}{% endif %}</td>
+          <td class="num mono">{% if l.tipo == 'saida' %}− {% endif %}{{ l.valor|moeda }}</td>
+          <td>{{ l.forma or "—" }}</td>
+          <td>{{ l.quem or "—" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p class="faint u-m0 u-mt-2">Se o sistema deu erro ou ficou sem responder quando você registrou um pagamento ou uma devolução, confira aqui se ele já aparece antes de lançar de novo.</p>
+  </details>{% endif %}
+  <p class="faint u-mt-3 u-mb-0">
+    <a href="/financeiro?tab=receber">Ver as contas a receber no Financeiro →</a>
+    {% if locacao.status_operacional != 'encerrado' or financeiro.valor_em_aberto %}
+    · <a href="/financeiro?tab=receber&locacao_id={{ locacao.id }}">Lançar outra conta a receber deste contrato</a> (o cliente paga uma parte agora e o resto depois)
+    {% endif %}
+  </p>
+</div>
+
+<div class="card">
+  <h2>Saldo de equipamentos</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Equipamento</th><th class="num">Contratado</th><th class="num">Devolvido</th><th class="num">Trocado</th><th class="num">Com o cliente</th><th class="num">Manutenção</th></tr></thead>
+    <tbody>
+    {% for s in saldo_itens %}
+      <tr>
+        <td>{{ s.nome }}</td>
+        <td class="num mono">{{ s.contratado }}</td>
+        <td class="num mono">{{ s.devolvido }}</td>
+        <td class="num mono">{{ s.trocado }}</td>
+        <td class="num mono u-negrito">{{ s.em_posse }}</td>
+        <td class="actions">
+          {% if s.equipamento_id %}<a class="btn btn-ghost btn-sm" href="/manutencao/os/nova?equipamento_id={{ s.equipamento_id }}&locacao_id={{ locacao.id }}">Abrir manutenção</a>{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="table-empty">Nenhum item neste contrato.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <div class="page-actions u-mt-4">
+    <a class="btn btn-accent" href="/locacoes/{{ locacao.id }}/relatorio/novo">+ Novo relatório</a>
+    {% if pode_marcar_nao_devolvido %}
+    {% set aviso_nao_devolvido = 'Marcar este contrato como não devolvido? Ainda há ' ~ saldo_total_em_posse|plural('equipamento', 'equipamentos') ~ ' com o cliente e o prazo já venceu. O contrato será encerrado como "Não devolvido", o equipamento que ficou com o cliente será cobrado pelos dias até hoje (com o frete e os acessórios, se ainda não foram cobrados), o pagamento ficará como "Não recebido" e o cliente será marcado com restrição (não alugar novamente). Confirmar?' %}
+    <form method="post" action="/locacoes/{{ locacao.id }}/nao-devolvido" data-confirma="{{ aviso_nao_devolvido }}">
+      <button class="btn btn-ghost" type="submit">Marcar como não devolvido</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if saldo_total_em_posse and locacao.status_operacional != 'encerrado' %}
+    <p class="faint u-mt-2 u-mb-0">Ainda há {{ saldo_total_em_posse|plural('equipamento', 'equipamentos') }} com o cliente — o contrato se encerra sozinho assim que todo o equipamento voltar.{% if pode_marcar_nao_devolvido %} Se ele não vai mais voltar, use "Marcar como não devolvido".{% endif %}</p>
+  {% elif locacao.encerramento_automatico %}
+    <p class="faint u-mt-2 u-mb-0">Contrato encerrado automaticamente em {{ locacao.data_devolucao_real|data_hora }}: todo o equipamento foi devolvido. Se voltar a haver equipamento com o cliente (nova remessa ou relatório corrigido), ele reabre sozinho.</p>
+  {% endif %}
+</div>
+
+{% if os_contrato %}
+<div class="card">
+  <h2>Manutenção ligada a este contrato</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>OS</th><th>Equipamento</th><th>Tipo</th><th>Problema</th><th>Situação</th></tr></thead>
+    <tbody>
+    {% for o in os_contrato %}
+      <tr>
+        <td class="mono"><a href="/manutencao/os/{{ o.id }}">{{ o.numero }}</a></td>
+        <td>{{ o.equipamento_nome }}{% if o.patrimonio %}<div class="faint mono">patrimônio {{ o.patrimonio }}</div>{% endif %}</td>
+        <td>{{ pill_tipo(o.tipo) }}</td>
+        <td>{{ o.problema or "—" }}</td>
+        <td>{{ pill_os(o.status) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Histórico</h2>
+  {% for h in historico %}
+    {% set r = h.relatorio %}
+    <div style="padding:12px 0; {{ 'border-top:1px solid var(--border);' if not loop.first }}">
+      <div class="u-flex u-entre u-base u-quebra u-gap-2">
+        <div>
+          <a href="/locacoes/{{ locacao.id }}/relatorio/{{ r.id }}" class="u-negrito">{{ h.tipo_label }} — {{ r.numero }}</a>{% if r.com_defeito %} <span class="pill pill-warn">com defeito</span>{% endif %}
+          <span class="faint mono" style="margin-left:8px;">{{ r.data_hora_devolucao|data_hora }}</span>
+        </div>
+        {% if r.responsavel_recebimento %}<span class="faint">{{ r.responsavel_recebimento }}</span>{% endif %}
+      </div>
+      <div class="faint u-mt-1">
+        {% for m in h.movimentacoes %}
+          {{ m.quantidade }}x {{ m.equipamento_nome or m.descricao_original }}{% if m.substituto_nome %} → substituído por {{ m.quantidade_substituta }}x {{ m.substituto_nome }}{% endif %}{% if not loop.last %}, {% endif %}
+        {% else %}{% if not (acessorios|selectattr('relatorio_id', 'equalto', r.id)|list) %}sem itens registrados{% endif %}{% endfor %}{% for a in acessorios|selectattr('relatorio_id', 'equalto', r.id) %}{% if loop.first and h.movimentacoes %}, {% endif %}{{ a.quantidade }}x {{ a.descricao }} (acessório){% if not loop.last %}, {% endif %}{% endfor %}
+      </div>
+      {% if h.valor %}
+      <div style="margin-top:4px; display:flex; align-items:center; gap:8px; font-size:var(--fs-xs);">
+        <span>Valor: <span class="mono">{{ h.valor|moeda }}</span></span>
+        <span class="faint">Pago: <span class="mono">{{ (r.valor_pago or 0)|moeda }}</span></span>
+        {% if h.status_pagamento %}<span class="pill {{ h.status_pagamento[1] }}">{{ h.status_pagamento[0] }}</span>{% endif %}
+      </div>
+      {% elif h.valor_zero %}
+      <div style="margin-top:4px; display:flex; align-items:center; gap:8px; font-size:var(--fs-xs);">
+        <span>Valor: <span class="mono">R$ 0,00</span>{% if h.valor_zero == 'cortesia' %} <span class="faint">— cortesia (equipamento sem cobrança)</span>{% endif %}</span>
+      </div>
+      {% endif %}
+    </div>
+  {% else %}
+    <p class="faint">Nenhum relatório registrado ainda.{% if locacao.origem == 'sistema' %} Use “+ Novo relatório” para lançar a remessa ou a devolução.{% endif %}</p>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if locacao.origem == 'migrado' %}
+<script src="/static/js/contrato-detalhe.js"></script>
+{% endif %}
+{% endblock %}

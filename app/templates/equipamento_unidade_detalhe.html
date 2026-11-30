@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% from "_manutencao_macros.html" import linha_tempo, pill_situacao, pill_os %}
+{% block title %}Unidade {{ unidade.patrimonio }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Unidade {{ unidade.patrimonio }}</h1>
+    <div class="desc">
+      <a href="/equipamentos/{{ equip.id }}/editar">{{ equip.nome }}</a>
+      {% if not unidade.ativo %}<span class="pill pill-muted">inativa</span>{% endif %}
+    </div>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-accent" href="/manutencao/os/nova?equipamento_id={{ equip.id }}&unidade_id={{ unidade.id }}">+ Ordem de serviço</a>
+    <a class="btn btn-ghost" href="/equipamentos/{{ equip.id }}/editar">Voltar ao equipamento</a>
+  </div>
+</div>
+
+<div class="{{ 'grid-4' if unidade.horimetro_ativo else 'grid-3' }}">
+  <div class="card">
+    <h2>Situação atual</h2>
+    {% if historico.em_posse_de %}
+      <span class="pill pill-warn">Com o cliente</span>
+      <div class="u-mt-2">
+        <a href="/locacoes/{{ historico.em_posse_de.locacao_id }}">
+          {{ historico.em_posse_de|numero_do_contrato }}
+        </a>
+        {% if historico.em_posse_de.cliente_nome %}<div class="faint">{{ historico.em_posse_de.cliente_nome }}</div>{% endif %}
+      </div>
+    {% elif not bloqueio %}
+      <span class="pill pill-ok">Em estoque</span>
+    {% endif %}
+    {% if bloqueio %}
+      <div{% if historico.em_posse_de %} class="u-mt-2"{% endif %}>
+        <a class="pill pill-warn" href="/manutencao/os/{{ bloqueio.os_id }}">{{ manut.SITUACAO_FROTA_LABELS[bloqueio.situacao] }}</a>
+        <div class="faint u-mt-1">{{ bloqueio.numero }} — indisponível para novos contratos até a OS ser concluída.</div>
+      </div>
+    {% endif %}
+  </div>
+  {% if unidade.horimetro_ativo %}
+  <div class="card">
+    <h2>Horímetro</h2>
+    <div style="font-size:var(--fs-lg); font-weight:600;" class="mono">{{ unidade.horimetro_atual|horas if unidade.horimetro_atual is not none else "sem leitura" }}</div>
+    {% if unidade.horimetro_atualizado_em %}<div class="faint">atualizado {{ unidade.horimetro_atualizado_em|data }}</div>{% endif %}
+    <div class="u-mt-3">
+      {% if resumo_h.horas_desde_ultima is not none %}
+        <strong class="mono">{{ resumo_h.horas_desde_ultima|horas }}</strong> desde a última manutenção
+        <div class="faint">({{ resumo_h.ultima_manutencao.numero }}, {{ resumo_h.ultima_manutencao.data_conclusao|data }})</div>
+      {% else %}
+        <span class="faint">Nenhuma manutenção concluída com horímetro registrado ainda.</span>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+  <div class="card">
+    <h2>Uso em campo</h2>
+    <div style="font-size:var(--fs-lg); font-weight:600;" class="mono">{{ uso_campo.total }} {{ 'dia' if uso_campo.total == 1 else 'dias' }}</div>
+    <div class="faint">com clientes, somando os contratos</div>
+    <div class="u-mt-3">
+      {% if uso_campo.desde_ultima is not none %}
+        <strong class="mono">{{ uso_campo.desde_ultima }} {{ 'dia' if uso_campo.desde_ultima == 1 else 'dias' }}</strong> desde a última manutenção
+        <div class="faint">({{ uso_campo.ultima_manutencao.numero }}, {{ uso_campo.ultima_manutencao.data_conclusao|data }})</div>
+      {% else %}
+        <span class="faint">Nenhuma manutenção concluída ainda.</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="card">
+    <h2>Custo de manutenção</h2>
+    <div style="font-size:var(--fs-lg); font-weight:600;" class="mono">{{ custos_manut.total|moeda }}</div>
+    <div class="faint">{{ custos_manut.n_os|plural("manutenção", "manutenções") }} · {{ os_abertas|plural("OS aberta", "OS abertas") }}</div>
+  </div>
+  <div class="card">
+    <h2>Observações</h2>
+    <div>{{ unidade.observacoes or "—" }}</div>
+    <div class="faint u-mt-2">Cadastrada em {{ unidade.criado_em|data_hora }}</div>
+  </div>
+</div>
+
+{% if unidade.horimetro_ativo %}
+<div class="card">
+  <div class="titulo-com-ajuda">
+    <h2>Leituras do horímetro</h2>
+    {% call ajuda("ajuda-leituras-do-horimetro", "Leituras do horímetro") %}O horímetro só aumenta: não é possível registrar uma leitura menor que a última.{% endcall %}
+  </div>
+  <form method="post" action="/manutencao/unidades/{{ unidade.id }}/leitura" class="u-flex u-gap-2 u-quebra u-fim u-mb-4">
+    <div class="field" style="width:150px;">
+      <label>Nova leitura (h) <span class="req">obrigatório</span></label>
+      <input type="number" step="0.1" min="{{ unidade.horimetro_atual or 0 }}" name="leitura" required placeholder="a partir de {{ '%.1f'|format(unidade.horimetro_atual or 0) }}"
+             data-horimetro-atual="{{ unidade.horimetro_atual if unidade.horimetro_atual is not none else '' }}">
+    </div>
+    <div class="field" style="width:160px;">
+      <label for="campo-data-leitura">Data da leitura</label>
+      <input id="campo-data-leitura" type="date" name="data_leitura" value="{{ hoje }}" max="{{ hoje }}">
+    </div>
+    <div class="field" style="width:170px;">
+      <label for="campo-responsavel">Quem leu</label>
+      <input id="campo-responsavel" type="text" name="responsavel" value="{{ usuario_padrao }}" maxlength="{{ limite_do_campo('responsavel') }}">
+    </div>
+    <div class="field" style="flex:1; min-width:180px;">
+      <label for="campo-observacoes">Observação</label>
+      <input id="campo-observacoes" type="text" name="observacoes" placeholder="opcional" maxlength="{{ limite_do_campo('observacoes') }}">
+    </div>
+    <label class="aviso-confirmacao" data-confirma-leitura data-limite-salto="{{ manut.LIMITE_SALTO_HORIMETRO|int }}" style="display:none;flex-basis:100%;">
+      <input type="checkbox" name="confirmar_leitura" value="1">
+      <span>Confirmo esta leitura (passa de {{ manut.LIMITE_SALTO_HORIMETRO|int }} horas acima da última)</span>
+    </label>
+    <button class="btn btn-primary" type="submit">Registrar leitura</button>
+  </form>
+  {% if ultima_leitura %}
+  {# corrigir a ÚLTIMA leitura (a mais alta, a que vale como horímetro atual): o erro de digitação que, de outro jeito, travaria o horímetro #}
+  <details class="u-mb-4">
+    <summary class="btn btn-ghost btn-sm" style="display:inline-block; cursor:pointer;">Corrigir última leitura</summary>
+    <form method="post" action="/manutencao/unidades/{{ unidade.id }}/leitura/corrigir" id="form-corrigir-leitura"
+          class="u-flex u-gap-2 u-quebra u-fim u-mt-2"
+          data-confirma-modelo="Trocar a última leitura de {{ '%.1f'|format(ultima_leitura.leitura) }} h para {leitura} h?">
+      <div class="field" style="width:190px;">
+        <label for="leitura-corrigida">Leitura certa (h) <span class="req">obrigatório</span></label>
+        <input type="number" step="0.1" min="{{ leitura_anterior.leitura if leitura_anterior else 0 }}" name="leitura" id="leitura-corrigida" required
+               value="{{ '%.1f'|format(ultima_leitura.leitura) }}"
+               data-horimetro-atual="{{ leitura_anterior.leitura if leitura_anterior else '' }}">
+      </div>
+      <div class="faint" style="flex:1; min-width:220px;">
+        Hoje a última leitura é <strong class="mono">{{ ultima_leitura.leitura|horas }}</strong> ({{ ultima_leitura.data_leitura|data }}).
+        {% if leitura_anterior %}A correção não pode ficar abaixo da leitura anterior, <span class="mono">{{ leitura_anterior.leitura|horas }}</span>.{% endif %}
+      </div>
+      <label class="aviso-confirmacao" data-confirma-leitura data-limite-salto="{{ manut.LIMITE_SALTO_HORIMETRO|int }}" style="display:none;flex-basis:100%;">
+        <input type="checkbox" name="confirmar_leitura" value="1">
+        <span>Confirmo esta leitura (passa de {{ manut.LIMITE_SALTO_HORIMETRO|int }} horas acima da última)</span>
+      </label>
+      <button class="btn btn-primary" type="submit">Corrigir</button>
+    </form>
+  </details>
+  {% endif %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Data</th><th class="num">Leitura</th><th>Quem leu</th><th>Origem</th><th>Observação</th></tr></thead>
+    <tbody>
+    {% for l in leituras %}
+      <tr>
+        <td>{{ l.data_leitura|data }}</td>
+        <td class="num mono">{{ l.leitura|horas }}</td>
+        <td>{{ l.responsavel or "—" }}</td>
+        <td class="faint">{{ {'manual':'Manual','os':'Ordem de serviço','inicial':'Leitura anterior'}.get(l.origem, l.origem) }}</td>
+        <td class="faint">{{ l.observacoes or "—" }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="table-empty">Nenhuma leitura registrada ainda.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% else %}
+<div class="card">
+  <h2>Horímetro</h2>
+  <p class="faint u-m0">O controle de horímetro está desativado nesta unidade. Para acompanhar as horas de uso e criar planos por horímetro, ative-o em <a href="/equipamentos/{{ equip.id }}/editar">Equipamentos → Editar (na linha desta unidade)</a>. Sem horímetro, a base de uso são os <strong>dias em campo</strong> (acima): crie um plano "a cada X dias em campo" e o aviso vem dos contratos.</p>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Planos de manutenção preventiva</h2>
+  {% if planos %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Plano</th><th>Regra</th><th class="num">Limite</th><th>Situação</th><th></th></tr></thead>
+    <tbody>
+    {% for pl in planos %}
+      <tr>
+        <td>{{ pl.nome }}<div class="faint">{{ pl.avaliacao.mensagem }}</div></td>
+        <td class="faint">
+          {% if pl.intervalo_horas %}a cada {{ pl.intervalo_horas|horas }}<br>{% endif %}
+          {% if pl.intervalo_dias_campo %}a cada {{ pl.intervalo_dias_campo }} {{ 'dia' if pl.intervalo_dias_campo == 1 else 'dias' }} em campo<br>{% endif %}
+          {% if pl.intervalo_meses %}a cada {{ pl.intervalo_meses }} {{ 'mês' if pl.intervalo_meses == 1 else 'meses' }}<br>{% endif %}
+          {% if pl.data_limite %}até {{ pl.data_limite|data }}{% endif %}
+        </td>
+        <td class="num mono">{{ pl.limite_texto }}</td>
+        <td>{{ pill_situacao(pl.avaliacao.situacao) }}</td>
+        <td class="actions">
+          {% if pl.ativo %}<a class="btn btn-ghost btn-sm" href="/manutencao/os/nova?plano_id={{ pl.id }}">Abrir OS</a>{% endif %}
+          <a class="btn btn-ghost btn-sm" href="/manutencao/planos/{{ pl.id }}/editar">Editar</a>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="faint u-m0 u-mb-3">Nenhum plano preventivo para esta unidade (ex.: troca de óleo a cada 250 horas, inspeção geral a cada 6 meses).</p>
+  {% endif %}
+  <div class="u-mt-3"><a class="btn btn-accent btn-sm" href="/manutencao/planos/novo?equipamento_id={{ equip.id }}&unidade_id={{ unidade.id }}">+ Novo plano preventivo</a></div>
+</div>
+
+<div class="card">
+  <h2>Histórico de Manutenção</h2>
+  {{ linha_tempo(historico_manut) }}
+</div>
+
+<p class="faint u-mt-4 u-mb-4">
+  Situação e histórico são calculados a partir do número de patrimônio digitado em cada contrato ou relatório —
+  não é um rastreamento garantido: só aparece aqui o que já foi registrado com este mesmo número.
+</p>
+
+<div class="card">
+  <h2>Contratos onde foi enviada</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Data</th><th>Contrato</th><th>Cliente</th><th class="num">Qtd.</th><th>Situação</th></tr></thead>
+    <tbody>
+    {% for c in historico.contratos %}
+      <tr>
+        <td>{{ c.data_evento|data }}</td>
+        <td><a href="/locacoes/{{ c.locacao_id }}">{{ c|numero_do_contrato }}</a></td>
+        <td>{{ c.cliente_nome or "—" }}</td>
+        <td class="num mono">{{ c.quantidade }}</td>
+        <td><span class="pill {{ 'pill-info' if c.status_operacional=='aberto' else 'pill-ok' }}">{{ "Aberto" if c.status_operacional=='aberto' else "Devolvido" }}</span></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="table-empty">Nenhum contrato registrado com este patrimônio.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Trocas registradas</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Data</th><th>Relatório</th><th>Contrato</th><th>Cliente</th><th>Movimento</th><th>Motivo</th></tr></thead>
+    <tbody>
+    {% for t in historico.trocas %}
+      <tr>
+        <td>{{ t.data_hora_devolucao|data_hora }}</td>
+        <td><a href="/locacoes/{{ t.locacao_id }}/relatorio/{{ t.relatorio_id }}">{{ t.relatorio_numero }}</a></td>
+        <td><a href="/locacoes/{{ t.locacao_id }}">{{ t|numero_do_contrato }}</a></td>
+        <td>{{ t.cliente_nome or "—" }}</td>
+        <td>
+          {% if t.patrimonio_retirado == unidade.patrimonio %}Saiu (retirada){% endif %}
+          {% if t.patrimonio_novo == unidade.patrimonio %}Entrou (substituta){% endif %}
+        </td>
+        <td class="faint">{{ t.motivo or "—" }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="table-empty">Nenhuma troca registrada com este patrimônio.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

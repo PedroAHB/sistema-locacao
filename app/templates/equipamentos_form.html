@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% from "_indicador.html" import valor_do_indicador %}
+{% from "_manutencao_macros.html" import linha_tempo, pill_situacao, pill_os %}
+{% block title %}{{ "Editar equipamento" if equip else "Novo equipamento" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="cabecalho-texto">
+    <h1>{{ "Editar equipamento" if equip else "Novo equipamento" }}</h1>
+  </div>
+</div>
+
+{% set eh_acessorio = equip and equip.tipo_negocio == 'venda' %}
+{% if not equip and ligar_itens %}
+<div class="card" id="aviso-ligar-itens-da-fila">
+  <p><strong>Cadastrando um equipamento para {{ ligar_itens|length }} {{ 'item' if ligar_itens|length == 1 else 'itens' }} da Fila de revisão.</strong> Ao salvar, {{ 'ele passa' if ligar_itens|length == 1 else 'eles passam' }} a usar o equipamento novo e {{ 'sai' if ligar_itens|length == 1 else 'saem' }} da Fila.</p>
+  <p class="faint">{% for i, d in ligar_itens[:6] %}“{{ d }}”{{ ', ' if not loop.last }}{% endfor %}{% if ligar_itens|length > 6 %} e mais {{ ligar_itens|length - 6 }}{% endif %}</p>
+</div>
+{% endif %}
+<form class="card" method="post" action="{{ '/equipamentos/%d/editar'|format(equip.id) if equip else '/equipamentos/novo' }}">{% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}{% if not equip and ligar_ids %}<input type="hidden" name="ligar" value="{{ ligar_ids }}">{% endif %}
+  <div class="form-grid">
+    <div class="field span-2"><label for="campo-nome">Nome <span class="req">obrigatório</span></label><input id="campo-nome" type="text" name="nome" required value="{{ equip.nome if equip else (prefill_nome or '') }}"{% if not equip %} data-foco-inicial{% endif %} maxlength="{{ limite_do_campo('nome') }}"></div>
+    <div class="field"><label for="campo-categoria">Categoria <span class="req">obrigatório</span></label><input id="campo-categoria" type="text" name="categoria" required list="categorias-existentes" autocomplete="off" placeholder="Escolha ou escreva uma nova" value="{{ (equip.categoria or '') if equip else '' }}" maxlength="{{ limite_do_campo('categoria') }}"><datalist id="categorias-existentes">{% for c in categorias %}<option value="{{ c }}">{% endfor %}</datalist></div>
+    {% if not equip %}
+    <div class="field">
+      <label for="sel-tipo-negocio">Tipo</label>
+      <select name="tipo_negocio" id="sel-tipo-negocio">
+        <option value="locacao">Locação</option>
+        <option value="venda">Acessório (preço único)</option>
+      </select>
+    </div>
+    {% endif %}
+    <div class="field" id="campo-tipo-precificacao" {{ 'style=display:none' if equip and equip.tipo_negocio == 'venda' }}>
+      <label for="sel-tipo-precificacao">Tipo de precificação <span class="req">obrigatório</span></label>
+      <select name="tipo_precificacao" id="sel-tipo-precificacao" {{ 'required' if not eh_acessorio }}>
+        {% if not equip %}<option value="" selected disabled>Escolha como cobrar...</option>{% endif %}
+        <option value="pacote_periodo" {{ 'selected' if equip and equip.tipo_precificacao=='pacote_periodo' }}>Pacote fechado por período</option>
+        <option value="por_peca_dia" {{ 'selected' if equip and equip.tipo_precificacao=='por_peca_dia' }}>Taxa por peça e por dia</option>
+      </select>
+    </div>
+    <div class="field"><label for="campo-unidade">Unidade</label><input id="campo-unidade" type="text" name="unidade" value="{{ equip.unidade if equip else 'unidade' }}" maxlength="{{ limite_do_campo('unidade') }}"></div>
+    {% if equip %}
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label>Situação</label>
+        {% call ajuda("ajuda-status-equipamento", "Situação") %}Disponível, parcial, alugado e em manutenção são calculados sozinhos pelos contratos e pelas ordens de serviço.{% endcall %}
+      </div>
+      <select name="status">
+        <option value="disponivel" {{ 'selected' if equip.status not in ('indisponivel', 'inativo') }}>Ativo — situação automática</option>
+        <option value="indisponivel" {{ 'selected' if equip.status=='indisponivel' }}>Indisponível (retirar de circulação)</option>
+        <option value="inativo" {{ 'selected' if equip.status=='inativo' }}>Inativo</option>
+      </select>
+    </div>
+    {% endif %}
+    <div class="field" id="campo-bloco-quantidade" {{ 'style=display:none' if equip and equip.tipo_negocio == 'venda' }}><div class="rotulo-com-ajuda"><label for="campo-quantidade-total">Quantidade total</label>{% call ajuda("ajuda-quantidade-total", "Quantidade total") %}Quantas peças você tem deste equipamento. Sem este número o sistema não confere o estoque: o contrato nunca é barrado e o Dashboard conta o equipamento como disponível. Com ele, passar do estoque pede uma confirmação com motivo.{% endcall %}</div><input id="campo-quantidade-total" type="number" name="quantidade_total" min="0" value="{{ equip.quantidade_total if equip and equip.quantidade_total else '' }}"></div>
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label>Valor de compra (R$)</label>
+        {% call ajuda("ajuda-valor-aquisicao", "Valor de compra") %}Quanto custou comprar o equipamento, só para controle (inventário). Não entra no cálculo da locação.{% endcall %}
+      </div>
+      <input type="number" step="0.01" min="0" name="valor_aquisicao" placeholder="ex.: 3500,00" value="{{ equip.valor_aquisicao if equip and equip.valor_aquisicao is not none else '' }}">
+    </div>
+  </div>
+
+  <div id="bloco-preco-venda" {{ '' if equip and equip.tipo_negocio == 'venda' else 'style=display:none' }}>
+    <div class="section-title">Preço do acessório (R$)</div>
+    <div class="form-grid cols-3">
+      <div class="field"><label for="campo-preco-venda">Preço unitário <span class="req">obrigatório</span></label><input id="campo-preco-venda" type="number" step="0.01" min="0.01" name="preco_venda" placeholder="ex.: 25,00" {{ 'required' if eh_acessorio }} value="{{ equip.preco_venda if equip and equip.preco_venda else '' }}"></div>
+    </div>
+  </div>
+  <div id="bloco-preco-locacao" {{ 'style=display:none' if equip and equip.tipo_negocio == 'venda' }}>
+    <div class="section-title">Preços de locação (R$) {% call ajuda("ajuda-precos-de-locacao", "Preços de locação") %}Preencha os quatro preços. Para um equipamento em cortesia (que não é cobrado e só entra nos contratos para controlar a quantidade), coloque 0 nos quatro. Misturar 0 com preço não é aceito, para um período de graça não ficar por engano.{% endcall %}</div>
+    <div class="form-grid cols-4">
+      <div class="field"><label for="campo-preco-diaria">Diária <span class="req">obrigatório</span></label><input id="campo-preco-diaria" type="number" step="0.01" min="0" name="preco_diaria" placeholder="ex.: 50,00" {{ 'required' if not eh_acessorio }} value="{{ equip.preco_diaria if equip and equip.preco_diaria is not none else '' }}"></div>
+      <div class="field"><label for="campo-preco-semana">Semana <span class="req">obrigatório</span></label><input id="campo-preco-semana" type="number" step="0.01" min="0" name="preco_semana" placeholder="ex.: 250,00" {{ 'required' if not eh_acessorio }} value="{{ equip.preco_semana if equip and equip.preco_semana is not none else '' }}"></div>
+      <div class="field"><label for="campo-preco-quinzena">Quinzena <span class="req">obrigatório</span></label><input id="campo-preco-quinzena" type="number" step="0.01" min="0" name="preco_quinzena" placeholder="ex.: 450,00" {{ 'required' if not eh_acessorio }} value="{{ equip.preco_quinzena if equip and equip.preco_quinzena is not none else '' }}"></div>
+      <div class="field"><label for="campo-preco-mes">Mês <span class="req">obrigatório</span></label><input id="campo-preco-mes" type="number" step="0.01" min="0" name="preco_mes" placeholder="ex.: 800,00" {{ 'required' if not eh_acessorio }} value="{{ equip.preco_mes if equip and equip.preco_mes is not none else '' }}"></div>
+    </div>
+  </div>
+
+  {% if equip %}
+  <div class="field span-2 u-mt-4"><label>Observações</label><textarea name="observacoes" maxlength="{{ limite_do_campo('observacoes') }}">{{ equip.observacoes or '' }}</textarea></div>
+  {% endif %}
+
+  <div class="page-actions u-mt-4 u-centro">
+    <button class="btn btn-primary" type="submit">Salvar</button>
+    <a class="btn btn-ghost" href="/equipamentos">Cancelar</a>
+    {# o Excluir fica no fim do formulário, à direita, longe do Salvar (PAD-05). Só vale para equipamento sem histórico (ver excluir_equipamento): com histórico o botão fica
+       apagado e o motivo aparece logo abaixo. Com form= o botão envia o formulário de baixo: um formulário não pode ficar dentro de outro #}
+    {% if equip and motivo_nao_excluir %}
+    <button class="btn btn-danger btn-canto-direito" type="button" disabled aria-describedby="motivo-nao-excluir">Excluir</button>
+    {% elif equip %}
+    <button class="btn btn-danger btn-canto-direito" type="submit" form="form-excluir-equipamento" data-confirma="{{ aviso_exclusao }}">Excluir</button>
+    {% endif %}
+  </div>
+  {% if equip and motivo_nao_excluir %}<div class="faint u-mt-2" id="motivo-nao-excluir">{{ motivo_nao_excluir }}</div>{% endif %}
+</form>
+{% if equip and not motivo_nao_excluir %}
+<form id="form-excluir-equipamento" method="post" action="/equipamentos/{{ equip.id }}/excluir"><input type="hidden" name="confirmar_exclusao" value="1"></form>
+{% endif %}
+
+{% if equip %}
+<div class="card u-mt-4">
+  <div class="titulo-com-ajuda">
+    <h2>Unidades individuais (opcional)</h2>
+    {% call ajuda("ajuda-unidades-individuais", "Unidades individuais") %}Cadastro por número de patrimônio, para equipamentos em que vale acompanhar cada unidade (ex.: geradores, motores). Não é obrigatório — sem nenhuma unidade aqui, o equipamento continua controlado só por quantidade total, como hoje.{% endcall %}
+  </div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Patrimônio</th><th>Observações</th><th>Situação atual</th><th>Horímetro</th><th class="num actions">Ações</th></tr></thead>
+    <tbody>
+    {% for u in unidades %}
+      {% set unidade = u.unidade %}
+      <tr>
+        <td class="mono">
+          <a href="/equipamentos/{{ equip.id }}/unidades/{{ unidade.id }}">{{ unidade.patrimonio }}</a>
+          {% if not unidade.ativo %}<span class="pill pill-muted">inativa</span>{% endif %}
+        </td>
+        <td class="faint">{{ unidade.observacoes or "—" }}</td>
+        <td>
+          {% if u.em_posse %}
+            <span class="pill pill-warn">Com o cliente</span>
+            <div class="faint u-mt-1">
+              <a href="/locacoes/{{ u.em_posse.locacao_id }}">{{ u.em_posse|numero_do_contrato }}</a>
+              {% if u.em_posse.cliente_nome %} — {{ u.em_posse.cliente_nome }}{% endif %}
+            </div>
+          {% elif not u.manutencao %}
+            <span class="pill pill-ok">Em estoque</span>
+          {% endif %}
+          {% if u.manutencao %}
+            <a class="pill pill-warn" href="/manutencao/os/{{ u.manutencao.os_id }}">{{ manut.SITUACAO_FROTA_LABELS[u.manutencao.situacao] }}</a>
+            <div class="faint u-mt-1">{{ u.manutencao.numero }} — indisponível para novos contratos</div>
+          {% endif %}
+        </td>
+        <td>
+          {% if unidade.horimetro_ativo %}
+            <span class="mono">{{ unidade.horimetro_atual|horas if unidade.horimetro_atual is not none else "sem leitura" }}</span>
+            {% if unidade.horimetro_atualizado_em %}<div class="faint">atualizado {{ unidade.horimetro_atualizado_em|data }}</div>{% endif %}
+          {% else %}
+            <span class="faint">Desativado</span>
+          {% endif %}
+        </td>
+        <td class="actions">
+          <div class="acoes-unidade">
+            {% if unidade.horimetro_ativo %}
+            <button type="button" class="btn btn-ghost btn-sm" data-abrir-painel="horimetro-{{ unidade.id }}">Atualizar horímetro</button>
+            {% else %}<span></span>{% endif %}
+            <button type="button" class="btn btn-ghost btn-sm" data-abrir-painel="editar-{{ unidade.id }}">Editar</button>
+            <form method="post" action="/equipamentos/{{ equip.id }}/unidades/{{ unidade.id }}/inativar"
+                  data-confirma="Confirma {{ 'reativar' if not unidade.ativo else 'inativar' }} a unidade {{ unidade.patrimonio }}?">
+              <button class="btn btn-ghost btn-sm" type="submit">{{ "Reativar" if not unidade.ativo else "Inativar" }}</button>
+            </form>
+            <form method="post" action="/equipamentos/{{ equip.id }}/unidades/{{ unidade.id }}/excluir"
+                  data-confirma="Excluir esta unidade? O histórico dos contratos e das ordens de serviço continua salvo, mas as leituras de horímetro e os planos preventivos dela serão apagados. Se só quer parar de usá-la, prefira Inativar.">
+              <button class="btn btn-danger btn-sm" type="submit">Excluir</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      <tr class="painel-unidade" data-painel="editar-{{ unidade.id }}" data-unidade="{{ unidade.id }}" hidden>
+        <td colspan="5">
+          <form method="post" action="/equipamentos/{{ equip.id }}/unidades/{{ unidade.id }}/editar" class="painel-form">
+            {% if u.versao %}<input type="hidden" name="versao" value="{{ u.versao }}">{% endif %}
+            <div class="field"><label>Nº de patrimônio <span class="req">obrigatório</span></label><input type="text" name="patrimonio" value="{{ unidade.patrimonio }}" required maxlength="{{ limite_do_campo('patrimonio') }}"></div>
+            <div class="field"><label>Observações</label><input type="text" name="observacoes" value="{{ unidade.observacoes or '' }}" placeholder="opcional" maxlength="{{ limite_do_campo('observacoes') }}"></div>
+            <label class="checkbox-row">
+              <input type="checkbox" name="horimetro_ativo" value="1" {{ 'checked' if unidade.horimetro_ativo }}>
+              Controlar horímetro desta unidade
+            </label>
+            <div class="painel-botoes">
+              <button class="btn btn-primary btn-sm" type="submit">Salvar</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-fechar-painel>Cancelar</button>
+            </div>
+          </form>
+        </td>
+      </tr>
+      {% if unidade.horimetro_ativo %}
+      <tr class="painel-unidade" data-painel="horimetro-{{ unidade.id }}" data-unidade="{{ unidade.id }}" hidden>
+        <td colspan="5">
+          <form method="post" action="/equipamentos/{{ equip.id }}/unidades/{{ unidade.id }}/horimetro" class="painel-form">
+            <div class="field">
+              <label>Nova leitura do horímetro (h) <span class="req">obrigatório</span></label>
+              <input type="number" step="0.1" min="{{ unidade.horimetro_atual or 0 }}" name="horimetro_atual" required
+                     placeholder="a partir de {{ '%.1f'|format(unidade.horimetro_atual or 0) }}"
+                     data-horimetro-atual="{{ unidade.horimetro_atual if unidade.horimetro_atual is not none else '' }}">
+            </div>
+            <label class="aviso-confirmacao" data-confirma-leitura data-limite-salto="{{ manut.LIMITE_SALTO_HORIMETRO|int }}" style="display:none;">
+              <input type="checkbox" name="confirmar_leitura" value="1">
+              <span>Confirmo esta leitura (passa de {{ manut.LIMITE_SALTO_HORIMETRO|int }} horas acima da última)</span>
+            </label>
+            <div class="painel-botoes">
+              <button class="btn btn-primary btn-sm" type="submit">Salvar</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-fechar-painel>Cancelar</button>
+            </div>
+          </form>
+        </td>
+      </tr>
+      {% endif %}
+    {% else %}
+      <tr><td colspan="5" class="table-empty">Nenhuma unidade individual cadastrada. É opcional: sem ela, o equipamento é controlado só pela quantidade total.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {# a unidade nova: um formulário embaixo da tabela (antes era uma linha dela, com os campos espalhados pelas colunas e uns 1.214 px de largura: os botões de cada unidade ficavam atrás da rolagem) #}
+  <form id="form-nova-unidade" class="painel-form nova-unidade so-na-tela" method="post" action="/equipamentos/{{ equip.id }}/unidades/novo">
+    <div class="field"><label for="campo-patrimonio-novo">Nº de patrimônio <span class="req">obrigatório</span></label><input id="campo-patrimonio-novo" type="text" name="patrimonio" placeholder="ex.: B-001" required maxlength="{{ limite_do_campo('patrimonio') }}"></div>
+    <div class="field"><label for="campo-observacoes-novo">Observações</label><input id="campo-observacoes-novo" type="text" name="observacoes" placeholder="opcional" maxlength="{{ limite_do_campo('observacoes') }}"></div>
+    <div class="nova-unidade-horimetro">
+      <input type="checkbox" name="horimetro_ativo" value="1" id="chk-horimetro-nova" hidden aria-hidden="true" tabindex="-1">
+      <button type="button" class="btn btn-primary btn-alternar" id="btn-horimetro-nova" aria-pressed="false" aria-controls="campo-horimetro-nova">
+        <span class="btn-alternar-marca" aria-hidden="true"></span>
+        Controlar horímetro
+      </button>
+      <input type="number" step="0.1" min="0" name="horimetro_inicial" id="campo-horimetro-nova" aria-label="Leitura inicial do horímetro (h)"
+             placeholder="Leitura inicial (h)" style="display:none;">
+    </div>
+    <div class="painel-botoes"><button class="btn btn-primary btn-sm" type="submit">+ Adicionar unidade</button></div>
+  </form>
+</div>
+
+<div class="card" id="historico-manutencao">
+  <div class="titulo-com-ajuda">
+    <h2>Histórico de manutenção</h2>
+    {% call ajuda("ajuda-historico-manutencao", "Histórico de manutenção") %}Tudo o que já aconteceu com este equipamento: ordens de serviço, problemas, reparos, peças, custos, inspeções e leituras de horímetro.{% endcall %}
+  </div>
+  {% if manut_tipo %}
+  <div class="flash warning" role="status">
+    <div>Este equipamento (sem unidades cadastradas) tem {{ (manut_tipo.em_manutencao + manut_tipo.aguardando)|plural("peça parada", "peças paradas") }} por manutenção
+    ({% for i in manut_tipo.os %}<a href="/manutencao/os/{{ i.os_id }}">{{ i.numero }}</a>{% if not loop.last %}, {% endif %}{% endfor %}).</div>
+  </div>
+  {% endif %}
+  <div class="kpis u-mb-4">
+    <div class="kpi"><div class="v">{{ custos_manut.n_os }}</div><div class="l">manutenções registradas</div></div>
+    <div class="kpi {{ 'accent' if os_abertas_manut }}"><div class="v">{{ os_abertas_manut }}</div><div class="l">ordens de serviço abertas</div></div>
+    <div class="kpi">{{ valor_do_indicador(custos_manut.total|moeda) }}<div class="l">custo total de manutenção</div></div>
+  </div>
+  {% if custos_manut.total %}
+  <p class="faint" style="margin:-4px 0 16px;">
+    {% for chave, rotulo in manut.CATEGORIAS_CUSTO.items() %}{% if custos_manut.por_categoria[chave] %}{{ rotulo }}: <span class="mono">{{ custos_manut.por_categoria[chave]|moeda }}</span> · {% endif %}{% endfor %}
+  </p>
+  {% endif %}
+  <div class="page-actions u-mb-4">
+    <a class="btn btn-accent btn-sm" href="/manutencao/os/nova?equipamento_id={{ equip.id }}">+ Nova ordem de serviço</a>
+    <a class="btn btn-ghost btn-sm" href="/manutencao/planos/novo?equipamento_id={{ equip.id }}">+ Plano preventivo</a>
+    <a class="btn btn-ghost btn-sm" href="/manutencao/os?status=todas&equipamento_id={{ equip.id }}">Ver todas as ordens de serviço</a>
+  </div>
+
+  {% if planos_manut %}
+  <div class="section-title u-mt-0">Planos preventivos</div>
+  <div class="table-wrap u-mb-4">
+  <table>
+    <thead><tr><th>Plano</th><th>Unidade</th><th>Situação</th></tr></thead>
+    <tbody>
+    {% for pl in planos_manut %}
+      <tr>
+        <td>{{ pl.nome }}</td>
+        <td class="mono">{% if pl.unidade_id %}<a href="/equipamentos/{{ equip.id }}/unidades/{{ pl.unidade_id }}">{{ pl.patrimonio }}</a>{% else %}—{% endif %}</td>
+        <td>{{ pill_situacao(pl.avaliacao.situacao) }} <span class="faint">{{ pl.avaliacao.mensagem }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+
+  <div class="section-title u-mt-0">Linha do tempo</div>
+  {{ linha_tempo(historico_manut) }}
+</div>
+<script src="/static/js/equipamentos-form.js"></script>
+{% endif %}
+
+{% if not equip %}
+<script src="/static/js/equipamentos-form-tipo.js"></script>
+{% endif %}
+{% endblock %}

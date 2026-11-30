@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Fornecedores{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Fornecedores</h1><div class="desc">{{ rows|length|plural("fornecedor cadastrado", "fornecedores cadastrados") }}.</div></div>
+  <div class="page-actions"><a class="btn btn-accent" href="/fornecedores/novo">+ Novo fornecedor</a></div>
+</div>
+
+<form class="filter-bar" method="get" action="/fornecedores">
+  <div class="field grow"><label for="campo-q">Buscar</label><input id="campo-q" type="search" name="q" value="{{ q }}" placeholder="Razão social ou nome fantasia"></div>
+  <button class="btn btn-primary" type="submit">Buscar</button>
+</form>
+
+<div class="table-wrap">
+<table>
+  <thead><tr>
+    <th>{{ th_sort(request, 'razao_social', 'Razão social', ordenar, direcao) }}</th>
+    <th>{{ th_sort(request, 'cnpj', 'CPF/CNPJ', ordenar, direcao) }}</th>
+    <th>{{ th_sort(request, 'telefone', 'Telefone', ordenar, direcao) }}</th>
+    <th>{{ th_sort(request, 'categoria', 'Categoria', ordenar, direcao) }}</th>
+    <th></th>
+  </tr></thead>
+  <tbody>
+  {% for f in rows %}
+    <tr>
+      <td><strong>{{ f.razao_social }}</strong>{% if f.nome_fantasia %}<div class="faint">{{ f.nome_fantasia }}</div>{% endif %}</td>
+      <td class="mono">{{ f.cnpj_cpf or "—" }}</td>
+      <td>{{ f.telefone or "—" }}</td>
+      <td>{{ f.categoria or "—" }}</td>
+      <td class="actions">
+        <a class="btn btn-ghost btn-sm" href="/fornecedores/{{ f.id }}/editar">Editar</a>
+        <form method="post" action="/fornecedores/{{ f.id }}/inativar" class="u-inline"
+              data-confirma="Inativar '{{ f.razao_social }}'? Ele sai da lista de fornecedores ativos e o histórico continua guardado.">
+          <button class="btn btn-danger btn-sm" type="submit">Inativar</button>
+        </form>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="table-empty">Nenhum fornecedor cadastrado. Use “+ Novo fornecedor” para cadastrar o primeiro.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

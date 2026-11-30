@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Conferência da importação{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Conferência da importação</h1><div class="desc">Planilha <strong>{{ nome_do_arquivo }}</strong>. Nada foi gravado ainda: confira o resumo e os problemas antes de importar.</div></div>
+</div>
+
+<div class="card">
+  <h2>O que vai entrar</h2>
+  <table class="compacta">
+    <tbody>
+      <tr><th scope="row">Equipamentos novos</th><td class="num">{{ c.equipamentos_novos }}</td><td class="faint">{{ c.equipamentos_existentes }} já estavam no catálogo</td></tr>
+      <tr><th scope="row">Clientes novos</th><td class="num">{{ c.clientes_novos }}</td><td class="faint">{{ c.clientes_existentes }} já estavam cadastrados (mesmo CPF/CNPJ ou, sem documento, mesmo nome)</td></tr>
+      <tr><th scope="row">Contratos novos</th><td class="num">{{ c.contratos_novos }}</td><td class="faint">{{ c.contratos_existentes }} já tinham sido importados</td></tr>
+      <tr><th scope="row">Itens dos contratos</th><td class="num">{{ c.itens }}</td><td class="faint">{{ c.itens_sem_equipamento }} sem equipamento do catálogo (vão para a Fila de revisão)</td></tr>
+    </tbody>
+  </table>
+</div>
+
+{% if problemas %}
+<div class="card">
+  <h2>Problemas encontrados</h2>
+  <p class="faint u-mt-0 u-mb-3">{{ graves }} {{ 'linha fica' if graves == 1 else 'linhas ficam' }} de fora; {{ avisos }} {{ 'entra' if avisos == 1 else 'entram' }} com ressalva.{% if total_de_problemas > limite_de_problemas %} A lista mostra os {{ limite_de_problemas }} primeiros de {{ total_de_problemas }}.{% endif %} Para corrigir o que fica de fora, ajuste a planilha e envie de novo.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Aba</th><th class="num">Linha</th><th>Problema</th><th>O que acontece</th></tr></thead>
+    <tbody>
+    {% for p in problemas %}
+      <tr><td>{{ p.aba }}</td><td class="num mono">{{ p.linha }}</td><td>{{ p.texto }}</td><td>{% if p.grave %}<span class="pill pill-bad">Fica de fora</span>{% else %}<span class="pill pill-warn">Entra com ressalva</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  {% if tem_novos %}
+  <h2>Importar</h2>
+  <p class="faint u-mt-0 u-mb-3">Antes de gravar, o sistema faz um backup do banco. A importação entra inteira ou não entra nada.</p>
+  <div class="page-actions">
+    <form method="post" action="/config/importar-planilha/confirmar" data-confirma="Importar {{ c.equipamentos_novos }} equipamentos, {{ c.clientes_novos }} clientes e {{ c.contratos_novos }} contratos agora? Um backup do banco é feito antes.">
+      <input type="hidden" name="codigo" value="{{ codigo }}">
+      <button class="btn btn-primary" type="submit">Importar agora</button>
+    </form>
+    <a class="btn btn-ghost" href="/config/importar-planilha">Enviar outra planilha</a>
+  </div>
+  {% else %}
+  <h2>Nada novo para importar</h2>
+  <p class="faint u-mt-0 u-mb-3">Tudo o que a planilha traz já está no sistema, ou ficou de fora pelos problemas acima.</p>
+  <a class="btn btn-ghost u-fit" href="/config/importar-planilha">Enviar outra planilha</a>
+  {% endif %}
+</div>
+{% endblock %}

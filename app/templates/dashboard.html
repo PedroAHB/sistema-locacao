@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% from "_manutencao_macros.html" import tabela_atencao %}
+{% from "_icones.html" import icone %}
+{% from "_indicador.html" import valor_do_indicador %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+{% macro card_pizza(titulo, itens, css, rodape, vazio) %}
+<div class="card">
+  <h2>{{ titulo }}</h2>
+  {% if itens %}
+  <div class="pizza-wrap">
+    <div class="pizza" style="background:{{ css }};"></div>
+    <div class="pizza-legenda">
+      {% for f in itens %}
+      <div class="pizza-item">
+        <span class="pizza-item-label"><span class="pizza-dot" style="background:{{ f.cor }};"></span>{{ f.label }}</span>
+        <span class="mono muted">{{ f.valor|milhar }} ({{ f.pct|decimal }}%)</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <p class="faint u-mt-3">{{ rodape }}</p>
+  {% else %}
+    <p class="faint">{{ vazio }}</p>
+  {% endif %}
+</div>
+{% endmacro %}
+<div class="page-head">
+  <div>
+    <h1>Visão geral</h1>
+    <div class="desc">Resumo da operação — contratos lançados no sistema e o histórico importado de planilha.</div>
+  </div>
+</div>{% if queda_do_sistema %}
+<div class="flash warning" id="queda-do-sistema" role="alert">
+  <div class="u-cresce">
+    <strong>O sistema foi reaberto depois de parar sem aviso.</strong>
+    <ul style="margin:8px 0; padding-left:16px;">{% for q in queda_do_sistema %}<li>{{ q.frase }}</li>{% endfor %}</ul>
+    Quem estava lançando algo nessa hora deve conferir se o lançamento foi salvo: o sistema nunca guarda um lançamento pela metade (ou foi salvo inteiro, ou não foi salvo),
+    mas o último pode ter se perdido. O que já estava salvo não foi afetado.
+    <form method="post" action="/queda-do-sistema/entendi" class="u-mt-2"><button class="btn btn-ghost btn-sm" type="submit">Entendi</button></form>
+  </div>
+</div>{% endif %}
+
+<div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:24px; font-size:var(--fs-sm);">
+  <div class="u-flex u-centro u-gap-2">
+    <span class="pill pill-ok">● Sistema ativo</span>
+    <span class="faint">outros computadores acessam em <a href="/config" class="mono">{{ endereco_rede }}</a></span>
+  </div>
+  <div class="u-flex u-centro u-gap-2">
+    {% if backup_atrasado %}
+    <span class="backup-atrasado" role="alert" style="color:var(--bad-fg); background:var(--bad-bg); border:1px solid var(--bad-border); border-radius:8px; padding:4px 12px; font-weight:600;">{% if ultimo_backup %}Atenção: o último backup foi em {{ ultimo_backup }} (mais de {{ backup_aviso_horas }} horas){% else %}Atenção: nenhum backup gerado ainda{% endif %}</span>
+    <a href="/config" class="u-cor-erro u-sublinhado">gerar backup agora</a>
+    {% else %}
+    <span class="faint">{% if ultimo_backup %}Último backup: {{ ultimo_backup }}{% else %}Nenhum backup gerado ainda{% endif %}</span>
+    <a class="faint u-sublinhado" href="/config">ver backup</a>
+    {% endif %}{% if backups_do_futuro %}
+    <span class="backup-relogio" role="alert" style="color:var(--warn-fg); background:var(--warn-bg); border:1px solid var(--warn-border); border-radius:8px; padding:4px 12px; font-weight:600;">Atenção: {{ backups_do_futuro|plural("backup com data do futuro", "backups com data do futuro") }}. A data e a hora do Windows estão erradas, ou estavam quando eles foram feitos. Confira o relógio do computador.</span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="kpis-bloco">
+  <div class="kpis kpis-5">
+    <div class="kpi">{{ valor_do_indicador(locacoes_a_receber|moeda) }}<div class="l">a receber (saldo pendente)</div></div>
+    <a class="kpi {{ 'accent' if vencido_n }}" href="/financeiro?tab=receber&status_receber=vencido" title="Ver as contas vencidas no Financeiro">
+      {{ valor_do_indicador(vencido_valor|moeda) }}
+      <div class="l">a receber vencido — {% if vencido_n %}{{ vencido_n|plural("conta em atraso", "contas em atraso") }}{% else %}nenhuma conta em atraso{% endif %}</div>
+    </a>
+    <div class="kpi"><div class="v">{{ locacoes_abertas }}</div><div class="l">contratos abertos</div></div>
+    <div class="kpi {{ 'accent' if contratos_pendentes_devolucao }}"><div class="v">{{ contratos_pendentes_devolucao|length }}</div><div class="l">contratos pendentes de devolução (prazo vencido)</div></div>
+    <div class="kpi"><div class="v">{{ equip_disp }}/{{ total_equip }}</div><div class="l">equipamentos disponíveis{% call ajuda("ajuda-equipamentos-disponiveis", "Equipamentos disponíveis") %}Conta os equipamentos que ainda têm alguma peça livre. Alugar algumas peças não tira o equipamento da conta: ele só sai quando não sobra nenhuma, ou quando está parado para manutenção. As peças de contrato Não devolvido não voltaram, então contam como em uso. Sem a quantidade total cadastrada (tela Equipamentos → Editar), o sistema não sabe quando acabam as peças, e o equipamento continua contando como disponível.{% endcall %}</div></div>
+  </div>
+  <p class="kpis-extra">
+    <span><strong>{{ total_clientes|milhar }}</strong> {{ "cliente ativo" if total_clientes == 1 else "clientes ativos" }}</span>
+    <span><strong>{{ total_locacoes|milhar }}</strong> contratos no total ({{ locacoes_sistema|milhar }} lançados no sistema)</span>
+    {% if nao_devolvidos_no_relatorio %}<span id="aviso-nao-devolvidos"><strong>{{ nao_devolvidos_no_relatorio|milhar }}</strong> {{ "contrato marcado como Não devolvido" if nao_devolvidos_no_relatorio == 1 else "contratos marcados como Não devolvidos" }}: fora da contagem de pendentes de devolução, mas na lista do documento <a href="/relatorios/devolucoes-vencidas">Devoluções vencidas</a></span>{% endif %}
+  </p>
+</div>
+
+{% macro linha_agenda(c) %}
+<li>
+  <span class="agenda-quando mono">{{ c.quando }}</span>
+  <span class="agenda-corpo">
+    <a href="/locacoes/{{ c.id }}"><strong>{{ c|numero_do_contrato }}</strong></a> · {{ c.cliente_nome or "—" }}
+    {% if c.mostrar_endereco %}<span class="faint agenda-detalhe">{{ c.endereco_evento }}</span>{% endif %}
+    {% if c.itens %}<span class="faint agenda-detalhe">{{ c.itens }}</span>{% endif %}
+  </span>
+  <span class="pill {{ c.etiqueta_classe }}">{{ c.etiqueta }}</span>
+</li>
+{% endmacro %}
+<div class="card" id="agenda-do-dia">
+  <div class="titulo-com-ajuda">
+    <h2>Hoje e amanhã</h2>
+    {% call ajuda("ajuda-agenda-do-dia", "Hoje e amanhã") %}O que pede ação: as entregas (contratos que começam hoje ou amanhã), as retiradas (contratos que terminam hoje ou amanhã e ainda têm equipamento com o cliente), os atrasados (prazo vencido antes de hoje; a lista completa está em Contratos pendentes de devolução) e as contas a receber que vencem hoje. A etiqueta de cada contrato vem do campo "Entrega ou cliente retira?" do contrato. Só entram contratos feitos no sistema.{% endcall %}
+  </div>
+  {% if agenda.vazia %}
+  <p class="faint">Nada marcado para hoje nem para amanhã. Entregas, retiradas, atrasos e contas que vencem hoje aparecem aqui a partir dos contratos feitos no sistema.</p>
+  {% else %}
+  <div class="agenda-blocos">
+    <section class="agenda-bloco" aria-labelledby="agenda-entregas">
+      <h3 id="agenda-entregas">Entregas <span class="faint">({{ agenda.entregas|length }})</span></h3>
+      {% if agenda.entregas %}<ul class="agenda-lista">{% for c in agenda.entregas %}{{ linha_agenda(c) }}{% endfor %}</ul>
+      {% else %}<p class="faint">Nenhuma entrega hoje nem amanhã.</p>{% endif %}
+    </section>
+    <section class="agenda-bloco" aria-labelledby="agenda-retiradas">
+      <h3 id="agenda-retiradas">Retiradas <span class="faint">({{ agenda.retiradas|length }})</span></h3>
+      {% if agenda.retiradas %}<ul class="agenda-lista">{% for c in agenda.retiradas %}{{ linha_agenda(c) }}{% endfor %}</ul>
+      {% else %}<p class="faint">Nenhuma retirada hoje nem amanhã.</p>{% endif %}
+    </section>
+    <section class="agenda-bloco" aria-labelledby="agenda-atrasados">
+      <h3 id="agenda-atrasados">Atrasados <span class="faint">({{ agenda.atrasados_total|milhar }})</span></h3>
+      {% if agenda.atrasados %}<ul class="agenda-lista">{% for c in agenda.atrasados %}{{ linha_agenda(c) }}{% endfor %}</ul>
+      {% if agenda.atrasados_a_mais %}<a class="ver-todos" href="/relatorios/devolucoes-vencidas">e mais {{ agenda.atrasados_a_mais|milhar }} — ver todos</a>{% endif %}
+      {% else %}<p class="faint">Nenhum contrato atrasado.</p>{% endif %}
+    </section>
+    <section class="agenda-bloco" aria-labelledby="agenda-contas">
+      <h3 id="agenda-contas">Contas que vencem hoje <span class="faint">({{ agenda.contas|length }})</span></h3>
+      {% if agenda.contas %}<ul class="agenda-lista">
+        {% for c in agenda.contas %}
+        <li>
+          <span class="agenda-quando mono">{{ c.saldo|moeda }}</span>
+          <span class="agenda-corpo">{{ c.cliente_nome or "—" }}{% if c.descricao %}<span class="faint agenda-detalhe">{{ c.descricao }}</span>{% endif %}</span>
+          <a class="btn btn-ghost btn-sm" href="/financeiro/receber/{{ c.id }}/pagamento">Registrar pagamento</a>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="faint">Nenhuma conta vence hoje.</p>{% endif %}
+    </section>
+  </div>
+  {% endif %}
+</div>
+
+{% if contratos_pendentes_devolucao %}
+<div class="card u-borda-aviso">
+  <div class="titulo-com-ajuda">
+    <h2>Contratos pendentes de devolução</h2>
+    {% call ajuda("ajuda-pendentes-de-devolucao", "Contratos pendentes de devolução") %}O prazo contratado terminou e ainda há equipamento com o cliente. Entram os contratos em que nada voltou ainda (Pendente de devolução) e os que já devolveram só uma parte (Devolvido parcial). A lista completa, com o que falta voltar, está em Documentos → Devoluções vencidas. Esse documento mostra também os contratos marcados como Não devolvido (o equipamento ficou com o cliente e o contrato foi encerrado à mão), que não entram nesta tabela; por isso o total de lá pode ser maior.{% endcall %}
+  </div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Contrato</th><th>Relatório</th><th>Cliente</th><th>Situação</th><th>Equipamento(s)</th><th>Término previsto</th><th class="num">Atraso</th><th></th></tr></thead>
+    <tbody>
+    {% for p in contratos_pendentes_devolucao %}
+      <tr>
+        <td><a href="/locacoes/{{ p.id }}">{{ p|numero_do_contrato }}</a></td>{# a ficha do contrato continua a um clique: o botão da direita vai direto para o formulário da devolução #}
+        <td>{{ p.numero_relatorio or "—" }}</td>
+        <td>{{ p.cliente_nome or "—" }}</td>
+        <td><span class="pill {{ p.status_label[1] }}">{{ p.status_label[0] }}</span></td>
+        <td class="faint">{{ p.itens or "—" }}</td>
+        <td>{{ p.data_devolucao_prevista|data_hora }}</td>
+        <td class="num mono u-cor-erro">{% if p.dias_atraso %}{{ p.dias_atraso|plural("dia", "dias") }}{% else %}hoje{% endif %}</td>
+        {# abre o Novo relatório já em Devolução total e com o que ainda está com o cliente preenchido (MEL-03): o formulário comum sempre começa em Remessa, e quem esquecia de trocar lançava uma remessa no lugar da devolução #}
+        <td class="actions"><a class="btn btn-ghost btn-sm" href="/locacoes/{{ p.id }}/relatorio/novo?tipo=devolucao_total">Conferir devolução</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Contratos por mês — últimos 12 meses</h2>
+  <div class="trend-chart">
+    {% for m in tendencia_mensal %}
+    <div class="trend-col">
+      <div class="trend-track">
+        <div class="trend-bar" style="height:{{ (m.valor / max_tendencia * 100)|round(1) }}%;">
+          {% if m.valor %}<span class="trend-value">{{ m.valor }}</span>{% endif %}
+        </div>
+      </div>
+      <div class="trend-label">{{ m.label }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="grid-4">
+  {{ card_pizza("Contratos iniciados em " ~ mes_label, pizza_iniciados, pizza_iniciados_css,
+                (pizza_iniciados_total|plural("contrato com início neste mês", "contratos com início neste mês")) ~ ", pela situação de hoje.",
+                "Nenhum contrato iniciado neste mês.") }}
+  {{ card_pizza("Término previsto em " ~ mes_label, pizza_previstos, pizza_previstos_css,
+                (pizza_previstos_total|plural("contrato com término previsto neste mês", "contratos com término previsto neste mês")) ~ ", pela situação de hoje.",
+                "Nenhum contrato com término previsto neste mês.") }}
+  {{ card_pizza("Devolvidos em " ~ mes_label, pizza_devolvidos, pizza_devolvidos_css,
+                (pizza_devolvidos_total|plural("contrato com devolução total registrada neste mês", "contratos com devolução total registrada neste mês")) ~ " (data do relatório).",
+                "Nenhuma devolução total registrada neste mês.") }}
+  {{ card_pizza("Peças em contratos iniciados em " ~ mes_label, pizza_equip, pizza_equip_css,
+                (pizza_equip_total|plural("peça", "peças")) ~ " em contratos iniciados neste mês.",
+                "Nenhum contrato iniciado neste mês.") }}
+</div>
+
+{# Sem nenhum número de manutenção para olhar, o bloco vira uma linha só (título, frase e link) #}
+{% set manut_zerada = not (manutencao.em_manutencao or manutencao.vencidas or manutencao.proximas or manutencao.programadas
+                           or manutencao.aguardando or manutencao.liberados or manutencao.os_abertas or manutencao.atencao) %}
+{% if manut_zerada %}
+<div class="card card-linha">
+  <h2>Manutenção</h2>
+  <p>Nada pendente: nenhuma ordem de serviço aberta e nenhuma manutenção vencida, próxima ou programada.</p>
+  <a class="link-camada" href="/manutencao">Abrir painel de manutenção →</a>
+</div>
+{% else %}
+<div class="card{% if manutencao.atencao %} u-borda-aviso{% endif %}">
+  <div class="card-cabecalho">
+    <h2>Manutenção</h2>
+    <a class="link-camada" href="/manutencao">Abrir painel de manutenção →</a>
+  </div>
+  <div class="manut-kpis u-mt-2">
+    <a class="manut-kpi {{ 'atencao' if manutencao.em_manutencao }}" href="/manutencao/os?status=abertas"><div class="v">{{ manutencao.em_manutencao }}</div><div class="l">equipamentos em manutenção</div></a>
+    <a class="manut-kpi {{ 'alerta' if manutencao.vencidas }}" href="/manutencao/planos?situacao=vencida"><div class="v">{{ manutencao.vencidas }}</div><div class="l">manutenções vencidas</div></a>
+    <a class="manut-kpi {{ 'atencao' if manutencao.proximas }}" href="/manutencao/planos?situacao=proxima"><div class="v">{{ manutencao.proximas }}</div><div class="l">manutenções próximas</div></a>
+    <a class="manut-kpi" href="/manutencao/os?status=aberta&tipo=preventiva"><div class="v">{{ manutencao.programadas }}</div><div class="l">manutenções programadas</div></a>
+    <a class="manut-kpi {{ 'atencao' if manutencao.aguardando }}" href="/manutencao/os?status=aberta"><div class="v">{{ manutencao.aguardando }}</div><div class="l">aguardando manutenção</div></a>
+    <a class="manut-kpi {{ 'bom' if manutencao.liberados }}" href="/manutencao/os?status=concluida"><div class="v">{{ manutencao.liberados }}</div><div class="l">disponíveis após manutenção (30 dias)</div></a>
+    <a class="manut-kpi" href="/manutencao/os?status=abertas"><div class="v">{{ manutencao.os_abertas }}</div><div class="l">ordens de serviço abertas</div></a>
+  </div>
+  <h2 style="font-size:var(--fs-sm);">{{ icone("alerta", "aviso") }}Manutenções que exigem atenção</h2>
+  {{ tabela_atencao(manutencao.atencao) }}
+</div>
+{% endif %}
+
+<div class="grid-3 grid-listas">
+  <div class="card card-lista">
+    <h2>Equipamentos mais alugados</h2>
+    {% if top_equip %}
+      {% for r in top_equip %}
+      <div class="u-mb-2">
+        <div style="display:flex; justify-content:space-between; font-size:var(--fs-sm); margin-bottom:4px;">
+          <span>{{ r.nome }}</span><span class="mono muted">{{ r.c|milhar }}</span>
+        </div>
+        <div style="background:var(--surface-2); border-radius:4px; height:7px;">
+          <div style="background:var(--navy); width:{{ (r.c / max_equip * 100)|round(1) }}%; height:7px; border-radius:4px;"></div>
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <p class="faint">Sem dados suficientes: o gráfico aparece depois dos primeiros contratos feitos no sistema.</p>
+    {% endif %}
+    <a class="ver-todos link-camada" href="/equipamentos" aria-label="Ver todos os equipamentos">ver todos →</a>
+  </div>
+
+  <div class="card card-lista">
+    <h2>Clientes com maior volume</h2>
+    <div class="table-wrap">
+    <table class="compacta">
+      <tbody>
+      {% for r in top_clientes %}
+        <tr><th scope="row"><a href="/clientes/{{ r.id }}">{{ r.nome }}</a></th><td class="num mono">{{ r.c_loc|milhar }}</td></tr>
+      {% else %}
+        <tr><td class="table-empty">Sem dados suficientes.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <a class="ver-todos link-camada" href="/clientes" aria-label="Ver todos os clientes">ver todos →</a>
+  </div>
+
+  <div class="card card-lista">
+    <div class="titulo-com-ajuda">
+      <h2>Clientes com maior faturamento</h2>
+      {% call ajuda("ajuda-maior-faturamento", "Clientes com maior faturamento") %}Só considera contratos criados no sistema — contratos migrados da planilha nunca tiveram valor monetário registrado.{% endcall %}
+    </div>
+    <div class="table-wrap">
+    <table class="compacta">
+      <tbody>
+      {% for r in top_faturamento %}
+        <tr><th scope="row"><a href="/clientes/{{ r.id }}">{{ r.nome }}</a></th><td class="num mono">{{ r.valor|moeda }}</td></tr>
+      {% else %}
+        <tr><td class="table-empty">Sem contratos com valor registrado ainda. O ranking aparece depois do primeiro contrato feito no sistema.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <a class="ver-todos link-camada" href="/clientes" aria-label="Ver todos os clientes">ver todos →</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-cabecalho">
+    <h2>Fila de revisão</h2>
+    <a class="link-camada" href="/pendencias">ver todas →</a>
+  </div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Tipo</th><th>Motivo</th><th>Detalhes</th></tr></thead>
+    <tbody>
+    {% for p in ultimas_pendencias %}
+      <tr><td><span class="pill pill-warn">{{ entidade_tipo_labels.get(p.entidade_tipo, p.entidade_tipo) }}</span></td><td>{{ p.motivo }}</td><td class="faint">{{ (p.detalhes or "")[:90] }}</td></tr>
+    {% else %}
+      <tr><td class="table-empty" colspan="3">Nenhum item na fila de revisão.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% from "_ajuda.html" import ajuda %}
+{% block title %}Equipamentos{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Equipamentos</h1>
+    <div class="desc">{{ total|plural("equipamento", "equipamentos") }} no catálogo — locação e acessórios.</div>
+  </div>
+  <div class="page-actions"><a class="btn btn-accent" href="/equipamentos/novo">+ Novo equipamento</a></div>
+</div>
+
+<form class="filter-bar" method="get" action="/equipamentos">
+  <div class="field grow"><label for="campo-q">Buscar</label><input id="campo-q" type="search" name="q" value="{{ q }}" placeholder="Nome ou categoria"></div>
+  <div class="field">
+    <label for="campo-status">Situação</label>
+    <select id="campo-status" name="status" data-envia-ao-mudar>
+      <option value="" {{ 'selected' if not status }}>Todos</option>
+      <option value="disponivel" {{ 'selected' if status=='disponivel' }}>Disponível</option>
+      <option value="parcial" {{ 'selected' if status=='parcial' }}>Parcial</option>
+      <option value="alugado" {{ 'selected' if status=='alugado' }}>Alugado</option>
+      <option value="manutencao" {{ 'selected' if status=='manutencao' }}>Em manutenção</option>
+      <option value="aguardando_manutencao" {{ 'selected' if status=='aguardando_manutencao' }}>Aguardando manutenção</option>
+      <option value="indisponivel" {{ 'selected' if status=='indisponivel' }}>Indisponível</option>
+      <option value="inativo" {{ 'selected' if status=='inativo' }}>Inativo</option>
+    </select>
+  </div>
+  <button class="btn btn-primary" type="submit">Buscar</button>
+</form>
+
+{% set pill = {'disponivel':'pill-ok','parcial':'pill-info','alugado':'pill-warn','manutencao':'pill-warn','aguardando_manutencao':'pill-warn','indisponivel':'pill-bad','inativo':'pill-muted'} %}
+
+{% if categorias %}<div class="faint u-mb-3" id="legenda-da-situacao">Em dúvida sobre a Situação ("Cortesia" ou "Em uso")? {% call ajuda("ajuda-situacao-dos-equipamentos", "O que significa a Situação") %}<strong>Cortesia — não cobrado:</strong> os quatro preços estão em 0; o equipamento não é cobrado e só entra nos contratos para controlar a quantidade. <strong>Em uso (N):</strong> o equipamento ainda não tem a quantidade total cadastrada; cadastre-a em Editar para o sistema controlar o estoque.{% endcall %}</div>{% endif %}
+{% for categoria, itens in categorias.items() %}
+<div class="card">
+  <h2>{{ categoria }}</h2>
+  <div class="table-wrap">
+  <table class="tabela-equipamentos">
+    <colgroup>
+      <col><col class="col-preco"><col class="col-preco"><col class="col-preco"><col class="col-preco">
+      <col class="col-qtd"><col class="col-uso"><col class="col-status"><col class="col-acoes">
+    </colgroup>
+    <thead><tr><th>Nome</th><th class="num">Diária</th><th class="num">Semana</th><th class="num">Quinzena</th><th class="num">Mês</th><th class="num">Quantidade total</th><th class="num">Em uso agora</th><th>Situação</th><th></th></tr></thead>
+    <tbody>
+    {% for e in itens %}
+      <tr>
+        <td>{{ e.nome }}{% if e.tipo_precificacao=='por_peca_dia' %} <span class="faint">(por peça/dia)</span>{% endif %}</td>
+        {% if e.cortesia %}
+        <td colspan="4"><span class="pill pill-muted">Cortesia — não cobrado</span></td>
+        {% else %}
+        <td class="num mono">{{ e.preco_diaria|moeda }}</td>
+        <td class="num mono">{{ e.preco_semana|moeda }}</td>
+        <td class="num mono">{{ e.preco_quinzena|moeda }}</td>
+        <td class="num mono">{{ e.preco_mes|moeda }}</td>
+        {% endif %}
+        <td class="num mono">{{ e.unidades_info.total if e.unidades_info.total else '—' }}</td>
+        <td class="num mono">{% if e.em_uso_agora %}<span class="pill pill-info">{{ e.em_uso_agora }}</span>{% else %}—{% endif %}</td>{# sem quantidade total e sem unidades o sistema não sabe quanto sobra: no lugar de "Parcial", a Situação diz quantas peças estão fora e como resolver #}{% set sem_estoque = e.status_efetivo == 'parcial' and e.em_uso_agora and not e.unidades_info.total %}
+        <td>
+          {# "Parcial" por causa de peça em manutenção: o próprio texto diz "Parcial (1 em manutenção)" e leva às ordens de serviço (sem a etiqueta separada, que repetiria a frase) #}
+          {% if e.status_efetivo == 'parcial' and e.manutencao and e.manutencao.bloqueadas and not sem_estoque %}
+          <a class="pill {{ pill.get(e.status_efetivo,'pill-muted') }}" href="/manutencao/os?status=abertas&equipamento_id={{ e.id }}" title="Ordens de serviço em aberto deste equipamento">{{ e.situacao_rotulo }}</a>
+          {% else %}
+          <span class="pill {{ pill.get(e.status_efetivo,'pill-muted') }}">{% if sem_estoque %}Em uso ({{ e.em_uso_agora }}){% else %}{{ e.situacao_rotulo }}{% endif %}</span>
+          {% if e.manutencao and not e.manutencao.total_bloqueado %}
+          <a class="pill pill-warn" href="/manutencao/os?status=abertas&equipamento_id={{ e.id }}" title="Ordens de serviço em aberto deste equipamento">{{ e.manutencao.bloqueadas }} em manutenção</a>
+          {% endif %}
+          {% endif %}
+        </td>
+        <td class="actions"><a class="btn btn-ghost btn-sm" href="/equipamentos/{{ e.id }}/editar">Editar</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% else %}
+{% if not venda %}
+<div class="empty-state"><div class="big">{{ icone("chave", "grande") }}</div>Nenhum equipamento encontrado. Mude a busca ou cadastre um em “+ Novo equipamento”.</div>
+{% endif %}
+{% endfor %}
+
+{% if venda %}
+<div class="card">
+  <h2>Acessórios (preço único)</h2>
+  <div class="faint u-mb-3">Ponteiras, talhadeiras, brocas: entram no contrato em "Acessórios", cobradas uma vez, e ficam com o cliente (não voltam em devolução).</div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Item</th><th class="num">Preço unitário</th><th>Situação</th><th></th><th></th></tr></thead>
+    <tbody>
+    {% for e in venda %}
+      <tr>
+        <td>{{ e.nome }}</td>
+        <td class="num mono">{{ e.preco_venda|moeda }}</td>
+        <td><span class="pill {{ pill.get(e.status_efetivo,'pill-muted') }}">{{ equipamento_status_labels.get(e.status_efetivo, e.status_efetivo) }}</span></td>
+        <td>{% if e.preco_venda is none %}<span class="pill pill-warn">preço pendente</span>{% endif %}</td>
+        <td class="actions"><a class="btn btn-ghost btn-sm" href="/equipamentos/{{ e.id }}/editar">Editar</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% block title %}Nova ordem de serviço{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Nova ordem de serviço</h1>
+    <div class="desc">Registre um problema, uma inspeção ou uma manutenção preventiva de um equipamento.</div>
+  </div>
+  <div class="page-actions"><a class="btn btn-ghost" href="/manutencao">Cancelar</a></div>
+</div>
+
+{% if contexto_locacao or origem_os %}
+<div class="card" style="border-color:var(--navy);">
+  <div class="titulo-com-ajuda">
+    <h2>Origem desta ordem de serviço</h2>
+    {% call ajuda("ajuda-origem-da-os", "Origem desta ordem de serviço") %}Fica registrado o caminho Cliente → Contrato → Relatório → Equipamento → Problema → Manutenção → Solução.{% endcall %}
+  </div>
+  <div>
+    {% if contexto_locacao %}Contrato <a href="/locacoes/{{ contexto_locacao.id }}">{{ contexto_locacao.numero }}</a>{% if contexto_locacao.cliente_nome %} — {{ contexto_locacao.cliente_nome }}{% endif %}{% endif %}
+    {% if contexto_relatorio %} · Relatório <a href="/locacoes/{{ contexto_locacao.id }}/relatorio/{{ contexto_relatorio.id }}">{{ contexto_relatorio.numero }}</a>{% endif %}
+    {% if origem_os %}<div>Inspeção <a href="/manutencao/os/{{ origem_os.id }}">{{ origem_os.numero }}</a> — precisa de manutenção</div>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<form method="post" action="/manutencao/os/nova" class="card">
+  <input type="hidden" name="locacao_id" value="{{ form.locacao_id or '' }}">
+  <input type="hidden" name="relatorio_id" value="{{ form.relatorio_id or '' }}">
+  <input type="hidden" name="origem_os" value="{{ origem_os.id if origem_os else '' }}">
+  <div class="form-grid">
+    <div class="field">
+      <label for="sel-equip">Equipamento <span class="req">obrigatório</span></label>
+      <select name="equipamento_id" id="sel-equip" required data-foco-inicial>
+        <option value="">Selecione…</option>
+        {% for e in equipamentos %}<option value="{{ e.id }}" {{ 'selected' if form.equipamento_id==e.id }}>{{ e.nome }}{% if e.categoria %} — {{ e.categoria }}{% endif %}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field" id="campo-unidade" style="display:none;">
+      <label for="sel-unidade">Unidade (patrimônio) <span class="req">obrigatório</span></label>
+      <select name="unidade_id" id="sel-unidade"></select>
+      <div class="hint" id="hint-unidade"></div>
+    </div>
+    <div class="field" id="campo-quantidade" style="display:none;">
+      <div class="rotulo-com-ajuda">
+        <label>Quantidade de peças em manutenção</label>
+        {% call ajuda("ajuda-quantidade-de-pecas", "Quantidade de peças em manutenção") %}Este equipamento não tem unidades cadastradas — informe quantas peças estão paradas.{% endcall %}
+      </div>
+      <input type="number" name="quantidade" id="inp-quantidade" min="1" value="1">
+      <div class="hint" id="hint-quantidade"></div>
+      <label class="aviso-confirmacao" id="confirma-quantidade" style="display:none;">
+        <input type="checkbox" name="confirmar_quantidade" value="1">
+        <span>Confirmo a quantidade (passa de {{ manut.LIMITE_QUANTIDADE_SEM_TOTAL }} peças e este equipamento não tem quantidade total cadastrada)</span>
+      </label>
+    </div>
+
+    <div class="field">
+      <label for="sel-tipo">Tipo de manutenção <span class="req">obrigatório</span></label>
+      <select name="tipo" id="sel-tipo" required>
+        {% for chave, rotulo in manut.TIPOS_OS.items() %}<option value="{{ chave }}" {{ 'selected' if form.tipo==chave }}>{{ rotulo }}{% if chave=='corretiva' %} (problema que aconteceu){% elif chave=='preventiva' %} (programada){% else %} (verificar o estado){% endif %}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field" id="campo-plano" style="display:none;">
+      <div class="rotulo-com-ajuda">
+        <label>Plano preventivo (opcional)</label>
+        {% call ajuda("ajuda-plano-preventivo", "Plano preventivo") %}Ao concluir esta OS, o plano volta a contar a partir da nova leitura/data.{% endcall %}
+      </div>
+      <select name="plano_id" id="sel-plano"></select>
+    </div>
+    <div class="field">
+      <label for="campo-prioridade">Prioridade</label>
+      <select id="campo-prioridade" name="prioridade">
+        {% for chave, rotulo in manut.PRIORIDADES.items() %}<option value="{{ chave }}" {{ 'selected' if chave=='media' }}>{{ rotulo }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field" id="campo-horimetro" style="display:none;">
+      <label for="inp-horimetro">Horímetro no momento (h)</label>
+      <input type="number" step="0.1" min="0" name="horimetro_abertura" id="inp-horimetro" placeholder="deixe em branco para usar a leitura atual" data-horimetro-atual="">
+      <div class="hint" id="hint-horimetro"></div>
+      <label class="aviso-confirmacao" data-confirma-leitura data-limite-salto="{{ manut.LIMITE_SALTO_HORIMETRO|int }}" style="display:none;">
+        <input type="checkbox" name="confirmar_leitura" value="1">
+        <span>Confirmo esta leitura (passa de {{ manut.LIMITE_SALTO_HORIMETRO|int }} horas acima da última)</span>
+      </label>
+    </div>
+
+    <div class="field span-2">
+      <label for="txt-problema" id="rotulo-problema">Descrição do problema <span class="req">obrigatório</span></label>
+      <textarea name="problema" id="txt-problema" placeholder="O que aconteceu? (ex.: não liga, vazando óleo, barulho no motor)" maxlength="{{ limite_do_campo('problema') }}">{{ form.problema }}</textarea>
+    </div>
+    <div class="field span-2" id="campo-causa">
+      <label>Causa (se já souber)</label>
+      <input type="text" name="causa" placeholder="opcional" maxlength="{{ limite_do_campo('causa') }}">
+    </div>
+
+    <div class="field">
+      <label for="campo-data-abertura">Data de abertura</label>
+      <input id="campo-data-abertura" type="date" name="data_abertura" value="{{ hoje }}" max="{{ hoje }}">
+    </div>
+    <div class="field">
+      <div class="rotulo-com-ajuda">
+        <label>Agendada para (opcional)</label>
+        {% call ajuda("ajuda-agendada-para", "Agendada para") %}Manutenção preventiva ou inspeção marcada para uma data futura ainda permite alugar o equipamento até o dia chegar.{% endcall %}
+      </div>
+      <input type="date" name="data_prevista">
+    </div>
+    <div class="field">
+      <label for="campo-responsavel">Responsável</label>
+      <input id="campo-responsavel" type="text" name="responsavel" value="{{ usuario_padrao }}" maxlength="{{ limite_do_campo('responsavel') }}">
+    </div>
+    <div class="field">
+      <label for="campo-fornecedor-id">Fornecedor / oficina (se for serviço externo)</label>
+      <select id="campo-fornecedor-id" name="fornecedor_id">
+        <option value="">— nenhum (serviço interno) —</option>
+        {% for f in fornecedores %}<option value="{{ f.id }}">{{ f.nome }}</option>{% endfor %}
+      </select>
+      <div class="hint">Vem do cadastro de <a href="/fornecedores/novo">Fornecedores</a>: assim os custos de peças e serviços desta OS podem virar conta a pagar.</div>
+    </div>
+    <div class="field span-2">
+      <label for="campo-observacoes">Observações</label>
+      <textarea id="campo-observacoes" name="observacoes" placeholder="opcional" maxlength="{{ limite_do_campo('observacoes') }}"></textarea>
+    </div>
+  </div>
+
+  <div class="flash warning u-mt-4" role="status">
+    <div>Ao abrir a ordem de serviço, o equipamento (ou a unidade escolhida) fica <strong>indisponível para novos contratos</strong> até a OS ser concluída — exceto preventiva/inspeção agendada para uma data futura.</div>
+  </div>
+  <div class="page-actions u-mt-4">
+    <button class="btn btn-primary" type="submit">Abrir ordem de serviço</button>
+    <a class="btn btn-ghost" href="/manutencao">Cancelar</a>
+  </div>
+</form>
+
+<script id="dados-da-pagina" type="application/json">
+{"unidades": {{ unidades_json|safe }}, "planos": {{ planos_json|safe }}, "unidadeInicial": {{ form.unidade_id or 'null' }}, "planoInicial": {{ form.plano_id or 'null' }}, "semTotal": {{ sem_total_json|safe }}, "limiteQuantidade": {{ manut.LIMITE_QUANTIDADE_SEM_TOTAL }}}
+</script>
+<script src="/static/js/os-form.js"></script>
+{% endblock %}

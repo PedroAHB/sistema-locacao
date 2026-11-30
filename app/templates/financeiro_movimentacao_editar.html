@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_forma_pagamento.html" import campo_forma_pagamento %}
+{% block title %}Editar lançamento do caixa{% endblock %}
+{% block content %}
+{# lançamento avulso: tudo pode ser corrigido. Pagamento de conta: valor, data e hora, forma de pagamento e quem pagou (o
+   lançamento É o pagamento da conta — mudar ou excluir recalcula a conta e o contrato). Motivo sempre obrigatório. #}
+{% set de_conta = m.vinculo != 'avulso' %}
+{% set entrada = m.tipo == 'entrada' %}
+<div class="page-head form-estreito">
+  <div>
+    <h1>Editar lançamento do caixa</h1>
+    <div class="desc">{{ 'Entrada' if entrada else 'Saída' }} de {{ m.valor|moeda }} em {{ m.data|data }}{% if m.descricao %} · {{ m.descricao }}{% endif %}</div>
+  </div>
+</div>
+
+<div class="card form-estreito">
+  {% if de_conta %}
+  <p class="faint u-mt-0">
+    Este lançamento é o <strong>pagamento de uma conta a {{ 'receber' if m.vinculo == 'conta_receber' else 'pagar' }}</strong>
+    {% if conta %}({{ conta.parte or '—' }}{% if conta.descricao %}: {{ conta.descricao }}{% endif %}{% if conta.locacao_id %}, <a href="/locacoes/{{ conta.locacao_id }}">contrato {{ conta.contrato }}</a>{% endif %}){% endif %}.
+    Ao mudar o valor ou excluir, a conta é recalculada — quanto já foi pago e a situação (pendente, parcial ou pago){% if conta and conta.locacao_id %}, e o contrato também{% endif %}.
+    {% if conta %}A conta vale {{ conta.valor|moeda }} e já tem {{ conta.valor_pago|moeda }} pagos.{% endif %}
+  </p>
+  {% else %}
+  <p class="faint u-mt-0">Lançamento avulso do caixa: tudo pode ser corrigido, inclusive se é entrada ou saída.</p>
+  {% endif %}
+
+  <form method="post" action="/financeiro/movimentacao/{{ m.id }}/editar" class="form-grid cols-1" id="form-lancamento"
+       >
+    {% if versao %}<input type="hidden" name="versao" value="{{ versao }}">{% endif %}
+    {% if not de_conta %}
+    <div class="field"><label for="lanc-tipo">Tipo</label>
+      <select name="tipo" id="lanc-tipo"><option value="entrada" {{ 'selected' if entrada }}>Entrada</option><option value="saida" {{ 'selected' if not entrada }}>Saída</option></select>
+    </div>
+    {% endif %}
+    <div class="field"><label for="lanc-valor">Valor (R$) <span class="req">obrigatório</span></label>
+      <input type="number" step="0.01" min="0.01" name="valor" id="lanc-valor" value="{{ '%.2f'|format(m.valor) }}" required>
+    </div>
+    {% if de_conta %}
+    {% set momento = m.data[:16] if m.data|length > 10 else m.data ~ ' 00:00' %}
+    <div class="field"><label for="lanc-data">Data e hora do pagamento <span class="req">obrigatório</span></label>
+      <input type="datetime-local" name="data" id="lanc-data" value="{{ momento|replace(' ', 'T') }}" required>
+    </div>
+    <div class="field"><label for="lanc-forma">Forma de pagamento</label>{{ campo_forma_pagamento(m.forma_pagamento, "lanc-forma", manter_antiga=true) }}</div>
+    <div class="field"><label for="lanc-quem">{{ 'Quem pagou' if entrada else 'Quem pagou (responsável)' }}</label><input type="text" name="responsavel" id="lanc-quem" value="{{ m.responsavel or '' }}" maxlength="{{ limite_do_campo('responsavel') }}"></div>
+    {% else %}
+    <div class="field"><label for="lanc-data">Data <span class="req">obrigatório</span></label>
+      <input type="date" name="data" id="lanc-data" value="{{ m.data[:10] }}" required>
+    </div>
+    <div class="field"><label for="lanc-categoria">Categoria</label><input type="text" name="categoria" id="lanc-categoria" value="{{ m.categoria or '' }}" maxlength="{{ limite_do_campo('categoria') }}"></div>
+    <div class="field"><label for="lanc-descricao">Descrição</label><input type="text" name="descricao" id="lanc-descricao" value="{{ m.descricao or '' }}" maxlength="{{ limite_do_campo('descricao') }}"></div>
+    {% endif %}
+    <div class="field"><label for="lanc-motivo">Motivo <span class="req">obrigatório</span></label>
+      <input type="text" name="motivo" id="lanc-motivo" maxlength="{{ limite_do_campo('motivo') }}" required placeholder="ex.: valor digitado errado">
+      <div class="faint u-mt-1">Vale para corrigir e para excluir. Fica registrado junto com o seu nome, o que mudou e a data.</div>
+    </div>
+
+    {% if de_conta %}
+      {% set aviso_salvar = 'Salvar esta correção? Este lançamento é o pagamento de uma conta: se o valor mudar, a conta' ~ (' e o contrato' if conta and conta.locacao_id else '') ~ ' são recalculados. A correção muda o saldo do Caixa e fica registrada com o seu nome e o motivo.' %}
+      {% set aviso_excluir = 'Excluir este lançamento de ' ~ (m.valor|moeda) ~ '? O pagamento da conta será DESFEITO: a conta volta a ficar pendente ou parcial' ~ (' e o contrato é recalculado' if conta and conta.locacao_id else '') ~ ', e o dinheiro sai do Caixa. Essa ação não pode ser desfeita.' %}
+    {% else %}
+      {% set aviso_salvar = 'Salvar esta correção? Ela muda o saldo do Caixa e fica registrada com o seu nome e o motivo.' %}
+      {% set aviso_excluir = 'Excluir este lançamento de ' ~ (m.valor|moeda) ~ ' permanentemente? Ele sai do Caixa e dos totais. Essa ação não pode ser desfeita.' %}
+    {% endif %}
+    <div class="page-actions u-centro">
+      <button class="btn btn-primary" type="submit" data-confirma="{{ aviso_salvar }}">Salvar correção</button>
+      <a class="btn btn-ghost" href="/financeiro?tab=movimentacoes">Cancelar</a>
+      {# o mesmo formulário (e o mesmo motivo) serve para excluir: o botão troca o destino e pede confirmação. Fica no canto direito da fileira do Salvar, como nas outras telas de
+         editar (PAD-05) #}
+      <button class="btn btn-danger btn-canto-direito" type="submit" formaction="/financeiro/movimentacao/{{ m.id }}/excluir"
+              data-confirma="{{ aviso_excluir }}">Excluir lançamento</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

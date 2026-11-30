@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% from "_indicador.html" import valor_do_indicador %}
+{% block title %}Guia de peças{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="cabecalho-texto">
+    <h1>Guia de peças</h1>
+    <div class="desc">Cada botão, etiqueta, aviso, cartão, campo e tabela do sistema, desenhado uma vez do jeito certo. Serve de régua para criar ou mexer numa tela.</div>
+  </div>
+  <div class="page-actions"><a class="btn btn-ghost" href="/config">Voltar para Configurações</a></div>
+</div>
+
+{# As amostras usam as classes de verdade do style.css: o que muda numa peça muda aqui e no sistema inteiro. Nada nesta tela grava ou muda dado: botão é type="button" e link vai para a própria tela.
+   tests/test_guia_de_pecas.py confere que toda classe citada em <code> existe e que toda peça u-* do CSS está explicada. Não escreva estilo dentro desta tela (atributo style): tests/test_estilos_nos_modelos.py. #}
+
+<div class="card" id="como-usar">
+  <h2>Como usar este guia</h2>
+  <p class="u-m0">As amostras abaixo usam o CSS de verdade do sistema (o mesmo <code>style.css</code>), nos dois temas: o que muda numa peça muda no sistema inteiro. Antes de criar ou mexer numa tela,
+    ache a peça aqui e copie as classes, em vez de escrever um estilo novo. Os botões e links das amostras não fazem nada.</p>
+  <p class="faint u-mt-2 u-mb-0">As regras escritas e travadas por teste estão no README (seção 10, "Para quem for mexer no código"). Uma classe citada aqui que deixar de existir no CSS, ou uma peça <code>u-*</code>
+    nova sem explicação, faz o teste <code>tests/test_guia_de_pecas.py</code> falhar.</p>
+</div>
+
+<div class="card" id="botoes">
+  <h2>Botões</h2>
+  <p class="faint u-mt-0 u-mb-3">Quatro cores, cada uma com um sentido. Altura de 44 px (<code>--h-controle</code>) e, no pequeno, 36 px (<code>--h-controle-sm</code>), seja link, botão ou <code>&lt;summary&gt;</code>.</p>
+  <div class="u-flex u-quebra u-gap-2 u-centro">
+    <a class="btn btn-accent" href="#botoes">+ Novo cliente</a>
+    <button type="button" class="btn btn-primary">Salvar</button>
+    <button type="button" class="btn btn-ghost">Cancelar</button>
+    <button type="button" class="btn btn-danger">Remover</button>
+  </div>
+  <div class="u-flex u-quebra u-gap-2 u-centro u-mt-3">
+    <button type="button" class="btn btn-primary btn-sm">Aceitar</button>
+    <button type="button" class="btn btn-ghost btn-sm">Abrir</button>
+    <button type="button" class="btn btn-danger btn-sm">Remover</button>
+    <button type="button" class="btn btn-accent btn-lg">+ Adicionar equipamento novo</button>
+  </div>
+  <p class="faint u-mt-3 u-mb-0"><strong>Cinza claro</strong> (<code>.btn-accent</code>): só para abrir ou começar algo novo, o link "+ Novo ..." que leva a um cadastro; nunca grava um formulário.
+    <strong>Azul</strong> (<code>.btn-primary</code>): o que grava, busca, filtra e entra, ao criar ou ao editar. <strong>Neutro</strong> (<code>.btn-ghost</code>): o resto (voltar, cancelar, abrir).
+    <strong>Vermelho</strong> (<code>.btn-danger</code>): apagar ou inativar; na ficha fica no topo, à direita, e no formulário de editar no fim, à direita (<code>.btn-canto-direito</code>).
+    Pequeno (<code>.btn-sm</code>) é o de linha de tabela; grande (<code>.btn-lg</code>) só no "Adicionar equipamento novo" do relatório.</p>
+</div>
+
+<div class="card" id="campos">
+  <h2>Campos</h2>
+  <p class="faint u-mt-0 u-mb-3">Todo campo tem um rótulo ligado a ele (<code>label for</code>). Campo de uma linha e botão medem a mesma altura, 44 px; a caixa de texto de várias linhas começa em 70 px.</p>
+  <div class="form-grid">
+    <div class="field"><label for="guia-nome">Nome / Razão social <span class="req">obrigatório</span></label><input id="guia-nome" type="text" value="Construtora Serra Azul"></div>
+    <div class="field"><label for="guia-tipo">Tipo</label>
+      <select id="guia-tipo"><option>Pessoa jurídica</option><option>Pessoa física</option></select></div>
+    <div class="field"><label for="guia-vencimento">Vencimento</label><input id="guia-vencimento" type="date" value="2026-12-10"></div>
+    <div class="field">
+      <div class="rotulo-com-ajuda"><label for="guia-valor">Valor (R$)</label>{% call ajuda("guia-ajuda-valor", "Valor") %}A dica de um campo vai num "?" ao lado do rótulo, não em texto solto embaixo dele.{% endcall %}</div>
+      <input id="guia-valor" type="number" value="450" step="0.01"></div>
+    <div class="field"><label for="guia-cpf">CPF/CNPJ</label><input id="guia-cpf" type="text" value="123" aria-invalid="true">
+      <div class="campo-erro">O erro (<code>.campo-erro</code>) aparece embaixo do campo, junto de <code>aria-invalid</code>.</div></div>
+    <div class="field span-2"><label for="guia-obs">Observações</label><textarea id="guia-obs" name="observacoes" maxlength="{{ limite_do_campo('observacoes') }}">Texto de várias linhas.</textarea></div>
+  </div>
+  <p class="faint u-mt-3 u-mb-0">Campo em <code>.field</code>; obrigatório marcado com <code>.req</code>; explicação num <code>?</code> ao lado do rótulo (<code>.rotulo-com-ajuda</code> e <code>.ajuda</code>), não em texto solto;
+    duas colunas em <code>.form-grid</code> (uma só em <code>.form-grid.cols-1</code>); largura de formulário em
+    <code>.form-estreito</code> e <code>.form-medio</code>. Salvar, Cancelar e, na tela de editar, o botão que apaga ficam numa fileira <code>.page-actions</code> depois do último campo.
+    Campo de telefone é <code>type="tel"</code> (o celular abre o teclado de números) e o formulário de cadastro de cliente e de fornecedor leva <code>autocomplete="off"</code>, para o navegador não sugerir os dados de quem usa o PC.
+    A caixinha de marcar e a bolinha de escolha têm 18 px e a cor azul da marca (<code>accent-color</code>): o tamanho vem do <code>style.css</code>, não se escreve na tela.
+    Campo ou botão sem rótulo à vista (uma linha de tabela, um botão só com ícone) leva <code>aria-label</code>; o texto de exemplo (<code>placeholder</code>) e o de passar o mouse (<code>title</code>) não valem como nome. Uma explicação que só existe em <code>title</code> também não chega a quem usa o toque ou o teclado: ela vai num <code>?</code> (<code>ajuda</code>); o <code>title</code> fica só como reforço para o mouse, nunca como o único lugar do texto.
+    A tela de cadastro novo abre com o cursor no primeiro campo: ele leva <code>data-foco-inicial</code> (um só por tela, e só no computador; no celular o teclado cobriria o formulário).</p>
+</div>
+
+<div class="card" id="etiquetas">
+  <h2>Etiquetas de situação</h2>
+  <p class="faint u-mt-0 u-mb-3"><code>.pill</code>: sempre 26 px de altura, letra de 12 em seminegrito; cinco cores com sentido fixo.</p>
+  <div class="u-flex u-quebra u-gap-2 u-centro">
+    <span class="pill pill-ok">Devolvido</span>
+    <span class="pill pill-warn">Devolvido parcial</span>
+    <span class="pill pill-bad">46 dias de atraso</span>
+    <span class="pill pill-info">Pendente</span>
+    <span class="pill pill-muted">Não aplicável</span>
+  </div>
+  <p class="faint u-mt-3 u-mb-0"><code>.pill-ok</code> verde: deu certo (pago, devolvido). <code>.pill-warn</code> amarelo: atenção ou parcial. <code>.pill-bad</code> vermelho: atraso ou vencido.
+    <code>.pill-info</code> azul: em andamento ou pendente. <code>.pill-muted</code> cinza: não se aplica. No papel a etiqueta sai só com a borda; no alto contraste do Windows (<code>forced-colors</code>) o navegador tira o fundo colorido, e por isso ela ganha uma borda de 1 px só nesse modo (uma borda sempre ligada faria as etiquetas crescerem 2 px).</p>
+</div>
+
+<div class="card" id="avisos">
+  <h2>Avisos</h2>
+  <p class="faint u-mt-0 u-mb-3"><code>.flash</code>: a faixa que o sistema mostra no alto da tela depois de uma ação ou de uma recusa.</p>
+  {# as amostras levam o papel de verdade, para copiar, mas ficam escondidas do leitor de tela: abrir o guia não pode anunciar três avisos #}
+  <div aria-hidden="true">
+    <div class="flash success" role="status">Relatório registrado.</div>
+    <div class="flash warning" role="status">1 cliente inativo ainda deve R$ 87,50.</div>
+    <div class="flash danger" role="alert">O CPF informado não é válido. Nada foi salvo.</div>
+  </div>
+  <p class="faint u-mt-3 u-mb-0"><code>.flash.success</code> verde: o que o pedido fez. <code>.flash.warning</code> amarelo: um alerta, como "Essa tela não existe. Você está na tela inicial.".
+    <code>.flash.danger</code> vermelho: recusa, com o que foi (ou não foi) salvo. Mensagem sempre em português simples, sem número de erro.
+    Todo aviso leva o papel que o leitor de tela anuncia: <code>role="alert"</code> no vermelho (<code>.flash.danger</code>, lido na hora) e <code>role="status"</code> nos outros (lido com calma, sem interromper).</p>
+</div>
+
+<div class="card" id="cartao">
+  <h2>Cartão e título de cartão</h2>
+  <p class="u-m0">Este cartão (<code>.card</code>) e o título dele são a peça: 24 px de espaço por dentro, canto de 12 px, sombra leve, título de 18 px em seminegrito.</p>
+  <p class="faint u-mt-2 u-mb-0">Títulos: o da tela é <code>&lt;h1&gt;</code>, o de cada cartão <code>&lt;h2&gt;</code> e o subtítulo de dentro de um cartão <code>&lt;h3&gt;</code>; nunca se pula um nível. O tamanho vem da
+    classe (<code>.card h2</code>), não da etiqueta. O cabeçalho de toda tela é <code>.page-head</code>: o título, a frase <code>.desc</code> e, à direita, as ações em <code>.page-actions</code>
+    (como o de cima desta tela). Texto de apoio fica em <code>.faint</code>; número e código em <code>.mono</code>; coluna de valor em <code>.num</code>.</p>
+</div>
+
+<div class="card" id="indicadores">
+  <h2>Indicadores</h2>
+  <p class="faint u-mt-0 u-mb-3"><code>.kpis</code> com <code>.kpi</code>: o valor encolhe sozinho para caber, até R$ 1 milhão ou mais (o <code>valor_do_indicador</code> escolhe o tamanho).</p>
+  <div class="kpis u-mb-0">
+    <div class="kpi">{{ valor_do_indicador("R$ 7.542,37") }}<div class="l">a receber vencido</div></div>
+    <div class="kpi">{{ valor_do_indicador("7") }}<div class="l">contratos abertos</div></div>
+    <div class="kpi accent">{{ valor_do_indicador("3") }}<div class="l">pendentes de devolução</div></div>
+    <div class="kpi">{{ valor_do_indicador("R$ 1.277.690,67") }}<div class="l">a receber (saldo pendente)</div></div>
+  </div>
+</div>
+
+<div class="card" id="tabelas">
+  <h2>Tabelas</h2>
+  <p class="faint u-mt-0 u-mb-3">Toda tabela de lista fica dentro da caixa <code>.table-wrap</code>, que rola de lado quando a tabela é mais larga que a tela. Valor sempre à direita (<code>.num</code>).</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Contrato</th><th>Cliente</th><th>Situação</th><th class="num">Valor</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">2026-00458</td><td>Construtora Serra Azul</td><td><span class="pill pill-info">Pendente</span></td><td class="num mono">R$ 1.450,00</td></tr>
+        <tr><td class="mono">2026-00459</td><td>Ensaio Cliente 02</td><td><span class="pill pill-ok">Pago</span></td><td class="num mono">R$ 380,00</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="faint u-mt-3 u-mb-3">A tabela pequena de resumo (<code>.compacta</code>, rótulo e valor ou barras) fica fora da caixa de propósito: precisa encolher, não rolar. É a única exceção, e a lista dela está travada por teste.
+    Toda tabela tem cabeçalho para o leitor de tela: a de lista no <code>&lt;thead&gt;</code>; a pequena de rótulo e valor leva <code>&lt;th scope="row"&gt;</code> na primeira célula de cada linha (a aparência é a de uma célula comum).</p>
+  <table class="compacta">
+    <tbody>
+      <tr><th scope="row" class="faint">Valor desta conta</th><td class="num mono">R$ 450,00</td></tr>
+      <tr><th scope="row" class="faint">Já pago nesta conta</th><td class="num mono">R$ 50,00</td></tr>
+      <tr class="u-negrito"><th scope="row">Falta receber desta conta</th><td class="num mono">R$ 400,00</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card" id="pecas-pequenas">
+  <h2>Peças pequenas (u-*)</h2>
+  <p class="faint u-mt-0 u-mb-3">No lugar de escrever o estilo dentro de uma tela (o atributo <code>style</code>), use a peça pronta. Os espaços são os da régua (<code>--sp-1</code> a <code>--sp-6</code>). Todas, menos <code>u-flex</code> e
+    <code>u-inline</code>, valem mais que a regra da tela (<code>!important</code>): o <code>display</code> é ligado e desligado por script. Falta uma? Acrescente no fim do <code>style.css</code> e aqui.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Peça</th><th>O que faz</th></tr></thead>
+      <tbody>
+        <tr><td><code>.u-m0</code></td><td>tira a margem de todos os lados</td></tr>
+        <tr><td><code>.u-mt-0</code> <code>.u-mt-1</code> <code>.u-mt-2</code> <code>.u-mt-3</code> <code>.u-mt-4</code></td><td>espaço acima: 0, 4, 8, 12 e 16 px</td></tr>
+        <tr><td><code>.u-mb-0</code> <code>.u-mb-1</code> <code>.u-mb-2</code> <code>.u-mb-3</code> <code>.u-mb-4</code></td><td>espaço abaixo: 0, 4, 8, 12 e 16 px</td></tr>
+        <tr><td><code>.u-flex</code> <code>.u-col</code> <code>.u-quebra</code> <code>.u-entre</code> <code>.u-cresce</code></td><td>itens lado a lado; em coluna; que quebram de linha; espalhados nas pontas; que crescem para ocupar o resto</td></tr>
+        <tr><td><code>.u-centro</code> <code>.u-topo</code> <code>.u-fim</code> <code>.u-base</code></td><td>alinham os itens no meio, no começo, no fim e pela linha de base do texto</td></tr>
+        <tr><td><code>.u-gap-2</code> <code>.u-gap-3</code></td><td>espaço entre os itens: 8 e 12 px</td></tr>
+        <tr><td><code>.u-negrito</code> <code>.u-normal</code> <code>.u-sublinhado</code> <code>.u-nowrap</code></td><td>texto em seminegrito, em peso normal, sublinhado e sem quebrar de linha</td></tr>
+        <tr><td><code>.u-cor-aviso</code> <code>.u-cor-erro</code> <code>.u-borda-aviso</code></td><td>letra amarela, letra vermelha e borda amarela</td></tr>
+        <tr><td><code>.u-clicavel</code> <code>.u-inline</code> <code>.u-fit</code></td><td>cursor de clique; elemento em linha; largura só do conteúdo</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card" id="medidas">
+  <h2>Medidas do sistema</h2>
+  <p class="faint u-mt-0 u-mb-3">Todo espaço, tamanho de letra e altura usa uma variável do <code>:root</code> do <code>style.css</code>; número solto não entra (os testes da régua recusam).</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Para que serve</th><th>Variáveis</th></tr></thead>
+      <tbody>
+        <tr><td>Espaço (margem, espaço de dentro, intervalo)</td><td><code>--sp-1</code> 4 px · <code>--sp-2</code> 8 px · <code>--sp-3</code> 12 px · <code>--sp-4</code> 16 px · <code>--sp-5</code> 24 px · <code>--sp-6</code> 32 px</td></tr>
+        <tr><td>Tamanho de letra</td><td><code>--fs-xs</code> 12 px · <code>--fs-sm</code> 14 px · <code>--fs-md</code> 16 px · <code>--fs-lg</code> 18 px · <code>--fs-xl</code> 24 px · <code>--fs-kpi</code> 28 px</td></tr>
+        <tr><td>Altura de botão e campo</td><td><code>--h-controle</code> 44 px · <code>--h-controle-sm</code> 36 px</td></tr>
+        <tr><td>Canto arredondado</td><td><code>--r-sm</code> 4 px · <code>--r-md</code> 8 px · <code>--r-lg</code> 12 px · <code>--r-pill</code> etiqueta</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="faint u-mt-3 u-mb-0">Cores só por variável (azul-marinho, a principal, e cinza claro, a secundária, verde, amarelo, vermelho, azul e cinza de situação), que mudam sozinhas no tema escuro. Letra: Inter. A tela de entrada, a de erro e a folha do
+    Resumo de Locação têm o próprio arquivo de CSS (a folha, que imita o papel, é a única fora da régua).</p>
+</div>
+
+<div class="card" id="palavras">
+  <h2>Palavras das telas</h2>
+  <p class="u-m0">Uma palavra para cada ideia. O dinheiro que falta pagar ou receber é <strong>Pendente</strong>; "em aberto" fica só para contrato e ordem de serviço. Dizemos <strong>Situação</strong>,
+    <strong>relatório</strong> (dentro do contrato) e <strong>com o cliente</strong>. O nome da aba do navegador é único em cada tela. Se uma frase nova precisa de uma palavra que não está aqui, escolha a que o resto do
+    sistema já usa.</p>
+</div>
+{% endblock %}

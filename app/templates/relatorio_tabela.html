@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}{{ titulo_da_aba or titulo }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="cabecalho-texto">
+    {% if empresa %}<div class="faint u-mb-1" id="cabecalho-da-empresa"><strong>{{ empresa.nome }}</strong>{% if empresa.cnpj %} · CNPJ {{ empresa.cnpj }}{% endif %}{% if empresa.endereco %} · {{ empresa.endereco }}{% endif %}{% if empresa.telefone %} · Tel. {{ empresa.telefone }}{% endif %}</div>{% endif %}
+    <h1>{{ titulo }}</h1>
+    <div class="desc">{{ (total if total is defined else linhas|length)|plural("registro", "registros") }}{% if total_paginas is defined and total_paginas > 1 %} — página {{ pagina }} de {{ total_paginas }} (os arquivos exportados trazem todos){% endif %}.</div>
+    {% if descricao %}<div class="faint" style="margin-top:4px; max-width:820px;">{{ descricao }}</div>{% endif %}
+  </div>
+  {# um botão só, que abre a lista de formatos (um <details>: abre e fecha sem JavaScript; menu-exportar.js só fecha ao clicar fora, no Esc e depois de escolher). O endereço do CSV vem pronto da tela; o do Excel e o do PDF são o mesmo com outro formato (o arquivo leva sempre o relatório inteiro, com o mesmo período e os mesmos filtros) #}
+  <div class="page-actions">
+    <details class="menu-exportar" id="exportar-relatorio">
+      <summary class="btn btn-ghost">Exportar</summary>
+      <div class="menu-exportar-lista">
+        <a class="menu-exportar-item" href="{{ export }}"><strong>CSV</strong><span>Planilha simples (abre no Excel)</span></a>
+        <a class="menu-exportar-item" href="{{ export|replace('formato=csv', 'formato=xlsx') }}"><strong>Excel (.xlsx)</strong><span>Planilha com filtros e valores em R$</span></a>
+        <a class="menu-exportar-item" href="{{ export|replace('formato=csv', 'formato=pdf') }}"><strong>PDF</strong><span>A4 na horizontal, pronto para imprimir</span></a>
+      </div>
+    </details>
+  </div>
+</div>
+
+{% if avisos %}
+{# lançamentos com data inválida: ficam fora da conta (em vez de derrubar a tela) e são listados aqui #}
+<div class="flash warning" role="status">
+  <div>
+    <strong>{{ avisos|length|plural("lançamento com data inválida ficou", "lançamentos com data inválida ficaram") }} de fora desta conta.</strong> Confira a data de cada um:
+    <ul style="margin:8px 0 0 16px;">{% for a in avisos[:10] %}<li>{{ a }}</li>{% endfor %}</ul>
+    {% if avisos|length > 10 %}<div class="u-mt-1">… e mais {{ avisos|length - 10 }}.</div>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if periodo or campos %}
+{# o período (De/Até) e os outros filtros do relatório: `campos` = [{nome, rotulo, valor, opcoes (lista de pares valor/rótulo, para um campo de escolha) ou dica (campo de texto)}] #}
+<form class="filter-bar" method="get">
+  {% if periodo %}
+  <div class="field"><label for="campo-inicio">De</label><input id="campo-inicio" type="date" name="inicio" value="{{ inicio }}"></div>
+  <div class="field"><label for="campo-fim">Até</label><input id="campo-fim" type="date" name="fim" value="{{ fim }}"></div>
+  {% endif %}
+  {% for c in campos or [] %}
+  <div class="field{% if c.opcoes is not defined %} grow{% endif %}"><label for="campo-{{ c.nome }}">{{ c.rotulo }}</label>
+    {% if c.opcoes is defined %}<select id="campo-{{ c.nome }}" name="{{ c.nome }}">{% for valor, rotulo in c.opcoes %}<option value="{{ valor }}"{% if valor == c.valor %} selected{% endif %}>{{ rotulo }}</option>{% endfor %}</select>
+    {% else %}<input id="campo-{{ c.nome }}" type="text" name="{{ c.nome }}" value="{{ c.valor }}" placeholder="{{ c.dica }}">{% endif %}
+  </div>
+  {% endfor %}
+  <button class="btn btn-primary" type="submit">Filtrar</button>
+  {% if limpar %}<a class="btn btn-ghost" href="{{ limpar }}">Limpar filtros</a>{% endif %}
+</form>
+{% endif %}
+
+{% if resumo %}
+{# os totais do relatório inteiro (todas as páginas, com os filtros aplicados): [(rótulo, valor)] #}
+<div class="resumo-relatorio" id="resumo-do-relatorio">
+  {% for rotulo, valor in resumo %}<div><span class="faint">{{ rotulo }}</span><strong>{{ valor }}</strong></div>{% endfor %}
+</div>
+{% endif %}
+
+{% macro celula(val) -%}
+  {%- if val is mapping -%}
+    {%- if val.links is defined -%}
+      {%- for l in val.links -%}
+        <div>{% if l.href %}<a href="{{ l.href }}"{% if l.externo %} target="_blank" rel="noopener"{% endif %}>{{ l.texto }}</a>{% else %}{{ l.texto }}{% endif %}</div>
+      {%- else -%}—{%- endfor -%}
+    {%- elif val.href -%}<a href="{{ val.href }}">{{ val.texto }}</a>
+    {%- else -%}{{ val.texto }}{%- endif -%}
+  {%- else -%}{{ val }}{%- endif -%}
+{%- endmacro %}
+
+{% macro tabela(colunas, colunas_num, linhas, rodape, vazio) %}
+<div class="table-wrap">
+<table>
+  <thead><tr>{% for col in colunas %}<th class="{{ 'num' if col in (colunas_num or []) }}">{{ col }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for linha in linhas %}
+    <tr>{% for val in linha %}<td class="{{ 'num mono' if (val is number or colunas[loop.index0] in (colunas_num or [])) }}">{{ celula(val) }}</td>{% endfor %}</tr>
+  {% else %}
+    <tr><td colspan="{{ colunas|length }}" class="table-empty">{{ vazio or 'Nenhum registro encontrado. Mude os filtros.' }}</td></tr>
+  {% endfor %}
+  </tbody>
+  {% if rodape and linhas %}
+  <tfoot><tr class="u-negrito">{% for val in rodape %}<td class="{{ 'num mono' if (colunas[loop.index0] in (colunas_num or [])) }}">{{ val }}</td>{% endfor %}</tr></tfoot>
+  {% endif %}
+</table>
+</div>
+{% endmacro %}
+
+{{ tabela(colunas, colunas_num, linhas, rodape, vazio) }}
+
+{% if total_paginas is defined and total_paginas > 1 %}
+<div class="pagination">
+  {% if pagina > 1 %}<a href="?{{ base_qs }}pagina={{ pagina-1 }}">← anterior</a>{% endif %}
+  <span class="current">página {{ pagina }} de {{ total_paginas }}</span>
+  {% if pagina < total_paginas %}<a href="?{{ base_qs }}pagina={{ pagina+1 }}">próxima →</a>{% endif %}
+</div>
+{% endif %}
+
+{% for secao in secoes or [] %}
+{# outra tabela do mesmo relatório (ex.: os contratos antigos, depois das contas vencidas): `secoes` = [{titulo, descricao, colunas, colunas_num, linhas, rodape, vazio}] #}
+<section class="secao-do-relatorio">
+  <h2>{{ secao.titulo }}</h2>
+  {% if secao.descricao %}<div class="faint" style="margin-bottom:8px; max-width:820px;">{{ secao.descricao }}</div>{% endif %}
+  {{ tabela(secao.colunas, secao.colunas_num, secao.linhas, secao.rodape, secao.vazio) }}{% if secao.total_paginas is defined and secao.total_paginas > 1 %}
+  {# uma seção longa também se divide em páginas (ex.: o detalhe por contrato dos equipamentos em campo): `pagina`, `total_paginas` e `base_qs` vêm da tela #}
+  <div class="pagination">
+    {% if secao.pagina > 1 %}<a href="?{{ secao.base_qs }}pagina={{ secao.pagina-1 }}">← anterior</a>{% endif %}
+    <span class="current">página {{ secao.pagina }} de {{ secao.total_paginas }}</span>
+    {% if secao.pagina < secao.total_paginas %}<a href="?{{ secao.base_qs }}pagina={{ secao.pagina+1 }}">próxima →</a>{% endif %}
+  </div>{% endif %}
+</section>
+{% endfor %}
+<script src="/static/js/menu-exportar.js"></script>
+{% endblock %}

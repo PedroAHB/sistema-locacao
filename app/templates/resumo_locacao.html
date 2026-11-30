@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Resumo de Locação{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/documento-folha.css">{% endblock %}
+{% block content %}
+{% macro botoes_de_baixar() %}
+<input class="btn btn-primary" type="submit" value="Gerar documento Word">
+<input class="btn btn-ghost" type="submit" value="Gerar documento em PDF" formaction="/relatorios/resumo-de-locacao/documento/pdf">
+{% endmacro %}
+<div class="page-head">
+  <div class="cabecalho-texto">
+    <h1>Resumo de Locação</h1>
+    <div class="desc">O histórico de um cliente em um documento: escolha o cliente, marque os contratos e os relatórios que entram, veja a prévia e baixe em Word ou PDF. No fim vem a soma de todos os contratos.</div>
+  </div>
+</div>
+
+{% if not dados %}
+<form class="filter-bar" method="get" id="busca-de-cliente" role="search">
+  <div class="field grow rl-busca-campo">
+    <label for="campo-busca">Cliente</label>
+    <input id="campo-busca" type="text" name="busca" value="{{ busca }}" placeholder="Nome, apelido ou CPF/CNPJ" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sugestoes-de-cliente" aria-autocomplete="list" data-sugestoes="/relatorios/resumo-de-locacao/clientes.json" autofocus>
+    <div class="rl-sugestoes" id="sugestoes-de-cliente" role="listbox" aria-label="Clientes encontrados" hidden></div>
+  </div>
+  <button class="btn btn-primary" type="submit">Buscar cliente</button>
+</form>
+{% if clientes is none %}
+<div class="card"><p class="faint">Comece a digitar o nome, o apelido ou o CPF/CNPJ do cliente: os que combinam aparecem logo abaixo do campo. Escolha um para ver os contratos dele.</p></div>
+{% elif clientes %}
+<div class="table-wrap">
+<table id="clientes-encontrados">
+  <thead><tr><th>Cliente</th><th>CPF/CNPJ</th><th>Cidade</th><th class="num">Contratos</th><th></th></tr></thead>
+  <tbody>
+  {% for c in clientes %}
+    <tr>
+      <td>{{ c.nome }}{% if not c.ativo %} <span class="pill pill-muted">inativo</span>{% endif %}{% if c.apelido %} <span class="faint">({{ c.apelido }})</span>{% endif %}</td>
+      <td class="faint">{{ c.cpf_cnpj or "—" }}</td>
+      <td class="faint">{{ c.cidade or "—" }}</td>
+      <td class="num mono">{{ c.contratos|milhar }}</td>
+      <td class="actions"><a class="btn btn-ghost btn-sm" href="/relatorios/resumo-de-locacao?cliente={{ c.id }}">Escolher</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if achados > clientes|length %}<p class="faint" id="mais-clientes">Mostrando os {{ clientes|length }} primeiros de {{ achados|milhar }}. Digite mais letras para achar o cliente.</p>{% endif %}
+{% else %}
+<div class="card"><p class="faint">Nenhum cliente encontrado para “{{ busca }}”. Confira o nome, o apelido ou o CPF/CNPJ.</p></div>
+{% endif %}
+<script src="/static/js/resumo-busca-cliente.js"></script>
+
+{% else %}
+{% set cliente = dados.cliente %}
+<div class="card rl-cliente" id="cliente-do-resumo">
+  <div><strong>{{ cliente.nome }}</strong>{% if cliente.cpf_cnpj %} <span class="faint">· {{ cliente.cpf_cnpj }}</span>{% endif %}</div>
+  <a class="btn btn-ghost btn-sm" href="/relatorios/resumo-de-locacao">Trocar cliente</a>
+</div>
+
+<form class="filter-bar" method="get" id="periodo-do-resumo">
+  <input type="hidden" name="cliente" value="{{ cliente.id }}">
+  <div class="field"><label for="campo-inicio">De</label><input id="campo-inicio" type="date" name="inicio" value="{{ inicio }}"></div>
+  <div class="field"><label for="campo-fim">Até</label><input id="campo-fim" type="date" name="fim" value="{{ fim }}"></div>
+  <button class="btn btn-primary" type="submit">Filtrar</button>
+  {% if inicio or fim %}<a class="btn btn-ghost" href="/relatorios/resumo-de-locacao?cliente={{ cliente.id }}">Limpar filtros</a>{% endif %}
+</form>
+
+{% if dados.cortado %}
+<div class="flash warning" role="status"><div>Este cliente tem mais contratos do que cabem na tela: {{ dados.cortado|plural("contrato ficou", "contratos ficaram") }} de fora. Use o período (De e Até) para ver os outros.</div></div>
+{% endif %}
+
+{% if not dados.contratos and not dados.relatorios_antigos %}
+<div class="card"><p class="faint">Este cliente não tem contratos{% if inicio or fim %} neste período. Mude as datas ou limpe o filtro{% endif %}.</p></div>
+{% else %}
+<div class="rl-filtro" id="filtro-do-resumo">
+  <div class="field grow"><label for="campo-filtro">Buscar neste cliente</label><input id="campo-filtro" type="search" placeholder="Número do contrato, endereço, CEP, data, equipamento, situação ou valor" autocomplete="off"></div>
+  <span class="faint rl-filtro-contagem" id="filtro-contagem" aria-live="polite"></span>
+</div>
+<p class="rl-erro" id="filtro-vazio" hidden>Nenhum contrato ou relatório combina com a busca. Confira as palavras ou apague o campo para ver tudo.</p>
+
+<form method="post" action="/relatorios/resumo-de-locacao/documento" id="resumo-de-locacao" data-previa="/relatorios/resumo-de-locacao/previa">
+  <input type="hidden" name="cliente" value="{{ cliente.id }}">
+  <input type="hidden" name="inicio" value="{{ inicio }}">
+  <input type="hidden" name="fim" value="{{ fim }}">
+
+  <div class="rl-barra">
+    <div class="rl-barra-esquerda">
+      <button class="btn btn-ghost btn-sm" type="button" data-resumo-acao="todos">Marcar todos</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-resumo-acao="limpar">Limpar</button>
+      <span class="faint" id="resumo-contagem" aria-live="polite">Nada marcado.</span>
+    </div>
+    <div class="rl-barra-direita">
+      <button class="btn btn-ghost" type="button" data-resumo-acao="previa">Ver prévia</button>
+      {{ botoes_de_baixar() }}
+    </div>
+  </div>
+  <p class="rl-erro" id="resumo-erro" role="alert" hidden>Marque pelo menos um contrato ou um relatório antigo.</p>
+  <label class="checkbox-row rl-opcao"><input type="checkbox" name="para_o_cliente" value="1" id="campo-para-o-cliente"> <span>Documento para o cliente: inclui a frase informativa e o campo de ciência (data e assinatura)</span></label>
+
+  <section class="rl-previa" id="resumo-previa" aria-label="Prévia do documento" hidden>
+    <div class="rl-previa-topo">
+      <strong>Prévia do documento</strong>
+      <span class="faint rl-previa-estado" id="previa-estado" aria-live="polite"></span>
+      <span class="rl-previa-acoes">
+        <button class="btn btn-ghost btn-sm" type="button" data-resumo-acao="atualizar">Atualizar prévia</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-resumo-acao="fechar">Fechar prévia</button>
+        {{ botoes_de_baixar() }}
+      </span>
+    </div>
+    <p class="rl-aviso" id="previa-aviso" hidden>A escolha mudou depois desta prévia. Clique em “Atualizar prévia” para ver como o documento ficou.</p>
+    <p class="rl-erro" id="previa-erro" role="alert" hidden></p>
+    <div class="rl-previa-corpo" id="previa-corpo"></div>
+  </section>
+
+  {% if dados.contratos %}
+  <div class="table-wrap">
+  <table class="rl-tabela" id="contratos-do-resumo">
+    <thead><tr><th class="rl-marca" aria-label="Incluir"></th><th>Contrato</th><th>Data</th><th>Situação</th><th>Equipamentos</th><th class="num">Valor</th></tr></thead>
+    <tbody>
+    {% for c in dados.contratos %}
+      <tr class="rl-contrato" data-busca="{{ c.busca }}" data-grupo="{{ c.id }}">
+        <td class="rl-marca"><input type="checkbox" name="contrato" value="{{ c.id }}" id="contrato-{{ c.id }}" data-contrato aria-label="Incluir o contrato {{ c.numero }}"></td>
+        <td><label for="contrato-{{ c.id }}"><strong>{{ c.numero }}</strong></label>{% if c.antigo %} <span class="pill pill-muted">antigo</span>{% endif %}{% if c.obra %}<div class="faint rl-obra">{{ c.obra }}</div>{% endif %}</td>
+        <td>{{ c.data|data }}</td>
+        <td>{{ c.situacao }}</td>
+        <td class="faint">{{ c.itens or "—" }}</td>
+        <td class="num mono">{% if c.valor is not none %}{{ c.valor|moeda }}{% else %}<span class="faint">sem valor</span>{% endif %}</td>
+      </tr>
+      {% for r in c.relatorios %}
+      <tr class="rl-relatorio" data-grupo="{{ c.id }}">
+        <td class="rl-marca"></td>
+        <td colspan="5"><label class="checkbox-row"><input type="checkbox" name="relatorio" value="{{ r.id }}" data-do-contrato="{{ c.id }}"> <span>{{ r.tipo_label }} {{ r.numero }}</span> <span class="faint">{{ r.data_hora_devolucao|data_hora }}</span></label></td>
+      </tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+
+  {% if dados.relatorios_antigos %}
+  <h2 class="rl-titulo">Relatórios antigos da planilha</h2>
+  <div class="table-wrap">
+  <table class="rl-tabela" id="relatorios-antigos-do-resumo">
+    <thead><tr><th class="rl-marca" aria-label="Incluir"></th><th>Relatório</th><th>Data</th><th>Equipamentos</th></tr></thead>
+    <tbody>
+    {% for a in dados.relatorios_antigos %}
+      <tr data-busca="{{ a.busca }}">
+        <td class="rl-marca"><input type="checkbox" name="antigo" value="{{ a.id }}" id="antigo-{{ a.id }}" data-antigo aria-label="Incluir {{ a.numero }}"></td>
+        <td><label for="antigo-{{ a.id }}"><strong>{{ a.numero }}</strong></label></td>
+        <td>{{ a.data|data }}</td>
+        <td class="faint">{{ a.itens or "—" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+
+  <div class="rl-barra rl-barra-fim">
+    <span class="faint">Contratos antigos da planilha entram só com datas e equipamentos, sem valor.</span>
+    <div class="rl-barra-direita">
+      <button class="btn btn-ghost" type="button" data-resumo-acao="previa">Ver prévia</button>
+      {{ botoes_de_baixar() }}
+    </div>
+  </div>
+</form>
+<script src="/static/js/resumo-locacao.js"></script>
+{% endif %}
+{% endif %}
+{% endblock %}

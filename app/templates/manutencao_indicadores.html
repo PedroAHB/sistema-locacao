@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% from "_manutencao_macros.html" import tabela_atencao, fmt_dias %}
+{% from "_icones.html" import icone %}
+{% block title %}Indicadores de manutenção{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Indicadores de manutenção</h1>
+    <div class="desc">Para decidir onde a frota dá mais trabalho e custo — {% if desde %}ordens abertas desde {{ desde|data }}{% else %}todo o período{% endif %}.</div>
+  </div>
+  <div class="page-actions">
+    {% for valor, rotulo in (('3','3 meses'),('6','6 meses'),('12','12 meses'),('todos','Tudo')) %}
+    <a class="btn {{ 'btn-primary' if periodo==valor else 'btn-ghost' }} btn-sm" href="?periodo={{ valor }}">{{ rotulo }}</a>
+    {% endfor %}
+    <a class="btn btn-ghost btn-sm" href="/manutencao">Painel</a>
+  </div>
+</div>
+
+<div class="manut-kpis">
+  <div class="manut-kpi"><div class="v">{{ ind.n_os }}</div><div class="l">ordens de serviço no período</div></div>
+  <div class="manut-kpi"><div class="v">{{ ind.custo_total|moeda }}</div><div class="l">custo total de manutenção</div></div>
+  <div class="manut-kpi {{ 'alerta' if ind.a_pagar.vencido }}"><div class="v">{{ ind.a_pagar.saldo|moeda }}</div><div class="l">a pagar de manutenção{% if ind.a_pagar.n %} ({{ ind.a_pagar.n }} conta{{ 's' if ind.a_pagar.n != 1 }}{% if ind.a_pagar.vencido %}, {{ ind.a_pagar.vencido|moeda }} vencido{% endif %}){% endif %} — <a href="/financeiro?tab=pagar&q_pagar=Manuten%C3%A7%C3%A3o">Financeiro</a> · <a href="/fornecedores">Fornecedores</a></div></div>
+  <div class="manut-kpi"><div class="v" style="font-size:var(--fs-lg);">{{ fmt_dias(ind.tempo_medio_dias) }}</div><div class="l">tempo médio em manutenção ({{ ind.n_concluidas|plural("concluída", "concluídas") }})</div></div>
+  <div class="manut-kpi"><div class="v">{{ ind.horas_entre_media|horas if ind.horas_entre_media is not none else "—" }}</div><div class="l">horas trabalhadas entre manutenções (média)</div></div>
+  <div class="manut-kpi {{ 'alerta' if ind.vencidas }}"><div class="v">{{ ind.vencidas|length }}</div><div class="l">equipamentos com manutenção vencida</div></div>
+  <div class="manut-kpi {{ 'atencao' if ind.proximas }}"><div class="v">{{ ind.proximas|length }}</div><div class="l">equipamentos próximos da revisão</div></div>
+</div>
+
+{% if ind.vencidas or ind.proximas %}
+<div class="card u-borda-aviso">
+  <h2>{{ icone("alerta", "aviso") }}Manutenções vencidas e próximas</h2>
+  {{ tabela_atencao(ind.vencidas + ind.proximas) }}
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <div class="titulo-com-ajuda">
+      <h2>Equipamentos que mais apresentam problemas</h2>
+      {% call ajuda("ajuda-mais-problemas", "Equipamentos que mais apresentam problemas") %}Contagem de manutenções corretivas (problemas que aconteceram).{% endcall %}
+    </div>
+    {% if ind.mais_problemas %}
+    {% set maximo = ind.mais_problemas[0].n_corretivas %}
+    <table class="compacta"><tbody>
+    {% for r in ind.mais_problemas %}
+      <tr>
+        <th scope="row">{{ r.nome }}</th>
+        <td style="width:40%;"><div class="barra-custo"><span style="width:{{ (r.n_corretivas / maximo * 100)|round }}%;"></span></div></td>
+        <td class="num mono">{{ r.n_corretivas }}</td>
+      </tr>
+    {% endfor %}
+    </tbody></table>
+    {% else %}<p class="faint u-m0">Nenhuma manutenção corretiva registrada no período.</p>{% endif %}
+  </div>
+  <div class="card">
+    <div class="titulo-com-ajuda">
+      <h2>Equipamentos com maior custo de manutenção</h2>
+      {% call ajuda("ajuda-maior-custo", "Equipamentos com maior custo de manutenção") %}Soma dos custos lançados nas ordens de serviço.{% endcall %}
+    </div>
+    {% if ind.maior_custo %}
+    {% set maximo_custo = ind.maior_custo[0].custo %}
+    <table class="compacta"><tbody>
+    {% for r in ind.maior_custo %}
+      <tr>
+        <th scope="row">{{ r.nome }}</th>
+        <td style="width:35%;"><div class="barra-custo"><span style="width:{{ (r.custo / maximo_custo * 100)|round }}%;"></span></div></td>
+        <td class="num mono">{{ r.custo|moeda }}</td>
+      </tr>
+    {% endfor %}
+    </tbody></table>
+    {% else %}<p class="faint u-m0">Nenhum custo lançado no período.</p>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Manutenção por equipamento</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Equipamento</th><th class="num">Manutenções</th><th class="num">Corretivas</th><th class="num">Preventivas</th><th class="num">Inspeções</th><th class="num">Custo total</th><th class="num">Tempo médio parado</th><th>Última</th></tr></thead>
+    <tbody>
+    {% for r in ind.por_equipamento %}
+      <tr>
+        <td>{{ r.nome }}</td>
+        <td class="num mono">{{ r.n_os }}</td><td class="num mono">{{ r.n_corretivas }}</td>
+        <td class="num mono">{{ r.n_preventivas }}</td><td class="num mono">{{ r.n_inspecoes }}</td>
+        <td class="num mono">{{ r.custo|moeda }}</td>
+        <td class="num mono">{{ fmt_dias(r.tempo_medio) }}</td>
+        <td>{{ r.ultima|data }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="table-empty">Nenhuma ordem de serviço no período.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="titulo-com-ajuda">
+    <h2>Por unidade (patrimônio)</h2>
+    {% call ajuda("ajuda-por-unidade", "Por unidade (patrimônio)") %}"Horas entre manutenções" só aparece para unidades com horímetro e pelo menos duas manutenções concluídas.{% endcall %}
+  </div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Equipamento</th><th>Patrimônio</th><th class="num">Manutenções</th><th class="num">Corretivas</th><th class="num">Custo total</th><th class="num">Horas entre manutenções</th></tr></thead>
+    <tbody>
+    {% for r in ind.por_unidade %}
+      <tr>
+        <td>{{ r.nome }}</td><td class="mono">{{ r.patrimonio }}</td>
+        <td class="num mono">{{ r.n_os }}</td><td class="num mono">{{ r.n_corretivas }}</td>
+        <td class="num mono">{{ r.custo|moeda }}</td>
+        <td class="num mono">{{ r.horas_entre|horas if r.horas_entre is defined else "—" }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="table-empty">Nenhuma manutenção registrada em unidades individuais no período.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Custo por categoria</h2>
+  <table class="compacta"><tbody>
+  {% for chave, rotulo in manut.CATEGORIAS_CUSTO.items() %}
+    <tr><th scope="row">{{ rotulo }}</th><td class="num mono">{{ ind.custo_categoria[chave]|moeda }}</td></tr>
+  {% endfor %}
+  </tbody></table>
+</div>
+{% endblock %}

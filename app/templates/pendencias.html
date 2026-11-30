@@ -1,0 +1,458 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% from "_ajuda.html" import ajuda %}
+{% block title %}Fila de revisão{% endblock %}
+{% block content %}
+{# O que cada botão da fila faz. A MESMA frase vale como dica do mouse (title) e como legenda no "?" do alto da tela, para quem usa o toque ou o teclado, onde o title não aparece
+   (ACE-08 da análise do frontend de 16/11/2026). Frase nova de botão entra aqui, e a legenda a mostra sozinha. #}
+{% set textos_dos_botoes = {
+  "equipamento_novo": "Abre o cadastro de equipamento com o nome já preenchido; ao salvar, o item (ou os itens do grupo) passa a usar o equipamento novo.",
+  "unir": "Abre a conferência: este cadastro fica e os outros cadastros ativos desta tabela são unidos a ele.",
+  "acessorio": "Acessório ou peça solta: sem controle de estoque. O item continua sem equipamento e a decisão fica escrita.",
+  "sem_sentido": "Não é um material (nome de pessoa, sinal solto). O item continua sem equipamento e a decisão fica escrita.",
+  "resolver": "Tira o item da fila sem corrigir nada.",
+  "reabrir": "Põe o item de volta na fila.",
+  "lote": "Só vale para itens de contrato da planilha sem equipamento.",
+} %}
+{# uma ação da linha feita ali mesmo (a data, o número ou o equipamento): os campos e o botão ficam na linha da tabela e apontam, pelo atributo form, para um formulário escondido que fica depois da tabela (formulário não pode ficar dentro de formulário) #}
+{% macro campo_de_acao(p, acao, id_form, valor_da_data="") %}
+  {% if acao == "data" %}
+  <input type="date" name="valor" form="{{ id_form }}" aria-label="Data do contrato {{ p|numero_do_contrato }}" required value="{{ valor_da_data or '' }}">
+  <button class="btn btn-primary btn-sm" type="submit" form="{{ id_form }}">Salvar a data</button>
+  {% elif acao == "numero" %}
+  <input type="text" name="valor" form="{{ id_form }}" aria-label="Número do contrato" placeholder="Número do contrato" maxlength="40" required>
+  <button class="btn btn-primary btn-sm" type="submit" form="{{ id_form }}">Salvar o número</button>
+  {% elif acao == "equipamento" %}
+  <input type="text" name="valor" form="{{ id_form }}" aria-label="Equipamento do catálogo para {{ p.item_descricao }}" list="catalogo-de-equipamentos" placeholder="Comece a digitar o equipamento" autocomplete="off" required>
+  <button class="btn btn-primary btn-sm" type="submit" form="{{ id_form }}">Ligar ao equipamento</button>
+  {% endif %}
+{% endmacro %}
+{# o nome ou o número de quem a linha fala, com o link da ficha #}
+{% macro quem_ou_qual(p) %}
+        {% if p.entidade_tipo == 'cliente' %}
+          <a href="/clientes/{{ p.entidade_id }}"><strong>{{ p.cliente_nome or 'Cadastro sem nome' }}</strong></a>
+        {% elif p.entidade_tipo == 'locacao' %}
+          {% if p.locacao_relacionada %}<a class="numero-do-contrato" href="/locacoes/{{ p.locacao_relacionada }}"><strong>{{ p|numero_do_contrato }}</strong></a>{% else %}<strong>Contrato que não existe mais</strong>{% endif %}
+          {% if p.cliente_nome %}<div class="faint"><a href="/clientes/{{ p.cliente_id }}">{{ p.cliente_nome }}</a></div>{% endif %}
+        {% elif p.entidade_tipo == 'locacao_item' %}
+          <strong>{{ p.item_descricao or 'Item sem descrição' }}</strong>
+          {% if p.locacao_relacionada %}<div class="faint">no contrato <a class="numero-do-contrato" href="/locacoes/{{ p.locacao_relacionada }}">{{ p|numero_do_contrato }}</a>{% if p.cliente_nome %} · <a href="/clientes/{{ p.cliente_id }}">{{ p.cliente_nome }}</a>{% endif %}</div>{% endif %}
+        {% else %}
+          <span class="pill pill-warn">{{ entidade_tipo_labels.get(p.entidade_tipo, p.entidade_tipo) }}</span>
+        {% endif %}
+        {% for rotulo, url in p.links %}<div class="faint"><a href="{{ url }}">{{ rotulo }} →</a></div>{% endfor %}
+{% endmacro %}
+{# o contexto da tela (o filtro, a busca, os anos, a ordem e a página) que volta junto de cada ação, para a pessoa continuar onde estava; os anos e a ordem só vão quando foram escolhidos #}
+{% macro contexto_da_tela() %}
+    <input type="hidden" name="entidade" value="{{ tipo }}">
+    <input type="hidden" name="motivo" value="{{ motivo }}">
+    <input type="hidden" name="pagina" value="{{ pagina|default(1) }}">
+    <input type="hidden" name="q" value="{{ q|default('') }}">
+    {% if de %}<input type="hidden" name="de" value="{{ de }}">{% endif %}{% if ate %}<input type="hidden" name="ate" value="{{ ate }}">{% endif %}{% if ordem %}<input type="hidden" name="ordem" value="{{ ordem }}">{% endif %}
+{% endmacro %}
+{# um botão pequeno, num formulário só dele, que vale para TODOS os itens de um grupo do quadro "Mesmo texto" (o formulário não pode ficar dentro da tabela do lote, mas o quadro fica fora dela) #}
+{% macro botao_do_grupo(g, acao, decisao, rotulo, ajuda_do_botao) %}
+          <form method="post" action="{{ acao }}" class="fila-saida">
+            <input type="hidden" name="descricao" value="{{ g.descricao }}">
+            <input type="hidden" name="quantos" value="{{ g.n }}">
+            <input type="hidden" name="decisao" value="{{ decisao }}">
+            {{ contexto_da_tela() }}
+            <button class="btn btn-ghost btn-sm" type="submit" title="{{ ajuda_do_botao }}">{{ rotulo }}</button>
+          </form>
+{% endmacro %}
+{# uma sugestão de equipamento para o grupo todo, com o botão Aceitar (um formulário só dela) #}
+{% macro sugestao_do_grupo(g, s) %}
+          <form method="post" action="/pendencias/ligar-descricao" class="fila-sugestao"{% if s.aviso %} data-confirma="Os números não batem ({{ s.aviso }}). Ligar os {{ g.n }} itens mesmo assim?"{% endif %}>
+            <input type="hidden" name="descricao" value="{{ g.descricao }}">
+            <input type="hidden" name="quantos" value="{{ g.n }}">
+            <input type="hidden" name="equipamento" value="{{ s.rotulo }}">
+            {{ contexto_da_tela() }}
+            <span>Parece ser <strong>{{ s.rotulo }}</strong> <span class="faint">({{ 'bem parecido' if s.forte else 'parecido' }})</span></span>
+            <button class="btn btn-primary btn-sm" type="submit">Aceitar para os {{ g.n|milhar }} itens</button>
+            {% if s.aviso %}<div class="faint fila-aviso">Confira os números: {{ s.aviso }}.</div>{% endif %}
+          </form>
+{% endmacro %}
+{# o campo para escolher o equipamento do catálogo para o grupo todo, com o botão "Ligar os N itens" #}
+{% macro combo_do_grupo(g) %}
+          <form method="post" action="/pendencias/ligar-descricao" class="fila-acao">
+            <input type="hidden" name="descricao" value="{{ g.descricao }}">
+            <input type="hidden" name="quantos" value="{{ g.n }}">
+            {{ contexto_da_tela() }}
+            <input type="text" name="equipamento" aria-label="Equipamento do catálogo para os {{ g.n }} itens “{{ g.descricao }}”" list="catalogo-de-equipamentos" placeholder="Comece a digitar o equipamento" autocomplete="off" required>
+            <button class="btn btn-primary btn-sm" type="submit">Ligar os {{ g.n|milhar }} itens</button>
+          </form>
+{% endmacro %}
+<div class="page-head">
+  <div><h1>Fila de revisão</h1><div class="desc">Casos que a importação de planilha e os lançamentos não conseguiram decidir sozinhos. Escolha um tipo de problema, corrija ou confirme cada item e ele sai da fila.</div>
+    <div class="faint u-mt-1" id="legenda-dos-botoes">Em dúvida sobre um botão da lista? {% call ajuda("ajuda-botoes-da-fila", "O que cada botão faz") %}<strong>O que cada botão faz</strong><br>{% for rotulo, chave in [("Cadastrar como equipamento novo", "equipamento_novo"), ("Manter este e unir o outro", "unir"), ("É acessório", "acessorio"), ("Texto sem sentido", "sem_sentido"), ("O botão de resolver (o texto muda conforme o motivo)", "resolver"), ("Reabrir", "reabrir"), ("Marcar como acessório e Marcar como texto sem sentido (vários de uma vez)", "lote")] %}<strong>{{ rotulo }}:</strong> {{ textos_dos_botoes[chave] }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% endcall %}</div>
+  {% if total_geral is defined %}<div class="faint u-mt-1" id="resumo-da-fila">{{ total_geral|milhar }} {{ 'item aberto' if total_geral == 1 else 'itens abertos' }}{% if fichas %} em {{ fichas|milhar }} {{ 'ficha' if fichas == 1 else 'fichas' }} (clientes e contratos){% endif %}.</div>{% endif %}
+  {# o andamento (melhoria 9 da análise de 12/11/2026): quantos já foram, quantos hoje, e a dica dos atalhos do teclado #}
+  {% if progresso %}
+  <div class="fila-progresso" id="progresso-da-fila">
+    <div class="fila-progresso-barra" role="progressbar" aria-label="Itens da fila já resolvidos" aria-valuemin="0" aria-valuemax="{{ progresso.total }}" aria-valuenow="{{ progresso.resolvidos }}"><span style="width:{{ progresso.percentual }}%"></span></div>
+    <div class="faint fila-progresso-texto">{% if progresso.abertos %}{{ progresso.resolvidos|milhar }} de {{ progresso.total|milhar }} itens já resolvidos ({{ progresso.percentual }}%){% else %}A fila está vazia: os {{ progresso.total|milhar }} itens foram resolvidos.{% endif %} · hoje: {{ progresso.hoje|milhar }} {{ 'item resolvido' if progresso.hoje == 1 else 'itens resolvidos' }}
+      {% call ajuda("ajuda-atalhos-da-fila", "Atalhos do teclado") %}<strong>Atalhos do teclado</strong> (fora dos campos de texto): <strong>j</strong> e <strong>k</strong> descem e sobem de linha, <strong>x</strong> marca a linha, <strong>a</strong> aceita a sugestão, <strong>r</strong> marca como resolvido, <strong>/</strong> vai para a busca, <strong>n</strong> vai para o próximo motivo, <strong>?</strong> mostra esta dica. Depois de cada ação a tela volta para a linha seguinte.{% endcall %}</div>
+  </div>
+  {% endif %}
+  </div>
+</div>
+
+<form class="filter-bar" id="busca-da-fila" method="get" action="/pendencias" role="search">
+  {% if resolvidos %}<input type="hidden" name="situacao" value="resolvidos">{% endif %}{% if tipo %}<input type="hidden" name="entidade" value="{{ tipo }}">{% endif %}{% if motivo %}<input type="hidden" name="motivo" value="{{ motivo }}">{% endif %}
+  {% if de %}<input type="hidden" name="de" value="{{ de }}">{% endif %}{% if ate %}<input type="hidden" name="ate" value="{{ ate }}">{% endif %}{% if ordem %}<input type="hidden" name="ordem" value="{{ ordem }}">{% endif %}
+  <div class="field" style="flex:1; min-width:220px;">
+    <label for="campo-busca-da-fila">Buscar na fila</label>
+    <input id="campo-busca-da-fila" type="search" name="q" value="{{ q|default('') }}" maxlength="100" placeholder="Nome do cliente, número do contrato, equipamento…">
+  </div>
+  <button class="btn btn-primary" type="submit">Buscar</button>
+  {% if q %}<a class="btn btn-ghost" href="/pendencias{% if resolvidos or tipo or motivo or de or ate or ordem %}?{% if resolvidos %}situacao=resolvidos{% endif %}{% if resolvidos and (tipo or motivo) %}&amp;{% endif %}{% if tipo %}entidade={{ tipo|urlencode }}{% endif %}{% if tipo and motivo %}&amp;{% endif %}{% if motivo %}motivo={{ motivo|urlencode }}{% endif %}{% if de %}{{ '&amp;' if (resolvidos or tipo or motivo) }}de={{ de }}{% endif %}{% if ate %}{{ '&amp;' if (resolvidos or tipo or motivo or de) }}ate={{ ate }}{% endif %}{% if ordem %}{{ '&amp;' if (resolvidos or tipo or motivo or de or ate) }}ordem={{ ordem }}{% endif %}{% endif %}">Limpar busca</a>{% endif %}
+</form>
+
+<div class="filter-bar">
+  <a class="btn {{ 'btn-primary' if not tipo and not resolvidos else 'btn-ghost' }} btn-sm" href="/pendencias">Todos ({{ total_geral|default(rows|length)|milhar }})</a>
+  {% for r in resumo %}
+    <a class="btn {{ 'btn-primary' if tipo==r.entidade_tipo and not resolvidos else 'btn-ghost' }} btn-sm" href="/pendencias?entidade={{ r.entidade_tipo }}">{{ entidade_tipo_labels.get(r.entidade_tipo, r.entidade_tipo) }} ({{ r.c|milhar }})</a>
+  {% endfor %}
+  {% if total_resolvidas is defined and (total_resolvidas or resolvidos) %}<a class="btn {{ 'btn-primary' if resolvidos else 'btn-ghost' }} btn-sm" id="aba-resolvidos-botao" href="/pendencias?situacao=resolvidos">Resolvidos ({{ total_resolvidas|milhar }})</a>{% endif %}
+</div>
+
+{% if not resolvidos and (anos or de or ate) %}
+{# filtro por ano do contrato e ordem (melhoria 8 da análise de 12/11/2026): a ordem vale dentro de cada motivo; contrato sem data não tem ano e fica de fora de qualquer filtro por ano #}
+{% set anos_da_lista = anos|map(attribute=0)|list %}
+<details class="filtros-da-fila" id="caixa-dos-filtros"{% if de or ate or ordem %} open{% endif %}>
+<summary class="btn btn-ghost btn-sm">Filtrar por ano ou mudar a ordem{% if de or ate or ordem %} <span class="pill pill-info">em uso</span>{% endif %}</summary>
+<form class="filter-bar" id="filtros-da-fila" method="get" action="/pendencias">
+  {% if tipo %}<input type="hidden" name="entidade" value="{{ tipo }}">{% endif %}{% if motivo %}<input type="hidden" name="motivo" value="{{ motivo }}">{% endif %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+  <div class="field">
+    <label for="campo-de">Contratos de (ano)</label>
+    <select id="campo-de" name="de"><option value="">Qualquer ano</option>
+      {% for ano, n in anos %}<option value="{{ ano }}" {{ 'selected' if de == ano|string }}>{{ ano }} ({{ n|milhar }})</option>{% endfor %}
+      {% if de and (de|int) not in anos_da_lista %}<option value="{{ de }}" selected>{{ de }}</option>{% endif %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="campo-ate">até (ano)</label>
+    <select id="campo-ate" name="ate"><option value="">Qualquer ano</option>
+      {% for ano, n in anos %}<option value="{{ ano }}" {{ 'selected' if ate == ano|string }}>{{ ano }} ({{ n|milhar }})</option>{% endfor %}
+      {% if ate and (ate|int) not in anos_da_lista %}<option value="{{ ate }}" selected>{{ ate }}</option>{% endif %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="campo-ordem">Ordenar por</label>
+    <select id="campo-ordem" name="ordem">{% for valor, rotulo in ordens %}<option value="{{ valor }}" {{ 'selected' if ordem == valor }}>{{ rotulo }}</option>{% endfor %}</select>
+  </div>
+  <button class="btn btn-primary" type="submit">Aplicar</button>
+  {% if de or ate or ordem %}<a class="btn btn-ghost" id="limpar-filtros" href="{{ limpar_filtros_url }}">Limpar filtros</a>{% endif %}
+  {% if de or ate %}<div class="faint" style="flex-basis:100%;">Contratos sem data não entram no filtro por ano.</div>{% endif %}
+</form>
+</details>
+{% endif %}
+
+{% if q %}
+<p class="faint u-mb-3" id="resultado-da-busca">{{ total|milhar }} {{ 'item combina' if total == 1 else 'itens combinam' }} com “{{ q }}”.</p>
+{% endif %}
+
+{% if resolvidos %}
+{% if unioes %}
+<div class="card" id="unioes-feitas">
+  <h2>Uniões de cadastros que ainda podem ser desfeitas</h2>
+  <p class="faint">Cada união passou os contratos, as contas e os telefones de um cadastro para outro, e o cadastro unido ficou inativo. Desfazer devolve tudo ao cadastro de antes.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Quando</th><th>Quem</th><th>O que foi unido</th><th></th></tr></thead>
+    <tbody>
+    {% for u in unioes %}
+      <tr>
+        <td>{{ u.feito_em|data_hora }}</td>
+        <td>{{ u.usuario or '—' }}</td>
+        <td><a href="/clientes/{{ u.removido_id }}">{{ u.removido_nome }}</a> foi unido a <a href="/clientes/{{ u.mantido_id }}">{{ u.mantido_nome }}</a>
+          <div class="faint">{{ u.contratos|milhar }} {{ 'contrato' if u.contratos == 1 else 'contratos' }} e {{ u.telefones|milhar }} {{ 'telefone' if u.telefones == 1 else 'telefones' }} passaram para o cadastro que ficou.</div></td>
+        <td class="actions">
+          <form method="post" action="/pendencias/unir/{{ u.id }}/desfazer" data-confirma="Desfazer esta união? Os contratos, as contas e os telefones que passaram voltam para “{{ u.removido_nome }}”, e ele volta a ficar ativo.">
+            <input type="hidden" name="voltar" value="/pendencias?situacao=resolvidos">
+            <button class="btn btn-ghost btn-sm" type="submit">Desfazer a união</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+<div class="card" id="aba-resolvidos">
+  <h2>Itens já resolvidos</h2>
+  <p class="faint">Estes itens saíram da fila, do mais recente para o mais antigo. Se algum foi marcado por engano, reabra: ele volta para a fila e o contrato ou o cliente dele volta a ter o selo de revisão. Reabrir não desfaz uma correção de dado (a data, o número ou o equipamento continuam como foram salvos).</p>
+</div>
+<form method="post" action="/pendencias/reabrir-lote" id="form-lote">
+<input type="hidden" name="entidade" value="{{ tipo }}">
+<input type="hidden" name="motivo" value="{{ motivo }}">
+<input type="hidden" name="pagina" value="{{ pagina|default(1) }}">
+<input type="hidden" name="q" value="{{ q|default('') }}">
+<div class="table-wrap">
+<table>
+  <thead><tr>
+    <th style="width:28px;"><input type="checkbox" id="marcar-todas" aria-label="Marcar todos os itens desta página"></th>
+    <th>Quem ou qual</th><th>O que era</th><th>Resolvido</th><th></th>
+  </tr></thead>
+  <tbody>
+  {% for p in rows %}
+    <tr>
+      <td><input type="checkbox" name="ids" value="{{ p.id }}" class="chk-pendencia" aria-label="Marcar este item"></td>
+      <td class="fila-quem" data-rotulo="Quem ou qual">{{ quem_ou_qual(p) }}</td>
+      <td class="fila-pendente" data-rotulo="O que era"><strong>{{ p.motivo }}</strong><div class="faint">{{ p.detalhes }}</div></td>
+      <td data-rotulo="Resolvido">{% if p.resolvido_em %}{{ p.resolvido_em|data_hora }}<div class="faint">{% if p.resolvido_por %}por {{ p.resolvido_por }}{% else %}pela correção do dado{% endif %}</div>{% else %}<span class="faint">sem registro de quando</span>{% endif %}
+        {% if p.decisao %}<div class="fila-decisao">{{ p.decisao }}</div>{% endif %}</td>
+      <td class="fila-fazer" data-rotulo="O que fazer"><button class="btn btn-ghost btn-sm" type="submit" formaction="/pendencias/{{ p.id }}/reabrir" title="{{ textos_dos_botoes.reabrir }}">Reabrir</button></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="table-empty">{{ icone("check", "ok") }}{% if motivo or tipo or q %}Nenhum item resolvido com este filtro. <a href="/pendencias?situacao=resolvidos">Ver todos os resolvidos</a>.{% else %}Nenhum item foi resolvido ainda.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if rows %}
+<div class="page-actions u-mt-3">
+  <button class="btn btn-primary" type="submit" id="btn-resolver-lote" data-acao="reabrir" disabled>Reabrir selecionados</button>
+  <span class="faint">Os itens marcados valem só para esta página.</span>
+</div>
+{% endif %}
+</form>
+{% else %}
+{% if grupos_do_guia and not motivo and not q and not de and not ate %}
+{# o topo curto (melhoria 1 da análise de 12/11/2026): uma linha por motivo, com o número de itens e o botão Ver estes; a explicação inteira fica no ícone "?" e aparece completa quando o motivo é escolhido #}
+<div id="guia-da-fila" class="card">
+  <div class="fila-topo">
+    <h2>Por onde começar</h2>
+    {% if primeiro_motivo %}<a class="btn btn-primary" id="btn-comecar" href="/pendencias?{% if tipo %}entidade={{ tipo|urlencode }}&amp;{% endif %}motivo={{ primeiro_motivo.motivo|urlencode }}">Começar: {{ primeiro_motivo.motivo }} ({{ primeiro_motivo.c|milhar }})</a>{% endif %}
+  </div>
+  <div class="fila-grupos">
+  {% for chave, nome, frase, motivos_do_grupo in grupos_do_guia %}
+  <div class="fila-grupo-guia" id="grupo-{{ chave }}">
+    <h3>{{ nome }}{% call ajuda("ajuda-grupo-" ~ chave, nome) %}{{ frase }}{% endcall %}</h3>
+    <ul class="fila-motivos">
+    {% for m in motivos_do_grupo %}
+      <li>
+        <span class="fila-motivo-nome"><strong>{{ m.motivo }}</strong><span class="faint"> · {{ m.tipos_rotulo }}</span>{% call ajuda("ajuda-motivo-" ~ chave ~ "-" ~ loop.index, m.motivo) %}<strong>O que é:</strong> {{ m.guia.o_que_e }} <strong>O que fazer:</strong> {{ m.guia.o_que_fazer }}{% endcall %}</span>
+        <span class="num mono">{{ m.c|milhar }}</span>
+        <span class="actions"><a class="btn btn-ghost btn-sm" href="/pendencias?{% if tipo %}entidade={{ tipo|urlencode }}&amp;{% endif %}motivo={{ m.motivo|urlencode }}">Ver estes</a></span>
+      </li>
+    {% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{% if motivo %}
+<div class="card" id="motivo-escolhido">
+  <h2>{{ motivo }}</h2>
+  <p class="faint">{{ total|milhar }} {{ 'item aberto' if total == 1 else 'itens abertos' }} com este motivo{% if tipo %} (só {{ entidade_tipo_labels.get(tipo, tipo)|lower }}){% endif %}. <a href="/pendencias{% if tipo %}?entidade={{ tipo|urlencode }}{% endif %}">← Ver todos os motivos</a>
+  {% if proximo_motivo and total %} · <a id="proximo-motivo" href="/pendencias?{% if tipo %}entidade={{ tipo|urlencode }}&amp;{% endif %}motivo={{ proximo_motivo.motivo|urlencode }}">Próximo: {{ proximo_motivo.motivo }} ({{ proximo_motivo.c|milhar }}) →</a>{% endif %}</p>
+  {% if guia_do_motivo_escolhido %}
+  <div id="guia-do-motivo" class="u-mt-2">
+    <div><strong>O que é:</strong> {{ guia_do_motivo_escolhido.o_que_e }}</div>
+    <div><strong>O que fazer:</strong> {{ guia_do_motivo_escolhido.o_que_fazer }}</div>
+  </div>
+  {% endif %}
+  {% if total and not de and not ate %}
+  <form method="post" action="/pendencias/resolver-motivo" id="form-resolver-motivo" class="u-mt-3">
+    <input type="hidden" name="motivo" value="{{ motivo }}">
+    <input type="hidden" name="quantos" value="{{ total }}">
+    <input type="hidden" name="entidade" value="{{ tipo }}">
+    <label class="faint u-flex u-gap-2 u-topo u-normal u-mb-3">
+      <input type="checkbox" name="confirmar" value="1" required>
+      <span>Conferi {{ 'o item' if total == 1 else 'os ' ~ (total|milhar) ~ ' itens' }} e quero tirar {{ 'ele' if total == 1 else 'todos' }} da fila sem corrigir nada. Isso não muda nenhum dado e não dá para desfazer por esta tela.</span>
+    </label>
+    <button class="btn btn-primary" type="submit" id="btn-resolver-motivo">{{ 'Marcar o item como resolvido' if total == 1 else 'Marcar os ' ~ (total|milhar) ~ ' itens como resolvidos' }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if recorte %}
+{# o histórico antigo (melhoria 8): deixar como estão todos os itens dos anos escolhidos, de uma vez; só aparece com um ano no filtro #}
+<div class="card" id="recorte-do-ano">
+  <h2>Histórico antigo{% call ajuda("ajuda-historico-antigo", "Histórico antigo") %}Use quando não vale mais o esforço conferir estes itens (por exemplo, contratos de muitos anos atrás). Eles saem da fila, nenhum dado é corrigido, cada um fica com a decisão "Histórico antigo: deixado como está" e dá para reabrir na aba Resolvidos.{% endcall %}</h2>
+  <p class="faint">{{ recorte.total|milhar }} {{ 'item aberto' if recorte.total == 1 else 'itens abertos' }} dos {{ recorte.descricao }}{% if motivo %}, só do motivo escolhido{% endif %}{% if tipo %}, só {{ entidade_tipo_labels.get(tipo, tipo)|lower }}{% endif %}{% if q %}, só os que combinam com a busca{% endif %}.</p>
+  <form method="post" action="/pendencias/resolver-recorte" id="form-resolver-recorte" class="u-mt-3">
+    <input type="hidden" name="quantos" value="{{ recorte.total }}">
+    <input type="hidden" name="de" value="{{ de }}">
+    <input type="hidden" name="ate" value="{{ ate }}">
+    <input type="hidden" name="entidade" value="{{ tipo }}">
+    <input type="hidden" name="motivo" value="{{ motivo }}">
+    <input type="hidden" name="q" value="{{ q|default('') }}">
+    <label class="faint u-flex u-gap-2 u-topo u-normal u-mb-3">
+      <input type="checkbox" name="confirmar" value="1" required>
+      <span>Entendi: quero deixar {{ 'o item' if recorte.total == 1 else 'os ' ~ (recorte.total|milhar) ~ ' itens' }} como {{ 'está' if recorte.total == 1 else 'estão' }}, sem conferir. Nenhum dado muda.</span>
+    </label>
+    <button class="btn btn-primary" type="submit" id="btn-resolver-recorte">Deixar {{ 'o item' if recorte.total == 1 else 'os ' ~ (recorte.total|milhar) ~ ' itens' }} como {{ 'está' if recorte.total == 1 else 'estão' }} (não vale mais o esforço)</button>
+  </form>
+</div>
+{% endif %}
+
+{% if grupos_de_texto %}
+<div class="card" id="mesmo-texto">
+  <h2>Mesmo texto</h2>
+  <p class="faint u-mb-3">Estes textos aparecem em mais de um contrato, escritos igual ou de jeitos parecidos. Escolha o equipamento uma vez e ligue todos os itens de uma vez (cada contrato continua podendo ser corrigido na ficha). O sistema só sugere: quem liga é você.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Texto da planilha</th><th>O que fazer</th></tr></thead>
+    <tbody>
+    {% for g in grupos_de_texto %}
+      <tr>
+        <td><strong>{{ g.descricao }}</strong><div class="faint">{{ g.n|milhar }} itens{% if g.variantes %} · grafias: {% for texto, quantos in g.variantes %}{{ texto }} ({{ quantos|milhar }}){{ ', ' if not loop.last }}{% endfor %}{% endif %}</div></td>
+        <td>
+          {# uma linha só por grupo (melhoria 2 da segunda rodada de 12/11/2026): à vista fica a melhor sugestão com o botão Aceitar (ou, sem sugestão, o campo do equipamento); o resto fica em "Mais opções" #}
+          <div class="fila-grupo-linha">
+            {% if g.sugestoes %}{{ sugestao_do_grupo(g, g.sugestoes[0]) }}{% else %}{{ combo_do_grupo(g) }}{% endif %}
+            <details class="fila-mais">
+              <summary class="btn btn-ghost btn-sm">Mais opções</summary>
+              <div class="fila-mais-corpo">
+                {% for s in g.sugestoes[1:] %}{{ sugestao_do_grupo(g, s) }}{% endfor %}
+                {% if g.sugestoes %}{{ combo_do_grupo(g) }}{% endif %}
+                <div class="fila-saidas">
+                  <a class="btn btn-ghost btn-sm" href="{{ g.equipamento_novo }}" title="{{ textos_dos_botoes.equipamento_novo }}">Cadastrar como equipamento novo</a>
+                  {{ botao_do_grupo(g, "/pendencias/decidir-descricao", "acessorio", "É acessório", textos_dos_botoes.acessorio) }}
+                  {{ botao_do_grupo(g, "/pendencias/decidir-descricao", "sem_sentido", "Texto sem sentido", textos_dos_botoes.sem_sentido) }}
+                </div>
+              </div>
+            </details>
+          </div>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<form method="post" action="/pendencias/resolver-lote" id="form-lote">
+{{ contexto_da_tela() }}
+{% if agrupados_na_pagina %}
+<p class="faint fila-agrupados" id="aviso-agrupados">{{ agrupados_na_pagina|milhar }} {{ 'item desta página já está' if agrupados_na_pagina == 1 else 'itens desta página já estão' }} nos grupos “Mesmo texto” acima ({{ 'ficou recolhido' if agrupados_na_pagina == 1 else 'ficaram recolhidos' }}: o grupo resolve todos de uma vez).
+  <button type="button" class="btn btn-ghost btn-sm" id="alternar-agrupados" aria-expanded="false">Mostrar também</button></p>
+{% endif %}
+<div class="table-wrap">
+<table>
+  <thead><tr>
+    <th style="width:28px;"><input type="checkbox" id="marcar-todas" aria-label="Marcar todos os itens desta página"></th>
+    <th>Quem ou qual</th><th>O que está pendente</th><th>O que fazer</th>
+  </tr></thead>
+  <tbody>
+  {% for p in rows %}
+    {% if loop.first or loop.previtem.motivo != p.motivo %}
+    <tr class="fila-grupo"><th colspan="4" scope="colgroup">{{ p.motivo }}{% if contagem_dos_motivos is defined and contagem_dos_motivos.get(p.motivo) %} <span class="faint">· {{ contagem_dos_motivos.get(p.motivo)|milhar }} {{ 'item' if contagem_dos_motivos.get(p.motivo) == 1 else 'itens' }}</span>{% endif %}
+      {% if not motivo %}<a class="btn btn-ghost btn-sm" style="margin-left:var(--sp-3);" href="/pendencias?{% if tipo %}entidade={{ tipo|urlencode }}&amp;{% endif %}motivo={{ p.motivo|urlencode }}">Ver só estes</a>{% endif %}</th></tr>
+    {% endif %}
+    <tr>
+      <td><input type="checkbox" name="ids" value="{{ p.id }}" class="chk-pendencia" aria-label="Marcar este item"{% if p.no_grupo %} data-agrupado="1"{% endif %}></td>
+      <td class="fila-quem" data-rotulo="Quem ou qual">
+        {{ quem_ou_qual(p) }}
+      </td>
+      <td class="fila-pendente" data-rotulo="O que está pendente">
+        {% if p.partes %}
+          <ul class="fila-partes">
+          {% for parte in p.partes %}
+            <li>{{ parte.texto }}{% if parte.original %} <span class="faint">(estava assim: “{{ parte.original }}”)</span>{% elif parte.em_branco %} <span class="faint">(estava em branco)</span>{% endif %}
+              {% if parte.repetida_em %}<div class="faint">O mesmo problema aparece em “{{ parte.repetida_em }}”: corrigir lá resolve os dois.</div>
+              {% elif parte.acao and p.editavel %}<div class="fila-acao">{{ campo_de_acao(p, parte.acao, 'a' ~ p.id ~ '-' ~ parte.acao, p.data_evento) }}</div>{% endif %}</li>
+          {% endfor %}
+          </ul>
+        {% else %}
+          <div>{{ p.detalhes }}</div>
+        {% endif %}
+        {% if p.entidade_tipo == 'locacao' and p.guia.acao == 'data' and p.data_evento %}<div class="faint">Data que está no contrato: {{ p.data_evento|data }}</div>{% endif %}
+        {% if p.comparar %}
+        {% if p.comparar.pistas or p.comparar.alertas %}<div class="fila-pistas">{% for pista in p.comparar.pistas %}<span class="pill pill-ok">{{ pista }}</span> {% endfor %}{% for alerta in p.comparar.alertas %}<span class="pill pill-warn pill-quebra">{{ alerta }}</span> {% endfor %}{% if p.comparar.pistas and not p.comparar.alertas %}<span class="faint">provavelmente é a mesma pessoa</span>{% endif %}</div>{% endif %}
+        <div class="table-wrap fila-comparar"><table>
+          {% if p.comparar.tipo == 'cliente' %}
+          <thead><tr><th>Cadastro</th><th>Documento</th><th>Telefone</th><th>Cidade</th><th class="num">Contratos</th><th></th></tr></thead>
+          <tbody>{% for c in p.comparar.itens %}
+            <tr><td><a href="/clientes/{{ c.id }}"><strong>{{ c.nome }}</strong></a>{% if c.id == p.comparar.proprio %} <span class="faint">(este item)</span>{% endif %}{% if not c.ativo %} <span class="pill pill-muted">inativo</span>{% endif %}</td>
+              <td>{{ c.cpf_cnpj or '—' }}</td><td>{{ c.telefones or '—' }}</td><td>{{ c.cidade or '—' }}</td><td class="num">{{ c.n_contratos|milhar }}</td>
+              <td class="actions">{% if p.comparar.unir.get(c.id) %}<a class="btn btn-ghost btn-sm" href="{{ p.comparar.unir[c.id] }}" title="{{ textos_dos_botoes.unir }}">Manter este e unir {{ 'o outro' if (p.comparar.itens|selectattr('ativo')|list|length) == 2 else 'os outros' }}</a>{% endif %}</td></tr>
+          {% endfor %}</tbody>
+          {% else %}
+          <thead><tr><th>Contrato</th><th>Data</th><th>Cliente</th><th>Itens</th></tr></thead>
+          <tbody>{% for c in p.comparar.itens %}
+            <tr><td><a class="numero-do-contrato" href="/locacoes/{{ c.id }}"><strong>{{ c|numero_do_contrato }}</strong></a>{% if c.id == p.comparar.proprio %} <span class="faint">(este item)</span>{% endif %}</td>
+              <td>{{ c.data_evento|data }}</td><td>{{ c.cliente_nome or '—' }}</td><td>{% if c.n_itens %}{{ (c.itens or '')[:80] }}{{ '…' if (c.itens or '')|length > 80 }}{% else %}<span class="faint">sem itens</span>{% endif %}</td></tr>
+          {% endfor %}</tbody>
+          {% endif %}
+        </table></div>
+        {% endif %}
+        {% if p.outros %}<div class="faint fila-outros">Também nesta ficha: {% for m in p.outros %}<span class="pill pill-muted">{{ m }}</span> {% endfor %}</div>{% endif %}
+      </td>
+      <td class="fila-fazer" data-rotulo="O que fazer">
+        {% if p.guia.acao == 'equipamento' and p.editavel %}
+          {% for s in p.sugestoes %}
+          <div class="fila-sugestao"><span>Parece ser <strong>{{ s.rotulo }}</strong> <span class="faint">({{ 'bem parecido' if s.forte else 'parecido' }})</span></span>
+            <button class="btn btn-primary btn-sm" type="submit" formaction="/pendencias/{{ p.id }}/aceitar" name="equipamento" value="{{ s.rotulo }}"{% if s.aviso %} data-confirma="Os números não batem ({{ s.aviso }}). Ligar mesmo assim?"{% endif %}>Aceitar</button>
+            {% if s.aviso %}<div class="faint fila-aviso">Confira os números: {{ s.aviso }}.</div>{% endif %}</div>
+          {% endfor %}
+        {% endif %}
+        {% if p.guia.acao in ('data', 'numero', 'equipamento') and p.editavel %}
+          <div class="fila-acao">{{ campo_de_acao(p, p.guia.acao, 'a' ~ p.id, p.data_evento) }}</div>
+        {% elif p.guia.acao in ('data', 'numero', 'equipamento') %}
+          <div class="faint">Contrato feito no sistema: corrija pela ficha.</div>
+        {% endif %}
+        {% if p.guia.acao == 'equipamento' and p.editavel and p.entidade_tipo == 'locacao_item' %}
+          <div class="fila-saidas">
+            <a class="btn btn-ghost btn-sm" href="{{ p.equipamento_novo }}" title="{{ textos_dos_botoes.equipamento_novo }}">Cadastrar como equipamento novo</a>
+            <button class="btn btn-ghost btn-sm" type="submit" formaction="/pendencias/{{ p.id }}/decidir" name="decisao" value="acessorio" title="{{ textos_dos_botoes.acessorio }}">É acessório</button>
+            <button class="btn btn-ghost btn-sm" type="submit" formaction="/pendencias/{{ p.id }}/decidir" name="decisao" value="sem_sentido" title="{{ textos_dos_botoes.sem_sentido }}">Texto sem sentido</button>
+          </div>
+        {% endif %}
+        {% if p.entidade_tipo == 'cliente' and p.guia.comparar is none %}<div><a href="/clientes/{{ p.entidade_id }}/editar">Editar o cadastro →</a></div>{% endif %}
+        <div class="fila-resolver"><button class="btn btn-ghost btn-sm" type="submit" formaction="/pendencias/{{ p.id }}/resolver" title="{{ textos_dos_botoes.resolver }}">{{ p.guia.resolver }}</button></div>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="table-empty">{{ icone("check", "ok") }}{% if motivo or tipo or q or de or ate %}Nenhum item na fila com este filtro. <a href="/pendencias">Ver a fila inteira</a>.{% if motivo and proximo_motivo and not contagem_dos_motivos.get(motivo) %} Acabaram os itens deste motivo: <a id="ir-para-o-proximo" href="/pendencias?{% if tipo %}entidade={{ tipo|urlencode }}&amp;{% endif %}motivo={{ proximo_motivo.motivo|urlencode }}">ir para o próximo, {{ proximo_motivo.motivo }} ({{ proximo_motivo.c|milhar }}) →</a>{% endif %}{% else %}Nenhum item na fila de revisão.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if rows %}
+<div class="page-actions u-mt-3">
+  <button class="btn btn-primary" type="submit" id="btn-resolver-lote" disabled>Marcar selecionados como resolvidos</button>
+  {% if rows|selectattr('guia.acao', 'equalto', 'equipamento')|list %}
+  <button class="btn btn-ghost" type="submit" formaction="/pendencias/decidir-lote" name="decisao" value="acessorio" data-precisa-marcar disabled title="{{ textos_dos_botoes.lote }}">Marcar como acessório</button>
+  <button class="btn btn-ghost" type="submit" formaction="/pendencias/decidir-lote" name="decisao" value="sem_sentido" data-precisa-marcar disabled title="{{ textos_dos_botoes.lote }}">Marcar como texto sem sentido</button>
+  {% endif %}
+  <span class="faint">Os itens marcados valem só para esta página.</span>
+</div>
+{% endif %}
+</form>
+
+{# os formulários das correções feitas na linha: ficam fora da tabela (que está dentro do formulário do lote) e os campos da linha apontam para eles pelo atributo form #}
+<div hidden id="acoes-da-fila">
+{% for p in rows %}{% if p.editavel %}
+  {% set acoes = [] %}
+  {% if p.guia.acao in ('data', 'numero', 'equipamento') %}{% set _ = acoes.append(p.guia.acao) %}{% endif %}
+  {% for parte in p.partes %}{% if parte.acao and not parte.repetida_em %}{% set _ = acoes.append(parte.acao) %}{% endif %}{% endfor %}
+  {% for acao in acoes %}
+  <form method="post" action="/pendencias/{{ p.id }}/corrigir" id="{{ 'a' ~ p.id if p.partes|length == 0 else 'a' ~ p.id ~ '-' ~ acao }}">
+    <input type="hidden" name="acao" value="{{ acao }}">
+    {{ contexto_da_tela() }}
+  </form>
+  {% endfor %}
+{% endif %}{% endfor %}
+</div>
+{% if catalogo %}<datalist id="catalogo-de-equipamentos">{% for e in catalogo %}<option value="{{ e.rotulo }}"></option>{% endfor %}</datalist>{% endif %}
+{% endif %}
+
+{% if total_paginas is defined and total_paginas > 1 %}
+<div class="pagination">
+  {% if pagina > 1 %}<a href="?{{ base_qs }}{{ '&' if base_qs }}pagina={{ pagina-1 }}">← anterior</a>{% endif %}
+  <span class="current">página {{ pagina }} de {{ total_paginas }}</span>
+  {% if pagina < total_paginas %}<a href="?{{ base_qs }}{{ '&' if base_qs }}pagina={{ pagina+1 }}">próxima →</a>{% endif %}
+</div>
+<p class="faint" id="contagem-da-fila" style="text-align:center;">{{ ((pagina - 1) * page_size + 1)|milhar }} a {{ (((pagina - 1) * page_size) + rows|length)|milhar }} de {{ total|milhar }} {{ 'item' if total == 1 else 'itens' }}.</p>
+{% endif %}
+
+<script src="/static/js/pendencias.js"></script>
+{% endblock %}

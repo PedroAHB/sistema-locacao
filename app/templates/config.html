@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% from "_ajuda.html" import ajuda %}
+{% from "_icones.html" import icone %}
+{% block title %}Configurações{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Configurações</h1><div class="desc">Dados da empresa, acesso em rede e backup do banco de dados local.</div></div></div>
+
+<div class="card">
+  <div class="titulo-com-ajuda">
+    <h2>{{ icone("globo") }}Acesso de outros computadores</h2>
+    {% call ajuda("ajuda-acesso-em-rede", "Acesso de outros computadores") %}Esse endereço muda se este computador se reconectar à rede (Wi-Fi, por exemplo) — se parar de funcionar para os outros, volte a esta tela e confira se o endereço mudou. O sistema libera sozinho a entrada dos outros computadores da mesma rede (Wi-Fi ou cabo): na primeira vez que for aberto pelo ícone da Área de Trabalho, o Windows pede permissão de administrador — responda <strong>Sim</strong>. Só computadores da mesma rede conseguem entrar. Se você respondeu Não e quer liberar depois, dê duplo clique em <strong>Liberar Acesso em Rede.bat</strong> (pasta Ferramentas).{% endcall %}
+  </div>
+  <p>Os dados deste sistema ficam salvos <strong>só neste computador</strong>. Para que outra pessoa da empresa, em outro computador, veja e use os mesmos dados — ao mesmo tempo, sempre atualizados — ela não precisa instalar nada. Basta:</p>
+  <ol class="clean" style="margin:12px 0 16px;">
+    <li>Deixar este computador ligado, com o sistema aberto;</li>
+    <li>No outro computador (conectado à mesma rede Wi-Fi ou cabo da empresa), abrir o navegador de internet (Chrome, Edge, etc.);</li>
+    <li>Digitar o endereço abaixo na barra de endereços, como se fosse um site.</li>
+  </ol>
+  <div style="display:flex; align-items:center; gap:8px; background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:16px 16px;">
+    <div class="mono" style="font-size:var(--fs-md); font-weight:600; color:var(--navy);">{{ endereco_rede }}</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Dados da empresa</h2>
+    <form method="post" action="/config/empresa" class="form-grid cols-1">
+      <div class="field"><label for="campo-empresa-nome">Nome <span class="req">obrigatório</span></label><input id="campo-empresa-nome" type="text" name="empresa_nome" value="{{ config.get('empresa_nome','Sistema de Locação') }}" required maxlength="{{ limite_do_campo('empresa_nome') }}"></div>
+      <div class="field"><label for="campo-empresa-cnpj">CNPJ</label><input id="campo-empresa-cnpj" type="text" name="empresa_cnpj" value="{{ config.get('empresa_cnpj','') }}" maxlength="{{ limite_do_campo('empresa_cnpj') }}"></div>
+      <div class="field"><label for="campo-empresa-endereco">Endereço</label><input id="campo-empresa-endereco" type="text" name="empresa_endereco" value="{{ config.get('empresa_endereco','') }}" maxlength="{{ limite_do_campo('empresa_endereco') }}"></div>
+      <div class="field"><label for="campo-empresa-telefone">Telefone</label><input id="campo-empresa-telefone" type="tel" name="empresa_telefone" value="{{ config.get('empresa_telefone','') }}" maxlength="{{ limite_do_campo('empresa_telefone') }}"></div>
+      <button class="btn btn-primary u-fit" type="submit">Salvar</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Backup</h2>
+    <p class="faint">O banco de dados é um único arquivo local:</p>
+    <p class="mono" style="font-size:var(--fs-sm); word-break:break-all;">{{ db_path }}</p>
+    <div class="flash success u-mt-3 u-mb-3" role="status">
+      Backup automático ativado — uma cópia é feita sempre que o sistema é aberto e, a cada
+      {{ backup_intervalo_horas }} horas, enquanto ele fica em uso. Backups com mais de
+      {{ backup_manter_dias }} dias são apagados sozinhos (sempre guardando ao menos os 5 mais recentes).
+      Cada cópia é conferida logo depois de criada. Tudo fica só neste computador — nada é enviado para a internet.
+    </div>
+    {% if pasta_sincronizada %}
+    <div class="flash warning u-mt-3 u-mb-3" role="status">
+      <div><strong>A pasta dos dados está dentro da pasta do {{ pasta_sincronizada }}.</strong> Esse programa copia o arquivo do banco sozinho
+      enquanto o sistema está aberto, e uma cópia tirada no meio de uma gravação pode sair estragada — sem ninguém perceber até a hora de usá-la.
+      Peça a quem cuida do sistema para mover a pasta <span class="mono">data</span> para fora dele (por exemplo, para <span class="mono">C:\Locacao</span>)
+      ou para tirar essa pasta da sincronização. Os backups feitos aqui continuam valendo: eles são conferidos.</div>
+    </div>
+    {% endif %}
+    <p class="faint" style="font-size:var(--fs-sm); margin:0 0 12px;">
+      Cuidado com cópias feitas por outros programas: não deixe o Histórico de Arquivos do Windows, o OneDrive, o Google Drive, o Dropbox nem um
+      antivírus com cópia de segurança copiarem a pasta <span class="mono">data</span> enquanto o sistema está aberto. Uma cópia tirada no meio de uma
+      gravação pode sair estragada. Para ter uma cópia fora do computador, use o botão "Copiar backup para pendrive" abaixo.
+    </p>
+    <div class="u-flex u-gap-2 u-quebra">
+      <form method="post" action="/config/backup">
+        <button class="btn btn-primary" type="submit">Gerar backup agora</button>
+      </form>
+      <form method="post" action="/config/exportar">
+        <button class="btn btn-primary" type="submit">Exportar Backup</button>
+        {% call ajuda("ajuda-exportar-backup", "Exportar Backup") %}<strong>Exportar Backup</strong> cria uma cópia nova na hora e baixa esse arquivo, que contém tudo o que foi lançado até o clique — leve-o a outro computador (por pendrive, por exemplo) para usar os mesmos dados por lá, sem precisar de rede.{% endcall %}
+      </form>
+      <button class="btn btn-ghost" type="button" id="btn-mostrar-importar">Importar Backup</button>
+    </div>
+
+    <form method="post" action="/config/copiar-para-pasta" id="form-copiar-pasta" class="form-grid cols-1 u-mt-4">
+      <div class="field">
+        <div class="titulo-com-ajuda">
+          <label for="pasta-da-copia">Segunda cópia: pasta do pendrive ou HD externo</label>
+          {% call ajuda("ajuda-copiar-para-pasta", "Copiar backup para pendrive") %}Um backup que só existe neste computador se perde junto com ele. Conecte o pendrive (ou HD externo), escreva a pasta de destino — por exemplo <strong>E:\Backups</strong>, que precisa já existir — e clique em <strong>Copiar backup para pendrive</strong>. O sistema cria um backup novo na hora, copia para lá e confere a cópia (tamanho, integridade e selo de conferência). Junto vão o <strong>programa</strong> (um arquivo .zip por versão) e o roteiro <strong>COMO RECUPERAR.txt</strong>: com o pendrive em mãos dá para recuperar tudo sozinho. A cada clique entra um arquivo de backup novo, com data e hora no nome; nada é apagado do pendrive. Pastas de rede não são aceitas.{% endcall %}
+        </div>
+        <input type="text" id="pasta-da-copia" name="pasta" value="{{ pasta_da_copia }}" placeholder="E:\Backups" autocomplete="off" required>
+      </div>
+      <div class="u-flex u-centro u-gap-3 u-quebra">
+        <button class="btn btn-primary u-fit" type="submit">Copiar backup para pendrive</button>
+        <span class="faint" id="ultima-copia-pasta">{% if data_da_copia %}Última cópia: {{ data_da_copia }}{% else %}Ainda não foi feita nenhuma cópia para pendrive.{% endif %}</span>
+      </div>
+    </form>
+
+    <div id="bloco-importar" style="display:none; margin-top:12px; padding:16px; background:var(--surface-2); border:1px solid var(--border); border-radius:10px;">
+      <div class="flash danger u-mb-3" role="alert">
+        <strong>Atenção:</strong> importar um backup <strong>substitui todos os dados atuais</strong>
+        deste computador (clientes, contratos, financeiro) pelos dados do arquivo escolhido — não dá para
+        desfazer depois. Use só se tiver certeza de que é o arquivo certo. Um backup do estado atual é
+        feito automaticamente antes de substituir, por segurança. Os usuários e as senhas de hoje
+        <strong>continuam valendo</strong> (o arquivo importado não recria usuários com senhas novas).
+      </div>
+      <form method="post" action="/config/importar" enctype="multipart/form-data" class="form-grid cols-1">
+        <div class="field">
+          <label for="campo-arquivo">Arquivo de backup (.db) <span class="req">obrigatório</span></label>
+          <input id="campo-arquivo" type="file" name="arquivo" accept=".db" required>
+        </div>
+        <label class="faint u-flex u-gap-2 u-centro u-normal">
+          <input type="checkbox" name="confirmar" value="1" required>
+          Confirmo que quero substituir todos os dados atuais por este arquivo.
+        </label>
+        <button class="btn btn-danger u-fit u-mt-2" type="submit">Confirmar importação</button>
+      </form>
+    </div>
+
+    <hr class="sep">
+    <div class="section-title u-mt-0">Backups salvos</div>
+    <div class="table-wrap">
+    <table>
+      <tbody>
+      {% for b in backups %}
+        <tr>
+          <th scope="row" class="quebra-tudo">{{ b.nome }}</th><td class="faint">{{ b.data }}</td><td class="num mono">{{ b.tamanho_mb }} MB</td>
+          <td class="actions"><a class="btn btn-ghost btn-sm" href="/config/backups/{{ b.nome }}/baixar">Baixar</a></td>
+        </tr>
+      {% else %}
+        <tr><td class="table-empty" colspan="4">Nenhum backup gerado ainda. Clique em “Gerar backup agora”.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="titulo-com-ajuda">
+      <h2>Atividade do sistema</h2>
+      {% call ajuda("ajuda-atividade-do-sistema", "Atividade do sistema") %}Ações sensíveis, com data e quem fez: exclusões, contratos marcados como não devolvidos, restrições liberadas, exceções de estoque, correções do Caixa, devolução de dinheiro ao cliente, exportações, backups e trocas de senha.{% endcall %}
+    </div>
+    <a class="btn btn-ghost u-fit" href="/config/atividade">Ver atividade recente</a>
+  </div>
+
+  <div class="card">
+    <h2>Importar planilha</h2>
+    <p class="faint u-mt-0 u-mb-3">Traz para o sistema o catálogo de equipamentos, os clientes e as locações antigas de uma planilha do Excel, com conferência antes de gravar.</p>
+    <a class="btn btn-ghost u-fit" href="/config/importar-planilha">Importar de uma planilha</a>
+  </div>
+
+  <div class="card">
+    <h2>Guia de peças</h2>
+    <p class="faint u-mt-0 u-mb-3">Mostra cada botão, etiqueta, aviso, cartão, campo e tabela do sistema do jeito certo. Serve para quem criar ou mexer numa tela; não altera nada.</p>
+    <a class="btn btn-ghost u-fit" href="/config/pecas">Abrir o guia de peças</a>
+  </div>
+</div>
+
+<p class="faint" style="font-size:var(--fs-sm); margin-top:16px;">Versão do sistema: {{ versao }}</p>
+
+<script src="/static/js/config.js"></script>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Documentos{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Documentos</h1><div class="desc">Listas para consulta e para exportar em CSV, Excel ou PDF (na horizontal, pronto para imprimir): clientes, contratos, equipamentos e cobranças.</div></div></div>
+
+{# um cartão por documento: o ícone fica ao lado do título e diz de que tipo é o documento (pessoas, calendário, gráfico, mapa, etiqueta...); o desenho do ícone vai dentro do bloco {% call %} #}
+{% macro cartao(href, titulo, texto, icone) -%}
+<a class="card" href="{{ href }}" style="display:block; color:inherit;">
+  <h2><span class="card-titulo"><svg class="card-icone icone-{{ icone }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ caller() }}</svg>{{ titulo }}</span></h2><p class="faint">{{ texto }}</p>
+</a>
+{%- endmacro %}
+
+<div class="grid-3" id="documentos">
+  {% call cartao("/relatorios/clientes", "Clientes", "Lista de clientes (ativos, inativos e com restrição, com filtro), com documento, telefone e quantidade de contratos.", "clientes") %}<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.8-3.3 3.2-5.2 6-5.2s5.2 1.9 6 5.2"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.4c2.5.1 4.1 1.8 4.7 4.6"/>{% endcall %}
+  {% call cartao("/relatorios/locacoes", "Contratos por período", "Os contratos, filtráveis por data, cliente, situação e pagamento, com totais.", "contratos") %}<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3M8 17.5h6"/>{% endcall %}
+  {% call cartao("/relatorios/resumo-de-locacao", "Resumo de Locação", "O histórico de um cliente em um documento do Word: escolha os contratos e os relatórios e baixe, com a soma de tudo no fim.", "resumo-de-locacao") %}<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 11h5M10 14.5h5M10 18h3"/>{% endcall %}
+  {% call cartao("/pendencias", "Fila de revisão", "Cadastros e contratos migrados que precisam de conferência manual.", "revisao") %}<path d="M12 3.5 21 19H3L12 3.5z"/><path d="M12 10v4"/><circle cx="12" cy="16.8" r=".6" fill="currentColor" stroke="none"/>{% endcall %}
+  {% call cartao("/relatorios/faturamento", "Faturamento por mês", "Quanto foi cobrado nas devoluções em cada mês e quanto entrou no caixa.", "faturamento") %}<path d="M3 21h18"/><path d="M6 17v-5M12 17V7M18 17v-8"/>{% endcall %}
+  {% call cartao("/relatorios/faturamento-equipamentos", "Faturamento por equipamento", "O que cada equipamento rendeu no período.", "faturamento-equipamento") %}<path d="M12 3v9h9"/><path d="M21 12a9 9 0 1 1-9-9"/>{% endcall %}
+  {% call cartao("/relatorios/inadimplencia", "Inadimplência", "Quem cobrar: contas vencidas pelo saldo, com contrato, telefone, WhatsApp e dias em atraso, e os contratos antigos com pagamento pendente.", "inadimplencia") %}<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M12 9.5v3.2"/><circle cx="12" cy="15.2" r=".6" fill="currentColor" stroke="none"/>{% endcall %}
+  {% call cartao("/relatorios/equipamentos-mais-alugados", "Equipamentos mais alugados", "Ranking de itens por número de contratos.", "ranking") %}<path d="M3 21h18"/><rect x="4" y="13" width="4.5" height="8" rx="1"/><rect x="9.75" y="7" width="4.5" height="14" rx="1"/><rect x="15.5" y="16" width="4.5" height="5" rx="1"/>{% endcall %}
+  {% call cartao("/relatorios/equipamentos-em-campo", "Equipamentos em campo agora", "O que está com clientes neste momento: resumo por equipamento e cada contrato, com saída, prazo e dias em campo.", "em-campo") %}<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>{% endcall %}
+  {% call cartao("/relatorios/devolucoes-vencidas", "Devoluções vencidas", "Contratos com o prazo vencido e equipamento ainda com o cliente, com telefone, WhatsApp e dias de atraso.", "devolucoes") %}<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.6h4.6"/><path d="M12 8v4.5l2.8 1.7"/>{% endcall %}
+  {% call cartao("/relatorios/vendas-de-acessorios", "Vendas de acessórios", "Itens de preço único (broca, ponteira...): quanto saiu de cada um, para quem e se já foi cobrado.", "acessorios") %}<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V4a1 1 0 0 1 1-1h9l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="8" cy="8" r="1.3"/>{% endcall %}
+  {% call cartao("/relatorios/contas-a-pagar-vencidas", "Contas a pagar vencidas", "O que está atrasado com fornecedores, pelo saldo, e o que vence nos próximos 7 dias.", "contas-a-pagar") %}<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>{% endcall %}
+</div>
+{% endblock %}

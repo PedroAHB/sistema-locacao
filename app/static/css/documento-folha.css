@@ -1,0 +1,24 @@
+/* A "folha" da prévia do Resumo de Locação (app/documento_saidas.py): imita a página impressa (A4, letra Calibri, medidas em pontos, papel branco com letra escura nos dois temas), por isso
+   fica FORA do style.css e da régua visual do sistema (tokens de raio, tipo de letra, tamanho e espaçamento), que valem para a tela. Só a tela do Resumo carrega este arquivo. */
+.df-folha{background:#fff; color:#1a1f2b; font-family:Calibri, "Segoe UI", Arial, sans-serif; font-size:10pt; line-height:1.3; max-width:794px; min-width:560px; margin:0 auto; padding:36px 44px; border-radius:2px; box-shadow:var(--shadow-pop);}
+.df-folha .df-cabecalho, .df-folha .df-rodape{display:flex; justify-content:space-between; gap:12px; font-size:8pt; color:#595959;}
+.df-folha .df-cabecalho{border-bottom:1px solid #7f7f7f; padding-bottom:3px; margin-bottom:14px;}
+.df-folha .df-rodape{border-top:1px solid #7f7f7f; padding-top:3px; margin-top:18px;}
+.df-folha .df-titulo{font-family:inherit; color:#1f3864; font-weight:700; line-height:1.2; margin:14px 0 4px;}
+.df-folha .df-t0{font-size:22pt; margin-top:0;}
+.df-folha .df-t1{font-size:15pt; margin-top:20px;}
+.df-folha .df-t2{font-size:12pt; background:#e9eef5; padding:3px 6px; margin-top:16px;}
+.df-folha .df-t3{font-size:10.5pt; color:#404040; margin-top:10px;}
+.df-folha .df-p{margin:0 0 4pt;}
+.df-folha .df-esq{text-align:left;}
+.df-folha .df-centro{text-align:center;}
+.df-folha .df-dir{text-align:right;}
+.df-folha .df-b{font-weight:700;}
+.df-folha .df-i{font-style:italic;}
+.df-folha .df-tabela{width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; margin:0 0 6pt;}
+.df-folha .df-tabela th, .df-folha .df-tabela td{padding:2px 4px; vertical-align:top; overflow-wrap:anywhere; white-space:normal; color:#1a1f2b; font-size:inherit; border-bottom:0;}
+.df-folha .df-tabela thead th{background:#f2f2f2; font-weight:700;}
+.df-folha .df-tabela tbody tr, .df-folha .df-tabela tbody tr:hover, .df-folha .df-tabela tbody tr:nth-child(even){background:transparent;}
+.df-folha .df-bordas th, .df-folha .df-bordas td, .df-folha .df-bordas tbody tr:last-child td{border-top:1px solid #bfbfbf; border-bottom:1px solid #bfbfbf;}
+.df-folha .df-tabela tr.df-total td{border-top:2px solid #7f7f7f;}
+.df-folha .df-quebra{border:0; border-top:2px dashed #b0b8c8; margin:18px 0;}

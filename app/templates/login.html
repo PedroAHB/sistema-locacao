@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrar — Sistema de Locação</title>
+<link rel="icon" type="image/png" href="/static/img/logo.png">
+<script src="/static/js/tema.js"></script>
+<link rel="preload" href="/static/fonts/Inter-Variable.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/login.css">
+</head>
+<body class="login-body">
+  <div class="login-card">
+    <div class="login-logo"><img src="/static/img/logo.png" alt="Sistema de Locação"></div>
+    <h1>Sistema de Locação</h1>
+    <div class="sub">Entre com seu usuário e senha</div>
+    {% if volta %}<div class="sub" id="aviso-volta">Depois de entrar, você volta para a tela que estava abrindo.</div>{% endif %}
+    {% if erro == 'bloqueado' %}
+      <div class="flash danger" role="alert">
+        Muitas tentativas erradas seguidas. Aguarde
+        {% if espera >= 60 %}{{ ((espera / 60)|round(0, 'ceil')|int)|plural('minuto', 'minutos') }}{% else %}{{ espera|plural('segundo', 'segundos') }}{% endif %}
+        e tente de novo.
+      </div>
+    {% elif erro %}
+      <div class="flash danger" role="alert">Usuário ou senha incorretos.</div>
+    {% endif %}
+    <form method="post" action="/login">
+      {% if volta %}<input type="hidden" name="volta" value="{{ volta }}">{% endif %}
+      <div class="field">
+        <label for="campo-nome-usuario">Usuário</label>
+        <input id="campo-nome-usuario" type="text" name="nome_usuario" required autofocus autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="campo-senha">Senha</label>
+        <input id="campo-senha" type="password" name="senha" required autocomplete="current-password">
+      </div>
+      <button class="btn btn-primary" type="submit">Entrar</button>
+    </form>
+  </div>
+  <script src="/static/js/login.js"></script>
+</body>
+</html>

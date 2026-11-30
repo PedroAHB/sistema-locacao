@@ -25,6 +25,7 @@ equipamentos, preços e financeiro em um só lugar — no lugar de planilhas sol
 8. [Importar dados de uma planilha](#8-importar-dados-de-uma-planilha)
 9. [Problemas comuns e o que fazer](#9-problemas-comuns-e-o-que-fazer)
 10. [Para quem for mexer no código (parte técnica)](#10-para-quem-for-mexer-no-código-parte-técnica)
+11. [Licença](#11-licença)
 
 ---
 
@@ -1544,6 +1545,7 @@ por decisão de projeto (simplicidade, estabilidade e menor custo de manutençã
 ```
 Sistema de Locacao/
 ├── README.md                  # este manual
+├── LICENSE                   # a licença de uso (MIT)
 ├── requirements.txt           # lista de peças (bibliotecas Python) necessárias
 ├── run.py                     # ponto de entrada — inicia o servidor, escolhe a porta e diz por que parou (data/logs/servidor.log)
 ├── requirements-lock.txt      # as MESMAS peças com a versão exata de cada uma (é o que o Preparar Ambiente.bat instala)
@@ -1966,3 +1968,13 @@ gravar, "nan" e "infinito" são recusados, e uma conta só fica "Paga" quando o 
 centavo** (falta R$ 0,01 = Parcial). Na atualização, qualquer valor antigo que tenha sobrado com mais de
 2 casas é arredondado uma única vez. As colunas continuam decimais (não foram trocadas por inteiros): a
 exatidão vem da forma de calcular, não do tipo da coluna.
+
+---
+
+## 11. Licença
+
+Este sistema é distribuído sob a **licença MIT** (texto completo no arquivo [LICENSE](LICENSE)), copyright (c) 2026 Pedro Augusto Hackner Bittencourt. Em resumo: qualquer pessoa ou empresa pode
+usar, copiar, modificar, distribuir e vender o sistema, de graça, desde que mantenha esse aviso. Ele é entregue **como está, sem garantia**: quem usa é responsável por conferir os
+resultados e por fazer os backups (seção [6](#6-backup--como-proteger-os-dados)).
+
+A fonte **Inter** (`app/static/fonts/`) tem licença própria, a SIL Open Font License (arquivo `OFL-Inter.txt`).

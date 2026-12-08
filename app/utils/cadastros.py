@@ -299,6 +299,42 @@ def formatar_cep(cep: str):
     return f"{digitos[:5]}-{digitos[5:]}" if len(digitos) == 8 else None
 
 
+def formatar_documento(texto):
+    """O CPF/CNPJ do cliente é guardado com a pontuação de sempre, igual aos que vieram da planilha: 11 números viram 000.000.000-00 e 14 viram
+    00.000.000/0000-00 ("52998224725" e "529.982.247-25" ficam iguais). Outra quantidade de números (que validar_documento já recusa) fica como foi
+    digitada; vazio vira None."""
+    texto = (texto or "").strip()
+    digitos = re.sub(r"\D", "", texto)
+    if len(digitos) == 11:
+        return f"{digitos[:3]}.{digitos[3:6]}.{digitos[6:9]}-{digitos[9:]}"
+    if len(digitos) == 14:
+        return f"{digitos[:2]}.{digitos[2:5]}.{digitos[5:8]}/{digitos[8:12]}-{digitos[12:]}"
+    return texto or None
+
+
+# Uma busca que só tem números e sinais de telefone ou documento (dígitos, espaço, parênteses, ponto, traço, barra, +) e pelo menos 3 dígitos procura também no telefone e no
+# CPF/CNPJ SEM a pontuação (MEL-02 da revisão geral de 10/11/2026). Com qualquer letra ("R008-2", "BET-01") nunca procura aí: traria clientes à toa.
+SO_NUMEROS_E_SINAIS = re.compile(r"[\d\s().\-/+]+")
+MINIMO_DE_DIGITOS = 3
+
+
+def sem_pontuacao_sql(coluna):
+    """A coluna como SQL, sem os sinais de documento e de telefone (. - / ( ) espaço +): 11.222.333/0001-81 vira 11222333000181 e (19) 99628-1234 vira 19996281234."""
+    for sinal in (".", "-", "/", "(", ")", " ", "+"):
+        coluna = f"REPLACE({coluna}, '{sinal}', '')"
+    return coluna
+
+
+def digitos_da_busca(q):
+    """'%<só os números>%' quando a busca tem só números e sinais de documento ou telefone e pelo menos 3 números ("529.982.247-25", "52998224725"); senão
+    None. Comparado (LIKE) com sem_pontuacao_sql da coluna do CPF/CNPJ, acha o documento gravado com ou sem pontos; None numa comparação LIKE nunca acerta."""
+    q = (q or "").strip()
+    digitos = re.sub(r"\D", "", q)
+    if q and SO_NUMEROS_E_SINAIS.fullmatch(q) and len(digitos) >= MINIMO_DE_DIGITOS:
+        return f"%{digitos}%"
+    return None
+
+
 def validar_email(email: str):
     """E-mail vazio é sempre válido (campo opcional). Só confere o formato
     básico (algo@algo.algo), não se o endereço existe de fato."""

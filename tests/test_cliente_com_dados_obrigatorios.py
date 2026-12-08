@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from app.utils.cadastros import formatar_documento
 from app.validacao import validar_dados_obrigatorios_do_cliente as validar
 from tests.ajuda_cliente import cpf_de_teste, dados_do_cliente
 from tests.ajuda_servidor import BaseComServidor
@@ -131,7 +132,7 @@ class TestNaTela(BaseComServidor):
         r = self._pedido("POST", "/clientes/novo", dados)
         self.assertEqual((r.status, r.tipo), (303, "success"), r.msg)
         linha = self._sql("SELECT tipo_pessoa, cpf_cnpj, endereco, origem FROM clientes WHERE nome = ?", nome)[0]
-        self.assertEqual(tuple(linha), ("PF", dados["cpf_cnpj"], "Rua das Flores, 100", "sistema"))
+        self.assertEqual(tuple(linha), ("PF", formatar_documento(dados["cpf_cnpj"]), "Rua das Flores, 100", "sistema"))      # guardado com a pontuação (08/12/2026)
 
     def test_o_formato_do_documento_segue_sendo_conferido(self):
         r = self._pedido("POST", "/clientes/novo", dados_do_cliente(f"Doc curto {self._n()}", cpf_cnpj="123"))
@@ -165,7 +166,7 @@ class TestNaTela(BaseComServidor):
         cpf = cpf_de_teste()
         r = self._pedido("POST", f"/clientes/{cid}/editar", {"nome": "Antigo completo", "tipo_pessoa": "PF", "cpf_cnpj": cpf, "endereco": "Rua C, 30"})
         self.assertEqual((r.status, r.tipo), (303, "success"), r.msg)
-        self.assertEqual(tuple(self._sql("SELECT tipo_pessoa, cpf_cnpj, endereco FROM clientes WHERE id=?", cid)[0]), ("PF", cpf, "Rua C, 30"))
+        self.assertEqual(tuple(self._sql("SELECT tipo_pessoa, cpf_cnpj, endereco FROM clientes WHERE id=?", cid)[0]), ("PF", formatar_documento(cpf), "Rua C, 30"))
         # agora que tem, não pode voltar a apagar
         r = self._pedido("POST", f"/clientes/{cid}/editar", {"nome": "Antigo completo", "tipo_pessoa": "PF", "cpf_cnpj": "", "endereco": "Rua C, 30"})
         self.assertEqual(r.tipo, "danger")

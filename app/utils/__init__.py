@@ -34,7 +34,8 @@ from app.utils.cadastros import (
     categorias_dos_equipamentos, categoria_na_grafia_cadastrada,
     _com_numero, _lista_em_texto, vinculos_do_equipamento, motivo_para_nao_excluir_equipamento, aviso_de_exclusao_do_equipamento,
     excluir_equipamento, _RE_TELEFONE_NOME, _RE_TELEFONE_DDD, _RE_EMAIL, validar_documento, LIMITE_INSCRICAO_IDENTIDADE,
-    validar_inscricao_identidade, validar_cep, formatar_cep, validar_email, partes_telefone, formatar_telefone, link_whatsapp, telefones_do_cliente,
+    validar_inscricao_identidade, validar_cep, formatar_cep, formatar_documento, SO_NUMEROS_E_SINAIS, MINIMO_DE_DIGITOS, sem_pontuacao_sql, digitos_da_busca,
+    validar_email, partes_telefone, formatar_telefone, link_whatsapp, telefones_do_cliente,
     salvar_telefone, linhas_dos_telefones, ultimos_digitos_do_telefone, digitos_verificadores_conferem,
 )  # noqa: F401
 from app.utils.cobranca import (

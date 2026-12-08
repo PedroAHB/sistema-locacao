@@ -85,7 +85,7 @@ class RegistroDeAcesso(_Base):
     def test_o_que_foi_digitado_num_formulario_nao_vai_para_o_registro(self):
         linhas = self._linhas_novas_do_acesso(lambda: self._pedido("POST", "/clientes/novo", {"nome": "Fulano Muito Secreto", "tipo_pessoa": "PF", "cpf_cnpj": "529.982.247-25"}))
         self.assertTrue(any(" POST /clientes/novo " in l for l in linhas), linhas)
-        texto = "\n".join(linhas)
+        texto = "\n".join(re.sub(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} ", "", l) for l in linhas)     # sem a hora: os milissegundos podiam ser ",529" por acaso
         self.assertNotIn("Secreto", texto)
         self.assertNotIn("529", texto)
 

@@ -23,9 +23,11 @@
       {% if composicao.acrescimo %}<tr><th scope="row" class="faint">Acréscimo</th><td class="num mono">+ {{ composicao.acrescimo|moeda }}</td></tr>{% endif %}
       {% if composicao.frete %}<tr><th scope="row" class="faint">Frete</th><td class="num mono">+ {{ composicao.frete|moeda }}</td></tr>{% endif %}{% for a in composicao.acessorios_itens %}<tr><th scope="row" class="faint">Acessório: {{ a.quantidade }} × {{ a.descricao }}</th><td class="num mono">+ {{ a.valor_total|moeda }}</td></tr>{% endfor %}
       {% if composicao.extra %}<tr><th scope="row" class="faint">Remessas e renovações já lançadas</th><td class="num mono">+ {{ composicao.extra|moeda }}</td></tr>{% endif %}
-      <tr class="u-negrito"><th scope="row">Contrato combinado</th><td class="num mono">{{ valor_contrato|moeda }}</td></tr>
+      <tr class="u-negrito"><th scope="row">Contrato combinado</th><td class="num mono">{{ composicao.assinado|moeda }}</td></tr>
+      {% if composicao.cobrado_pelos_dias is not none %}<tr class="u-negrito"><th scope="row">Cobrado pelos dias de uso</th><td class="num mono">{{ composicao.cobrado_pelos_dias|moeda }}</td></tr>{% endif %}
     </tbody>
   </table>
+  {% if composicao.cobrado_pelos_dias is not none %}<p class="faint u-m0 u-mb-3">O equipamento já voltou todo: o valor é o dos dias em que ficou com o cliente (o contrato foi assinado por {{ composicao.assinado|moeda }}).</p>{% endif %}
   <p class="faint u-m0 u-mb-3">{{ financeiro.valor_pago|moeda }} pago no contrato até agora · {{ financeiro.valor_em_aberto|moeda }} pendentes no total dele.</p>
   <hr class="sep">
   {% endif %}

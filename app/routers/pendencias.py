@@ -1,3 +1,4 @@
+import ast
 import re
 from urllib.parse import urlencode
 
@@ -346,6 +347,19 @@ _PARTES = (
 )
 
 
+def _sem_as_aspas_do_registro(original):
+    """O valor que veio da planilha sem as aspas com que ele foi anotado nos detalhes (valor_do_original guarda '31/02/2026'): a tela já põe as
+    aspas dela (“31/02/2026”), e as duas juntas saíam “'31/02/2026'”. Só tira aspas de um texto inteiro entre aspas; número e o resto ficam como estão."""
+    if len(original) >= 2 and original[0] == original[-1] and original[0] in "'\"":
+        try:
+            valor = ast.literal_eval(original)
+        except (ValueError, SyntaxError):
+            return original
+        if isinstance(valor, str):
+            return valor
+    return original
+
+
 def _partes_da_pendencia_composta(detalhes):
     """As partes do "Contrato migrado com pendência" (separadas por "; "): [{"texto", "acao" ("data", "numero" ou None), "original", "em_branco"}]. O valor que veio da planilha vai em `original`."""
     partes = []
@@ -353,7 +367,8 @@ def _partes_da_pendencia_composta(detalhes):
         for prefixo, acao, texto in _PARTES:
             if parte.startswith(prefixo):
                 original = parte[len(prefixo):].lstrip(": ").strip()
-                partes.append({"texto": texto, "acao": acao, "original": "" if original == EM_BRANCO else original, "em_branco": original == EM_BRANCO})
+                partes.append({"texto": texto, "acao": acao, "original": "" if original == EM_BRANCO else _sem_as_aspas_do_registro(original),
+                               "em_branco": original == EM_BRANCO})
                 break
         else:
             partes.append({"texto": parte, "acao": None, "original": "", "em_branco": False})

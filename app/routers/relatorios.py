@@ -16,6 +16,7 @@ from app.utils import (
     base_ctx, status_efetivo_sql, STATUS_LABELS, FINANCEIRO_LABELS, valores_de_exibicao, fmt_data, fmt_moeda, plural, telefones_do_cliente, pagina_valida,
     numero_do_contrato, numero_do_contrato_sql, celula_de_csv, partes_telefone, formatar_telefone, redirect_msg,
 )
+from app.utils.cadastros import digitos_da_busca, sem_pontuacao_sql
 
 logger = logging.getLogger("locacao")
 router = APIRouter(prefix="/relatorios")
@@ -223,8 +224,9 @@ def _filtro_dos_contratos(inicio="", fim="", cliente="", situacao="", pagamento=
     if cliente:
         barra = chr(92)
         parte = "%" + cliente.replace(barra, barra * 2).replace("%", barra + "%").replace("_", barra + "_") + "%"
-        where.append(f"(c.nome LIKE ? ESCAPE '{barra}' OR c.apelido LIKE ? ESCAPE '{barra}' OR c.cpf_cnpj LIKE ? ESCAPE '{barra}')")
-        params += [parte, parte, parte]
+        where.append(f"(c.nome LIKE ? ESCAPE '{barra}' OR c.apelido LIKE ? ESCAPE '{barra}' OR c.cpf_cnpj LIKE ? ESCAPE '{barra}' "
+                     f"OR {sem_pontuacao_sql('c.cpf_cnpj')} LIKE ?)")           # CPF/CNPJ digitado com ou sem pontos acha do mesmo jeito
+        params += [parte, parte, parte, digitos_da_busca(cliente)]
     if situacao:
         where.append(f"({status_efetivo_sql('l')}) = ?")
         params.append(situacao)

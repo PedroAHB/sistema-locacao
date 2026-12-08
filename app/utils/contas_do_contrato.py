@@ -298,9 +298,13 @@ def composicao_valor_contrato(conn, locacao, valor_contrato):
            WHERE li.locacao_id=? ORDER BY li.id""",
         (locacao["id"],),
     ).fetchall()
-    # valor_contrato pode ser menor que valor_original num contrato já totalmente devolvido antes
-    # do prazo (aí valor_contrato passa a ser o realizado) — nesse caso não sobra "extra" a mostrar
-    extra = reais(max(centavos(valor_contrato) - centavos(locacao["valor_original"] or 0), 0))
+    # o "combinado" é o assinado: locacoes.valor_total (o valor da Calculadora mais as remessas cobradas e as renovações), e as linhas abaixo somam
+    # exatamente ele. Num contrato já todo devolvido, valor_contrato é o realizado, pelos dias em que o equipamento ficou com o cliente: menor que o
+    # assinado quando voltou antes do prazo, maior quando ficou mais. Antes as linhas somavam o assinado e o total mostrava o realizado com o nome de
+    # "Contrato combinado" (devolveu antes: R$ 407,80 nas linhas e "R$ 317,80" no total). Agora o realizado vem à parte, em "cobrado_pelos_dias".
+    assinado = locacao["valor_total"] if locacao["valor_total"] is not None else valor_contrato
+    extra = reais(max(centavos(assinado) - centavos(locacao["valor_original"] or 0), 0))
+    cobrado_pelos_dias = valor_contrato if centavos(valor_contrato) != centavos(assinado) else None
     desconto, acrescimo, frete = locacao["desconto"] or 0, locacao["acrescimo"] or 0, locacao["frete"] or 0
     acessorios = locacao["acessorios"] or 0
     # desconto, acréscimo, frete e acessórios são do contrato inteiro: aparecem (e somam) só na 1ª linha
@@ -310,7 +314,8 @@ def composicao_valor_contrato(conn, locacao, valor_contrato):
         linha = dict(it)
         linha["total"] = reais(centavos(it["valor_calculado"] or 0) + (ajuste if i == 0 else 0))
         linhas.append(linha)
-    return {"itens": linhas, "extra": extra, "desconto": desconto, "acrescimo": acrescimo, "frete": frete, "acessorios": acessorios,
+    return {"itens": linhas, "extra": extra, "assinado": assinado, "cobrado_pelos_dias": cobrado_pelos_dias,
+            "desconto": desconto, "acrescimo": acrescimo, "frete": frete, "acessorios": acessorios,
             "acessorios_itens": [dict(a) for a in acessorios_do_contrato(conn, locacao["id"])] if acessorios else []}
 
 

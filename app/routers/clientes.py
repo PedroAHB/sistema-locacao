@@ -12,6 +12,7 @@ from app.utils import (
     validar_inscricao_identidade,
     saldo_receber_por_cliente, cadastro_com_mesmo_documento, cliente_com_mesmo_documento, pagina_valida, marcou, marcar_pendencias_resolvidas, uniao_do_cadastro_que_saiu,
 )
+from app.utils.cadastros import digitos_da_busca, formatar_documento, sem_pontuacao_sql
 
 from app.validacao import (
     LIMITE_ENDERECO, LIMITE_MOTIVO, LIMITE_NOME, LIMITE_OBSERVACOES, aviso_de_documento, validar_dados_obrigatorios_do_cliente, validar_nome, validar_tamanho, validar_telefone,
@@ -46,11 +47,19 @@ COLUNAS_ORDENAVEIS = {
 
 # A busca da lista (nome, documento, apelido ou telefone) vale para a lista, para o filtro "Inativos que devem" e para o aviso da lista de ativos. "Deve" é o saldo de
 # saldo_receber_por_cliente: só conta aberta ou parcial, valor menos o já pago. O filtro faz essa conta em SQL (CONDICAO_DEVE); o aviso usa o próprio saldo_receber_por_cliente,
-# a mesma conta da coluna "Valores a receber" — o teste confere que os dois falam dos mesmos clientes.
-CONDICAO_DA_BUSCA = "(c.nome LIKE ? OR c.cpf_cnpj LIKE ? OR c.apelido LIKE ? OR EXISTS (SELECT 1 FROM cliente_telefones t WHERE t.cliente_id = c.id AND t.telefone LIKE ?))"
+# a mesma conta da coluna "Valores a receber" — o teste confere que os dois falam dos mesmos clientes. Uma busca só de números acha o CPF/CNPJ com ou sem pontos
+# (digitos_da_busca); os valores dos ? saem de parametros_da_busca, na mesma ordem.
+CONDICAO_DA_BUSCA = (f"(c.nome LIKE ? OR c.cpf_cnpj LIKE ? OR {sem_pontuacao_sql('c.cpf_cnpj')} LIKE ? OR c.apelido LIKE ? "
+                     "OR EXISTS (SELECT 1 FROM cliente_telefones t WHERE t.cliente_id = c.id AND t.telefone LIKE ?))")
 CONDICAO_DEVE = ("c.id IN (SELECT cliente_id FROM contas_receber WHERE cliente_id IS NOT NULL AND status IN ('aberto', 'parcial') "
                  "AND ROUND((valor - valor_pago) * 100) > 0)")
 FILTROS_QUE_JA_MOSTRAM_OS_INATIVOS = ("todos", "inativo", "inativo_deve", "pendente")
+
+
+def parametros_da_busca(q):
+    """Os valores dos ? de CONDICAO_DA_BUSCA, na ordem: nome, CPF/CNPJ como gravado, CPF/CNPJ sem pontos (só numa busca de números), apelido e telefone."""
+    like = f"%{q}%"
+    return [like, like, digitos_da_busca(q), like, like]
 
 
 def _inativos_que_devem(conn, saldos, q, filtro):
@@ -63,8 +72,7 @@ def _inativos_que_devem(conn, saldos, q, filtro):
     params = []
     if q:
         sql += f" AND {CONDICAO_DA_BUSCA}"
-        like = f"%{q}%"
-        params = [like, like, like, like]
+        params = parametros_da_busca(q)
     devedores = [r["id"] for r in conn.execute(sql, params).fetchall() if saldos.get(r["id"], 0) > 0]
     if not devedores:
         return None
@@ -78,11 +86,11 @@ def buscar_json(q: str = ""):
         rows = []
     else:
         like = f"%{q}%"
-        rows = conn.execute(
-            """SELECT id, nome, apelido, cpf_cnpj FROM clientes
-               WHERE ativo=1 AND (nome LIKE ? OR apelido LIKE ? OR cpf_cnpj LIKE ?)
+        rows = conn.execute(           # o campo de escolher cliente (contrato novo, conta a receber): busca de números acha o CPF/CNPJ com ou sem pontos
+            f"""SELECT id, nome, apelido, cpf_cnpj FROM clientes
+               WHERE ativo=1 AND (nome LIKE ? OR apelido LIKE ? OR cpf_cnpj LIKE ? OR {sem_pontuacao_sql('cpf_cnpj')} LIKE ?)
                ORDER BY nome LIMIT 15""",
-            (like, like, like),
+            (like, like, like, digitos_da_busca(q)),
         ).fetchall()
     conn.close()
     return JSONResponse([dict(r) for r in rows])
@@ -111,8 +119,7 @@ def listar(request: Request, q: str = "", filtro: str = "", pagina: int = 1):
     params = []
     if q:
         where.append(CONDICAO_DA_BUSCA)
-        like = f"%{q}%"
-        params += [like, like, like, like]
+        params += parametros_da_busca(q)
     if filtro == "pendente":
         where.append("c.status_revisao='pendente'")
     elif filtro == "inativo":
@@ -181,7 +188,7 @@ def novo_salvar(
         """INSERT INTO clientes (tipo_pessoa, nome, nome_original, apelido, cpf_cnpj, inscricao_identidade, endereco, cidade, uf, cep,
                                   observacoes, status_revisao, origem)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmado', 'sistema')""",
-        (tipo_pessoa, nome.strip(), nome.strip(), _texto_do_apelido(apelido) or None, cpf_cnpj.strip() or None, inscricao_identidade.strip() or None,
+        (tipo_pessoa, nome.strip(), nome.strip(), _texto_do_apelido(apelido) or None, formatar_documento(cpf_cnpj), inscricao_identidade.strip() or None,
          endereco.strip() or None, cidade.strip() or None, uf.strip() or None, formatar_cep(cep),
          observacoes.strip() or None),
     )
@@ -305,7 +312,7 @@ def editar_salvar(
         erro, uf = validar_uf(uf)
     if erro:
         return redirect_msg(f"/clientes/{cliente_id}/editar", erro, "danger")
-    cpf_cnpj_novo = cpf_cnpj.strip() or None
+    cpf_cnpj_novo = formatar_documento(cpf_cnpj)          # com a pontuação de sempre, como os que vieram da planilha
     conn = get_connection()
     atual = conn.execute("SELECT cpf_cnpj, apelido, tipo_pessoa, endereco FROM clientes WHERE id=?", (cliente_id,)).fetchone()
     if not atual:

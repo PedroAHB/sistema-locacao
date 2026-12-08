@@ -398,10 +398,21 @@ class TestPartesDaPendenciaComposta(_Base):
         _c, pid = self._composta("data ilegível/implausível no original: '31/02/2026'; prefixo do número não reconhecido: 'Jair 000022'; cliente não identificado")
         linha = self._linha_da_composta(pid)
         self.assertIn("A data da planilha não pôde ser lida", linha)
-        self.assertIn("(estava assim: “&#39;31/02/2026&#39;”)", linha)
+        self.assertIn("(estava assim: “31/02/2026”)", linha)                                       # só as aspas da tela (antes: “'31/02/2026'”, com as do registro também)
+        self.assertNotIn("&#39;31/02/2026", linha)
         self.assertIn("O número do contrato veio num formato que o sistema não reconheceu", linha)
         self.assertIn("O cliente do contrato não foi identificado", linha)
         self.assertNotIn("data ilegível/implausível no original", linha)                          # o texto técnico não aparece
+
+    def test_o_valor_da_planilha_sai_sem_as_aspas_do_registro(self):
+        # o registro guarda o valor como valor_do_original escreve (repr): entre aspas simples, ou duplas quando o texto tem apóstrofo; número sem aspas
+        _c, pid = self._composta("prefixo do número não reconhecido: \"D'Ávila 12\"")
+        linha = self._linha_da_composta(pid)
+        self.assertIn("(estava assim: “D&#39;Ávila 12”)", linha)
+        _c, pid = self._composta("data ilegível/implausível no original: 45000")
+        self.assertIn("(estava assim: “45000”)", self._linha_da_composta(pid))
+        _c, pid = self._composta("prefixo do número não reconhecido: 'aspas sem fim")
+        self.assertIn("(estava assim: “&#39;aspas sem fim”)", self._linha_da_composta(pid))       # não é um texto inteiro entre aspas: fica como está
 
     def test_valor_em_branco_diz_em_branco(self):
         _c, pid = self._composta("prefixo do número não reconhecido: (em branco)")

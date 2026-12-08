@@ -185,8 +185,15 @@
           {% endif %}
           <tr class="u-negrito">
             <td>Contrato combinado</td><td class="num celula-vazia" data-rotulo="Valor">—</td><td class="celula-vazia" data-rotulo="Período">—</td><td class="num celula-vazia" data-rotulo="Desconto (R$)">—</td><td class="num celula-vazia" data-rotulo="Acréscimo (R$)">—</td><td class="num celula-vazia" data-rotulo="Frete (R$)">—</td>{% if locacao.acessorios %}<td class="num celula-vazia" data-rotulo="Acessórios (R$)">—</td>{% endif %}
-            <td class="num mono" data-rotulo="Total">{{ valor_contrato|moeda }}</td>
+            <td class="num mono" data-rotulo="Total">{{ composicao_valor.assinado|moeda }}</td>
           </tr>
+          {% if composicao_valor.cobrado_pelos_dias is not none %}
+          {# contrato já todo devolvido: o valor é o dos dias de uso, e não o assinado (as linhas acima somam o assinado) #}
+          <tr class="u-negrito">
+            <td>Cobrado pelos dias de uso</td><td class="num celula-vazia" data-rotulo="Valor">—</td><td class="celula-vazia" data-rotulo="Período">—</td><td class="num celula-vazia" data-rotulo="Desconto (R$)">—</td><td class="num celula-vazia" data-rotulo="Acréscimo (R$)">—</td><td class="num celula-vazia" data-rotulo="Frete (R$)">—</td>{% if locacao.acessorios %}<td class="num celula-vazia" data-rotulo="Acessórios (R$)">—</td>{% endif %}
+            <td class="num mono" data-rotulo="Total">{{ composicao_valor.cobrado_pelos_dias|moeda }}</td>
+          </tr>
+          {% endif %}
         </tbody>
       </table>
     </div>

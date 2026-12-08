@@ -5,20 +5,10 @@ from fastapi.responses import JSONResponse
 
 from app.database import get_connection
 from app.utils import SEM_NUMERO, TIPOS_RELATORIO, numero_do_contrato_sql
+# a regra "busca só de números procura também sem a pontuação" (MEL-02) mora em app/utils/cadastros.py: a lista de Clientes e os campos de escolher cliente usam a mesma
+from app.utils.cadastros import MINIMO_DE_DIGITOS, SO_NUMEROS_E_SINAIS, sem_pontuacao_sql as _sem_pontuacao
 
 router = APIRouter()
-
-# Uma busca que só tem números e sinais de telefone ou documento (dígitos, espaço, parênteses, ponto, traço, barra, +) e pelo menos 3 dígitos procura também no telefone e no
-# CPF/CNPJ SEM a pontuação (MEL-02 da revisão geral de 10/11/2026). Com qualquer letra ("R008-2", "BET-01") nunca procura aí: traria clientes à toa.
-SO_NUMEROS_E_SINAIS = re.compile(r"[\d\s().\-/+]+")
-MINIMO_DE_DIGITOS = 3
-
-
-def _sem_pontuacao(coluna):
-    """A coluna como SQL, sem os sinais de documento e de telefone (. - / ( ) espaço +): 11.222.333/0001-81 vira 11222333000181 e (19) 99628-1234 vira 19996281234."""
-    for sinal in (".", "-", "/", "(", ")", " ", "+"):
-        coluna = f"REPLACE({coluna}, '{sinal}', '')"
-    return coluna
 
 
 def _clientes(conn, q, like):

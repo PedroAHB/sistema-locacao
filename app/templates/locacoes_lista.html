@@ -92,7 +92,7 @@
     <tr>
       <td>{{ row.data_evento|data }}</td>
       <td>{% if row.cliente_id %}<a href="/clientes/{{ row.cliente_id }}">{{ row.cliente_nome }}</a>{% else %}<span class="faint">não identificado</span>{% endif %}</td>
-      <td>{{ row|numero_do_contrato }}</td>
+      {% set numero = row|numero_do_contrato %}<td>{% if numero != "—" %}<span class="plaqueta">{{ numero }}</span>{% else %}—{% endif %}</td>
       <td>{{ row.numeros_relatorios or "—" }}</td>
       <td class="num mono">{{ row.n_itens }}</td>
       <td><span class="pill {{ l.status_label[1] }}">{{ l.status_label[0] }}</span>

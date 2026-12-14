@@ -30,7 +30,7 @@ class TestTituloDeCard(unittest.TestCase):
         self.assertIsNotNone(m)
         regra = m.group(1).replace(" ", "")
         self.assertIn("font-size:var(--fs-lg)", regra)
-        self.assertIn("font-weight:600", regra)
+        self.assertIn("font-weight:500", regra)
 
 
 class _Titulos(HTMLParser):
@@ -115,7 +115,7 @@ class TestNiveisDeTituloSemSalto(unittest.TestCase):
         css = CSS_PATH.read_text(encoding="utf-8")
         regra = re.search(r"\.rl-titulo\{([^}]*)\}", css).group(1).replace(" ", "")
         self.assertIn("font-size:var(--fs-lg)", regra)
-        self.assertIn("font-weight:600", regra)
+        self.assertIn("font-weight:500", regra)
         self.assertIn('<h2 class="rl-titulo">', (TEMPLATES_DIR / "resumo_locacao.html").read_text(encoding="utf-8"))
 
     def test_o_readme_traz_a_regra_dos_niveis(self):
@@ -147,8 +147,8 @@ class TestSectionTitleETheadUnificados(unittest.TestCase):
         thead = self._regra("thead th")
         self.assertIn("font-size:var(--fs-sm)", section)
         self.assertIn("font-size:var(--fs-sm)", thead)
-        self.assertIn("font-weight:600", section)
-        self.assertIn("font-weight:600", thead)
+        self.assertIn("font-weight:500", section)
+        self.assertIn("font-weight:500", thead)
 
     def test_nenhum_dos_dois_fica_em_caixa_alta(self):
         section = self._regra(".section-title")
@@ -158,33 +158,21 @@ class TestSectionTitleETheadUnificados(unittest.TestCase):
 
 
 class TestPesosDaFonte(unittest.TestCase):
-    """700 só em h1 e nos valores de KPI; nada de font-weight:500 (peso "no meio do caminho")."""
+    """Visual de 14/12/2026: três pesos só — 400 (texto), 500 (títulos de cartão, rótulos, botões, números) e 600 (o título da página e a marca). Nada de 700 nas telas
+    (antes o título da página e os números dos indicadores eram 700 e o 500 era proibido). A folha do Resumo de Locação (documento-folha.css) imita o Word e fica de fora."""
 
-    def test_700_so_aparece_em_h1_e_kpi(self):
-        ocorrencias = []
+    def test_nada_de_700_nas_telas(self):
         for arquivo in [CSS_PATH] + list(TEMPLATES_DIR.glob("*.html")):
-            texto = arquivo.read_text(encoding="utf-8")
-            for m in re.finditer(r"font-weight:\s*700", texto):
-                trecho = texto[max(0, m.start() - 80):m.start()]
-                ocorrencias.append((arquivo.name, trecho[-60:]))
-        permitido = lambda trecho: (
-            "page-head h1" in trecho or ".kpi .v" in trecho or ".manut-kpi .v" in trecho
-            or "erro-card h1" in trecho or "login-card h1" in trecho
-        )
-        nao_permitidas = [(arq, t) for arq, t in ocorrencias if not permitido(t)]
-        self.assertEqual(nao_permitidas, [], f"font-weight:700 fora de h1/KPI: {nao_permitidas}")
+            texto = arquivo.read_text(encoding="utf-8").replace(" ", "")
+            for peso in ("font-weight:700", "font-weight:800", "font-weight:900", "font-weight:bold"):
+                self.assertNotIn(peso, texto, f"{peso} em {arquivo.name}")
 
-    def test_font_weight_500_nao_existe_mais(self):
-        for arquivo in [CSS_PATH] + list(TEMPLATES_DIR.glob("*.html")):
-            texto = arquivo.read_text(encoding="utf-8")
-            self.assertNotIn("font-weight:500", texto.replace(" ", ""), f"sobrou font-weight:500 em {arquivo.name}")
-
-    def test_h1_e_valores_de_kpi_continuam_em_700(self):
+    def test_titulo_da_pagina_em_600_e_numeros_dos_indicadores_em_500(self):
         css = CSS_PATH.read_text(encoding="utf-8")
-        for seletor in (".page-head h1", ".kpi .v", ".manut-kpi .v"):
+        for seletor, peso in ((".page-head h1", "600"), (".kpi .v", "500"), (".manut-kpi .v", "500")):
             m = re.search(re.escape(seletor) + r"\{([^}]*)\}", css)
             self.assertIsNotNone(m, f"não achei {seletor}")
-            self.assertIn("font-weight:700", m.group(1).replace(" ", ""))
+            self.assertIn("font-weight:" + peso, m.group(1).replace(" ", ""))
 
 
 if __name__ == "__main__":

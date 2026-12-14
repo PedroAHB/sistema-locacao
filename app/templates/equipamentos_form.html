@@ -113,7 +113,7 @@
       {% set unidade = u.unidade %}
       <tr>
         <td class="mono">
-          <a href="/equipamentos/{{ equip.id }}/unidades/{{ unidade.id }}">{{ unidade.patrimonio }}</a>
+          <a class="plaqueta" href="/equipamentos/{{ equip.id }}/unidades/{{ unidade.id }}">{{ unidade.patrimonio }}</a>
           {% if not unidade.ativo %}<span class="pill pill-muted">inativa</span>{% endif %}
         </td>
         <td class="faint">{{ unidade.observacoes or "—" }}</td>

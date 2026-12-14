@@ -172,7 +172,7 @@
       {% set l = ll.row %}
       <tr>
         <td>{{ l.data_evento|data }}</td>
-        <td>{{ l|numero_do_contrato }}</td>
+        {% set numero = l|numero_do_contrato %}<td>{% if numero != "—" %}<span class="plaqueta">{{ numero }}</span>{% else %}—{% endif %}</td>
         <td class="faint">{{ l.numero_relatorio or "—" }}</td>
         <td><span class="pill {{ ll.status_label[1] }}">{{ ll.status_label[0] }}</span>{% if ll.row.com_defeito and ll.row.status_efetivo != 'devolvido_danificado' %} <span class="pill pill-warn">com defeito</span>{% endif %}</td>
         <td class="num mono">{{ ll.valor|moeda if ll.valor is not none else "—" }}</td>

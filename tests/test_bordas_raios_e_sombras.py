@@ -55,7 +55,7 @@ class TestValoresDeRaioForamMigrados(unittest.TestCase):
     """Só o raio do logo da marca (forma do logotipo, não um raio de sistema de
     design) pode continuar como número solto — todo o resto usa os tokens."""
 
-    EXCECOES_LOGO = ("16px", "10px")
+    EXCECOES_LOGO = ("8px",)      # o símbolo de 32 px ao lado do nome (visual de 14/12/2026; antes 112 px com 16 px de canto, e 44 px com 10 px no celular)
 
     def test_nenhum_border_radius_solto_fora_do_logo(self):
         css = CSS_PATH.read_text(encoding="utf-8")
@@ -71,8 +71,7 @@ class TestValoresDeRaioForamMigrados(unittest.TestCase):
 
     def test_logo_da_marca_continua_fora_da_regua(self):
         css = CSS_PATH.read_text(encoding="utf-8")
-        self.assertRegex(css, r"\.sidebar \.brand-logo\{[^}]*border-radius:16px")
-        self.assertRegex(css, r"\.sidebar \.brand-logo\{[^}]*border-radius:10px")
+        self.assertRegex(css, r"\.sidebar \.brand-logo\{[^}]*width:32px; height:32px; border-radius:8px")
 
 
 class TestSombraRemovidaDosQuatroComponentes(unittest.TestCase):

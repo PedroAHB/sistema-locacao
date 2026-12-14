@@ -47,7 +47,7 @@ class TestConferirDevolucao(BaseComServidor):
         loc = self._contrato_vencido()
         numero = self._um("SELECT numero_contrato FROM locacoes WHERE id=?", loc)
         pagina = self._pedido("GET", "/").corpo
-        self.assertRegex(pagina, rf'<td><a href="/locacoes/{loc}">{re.escape(numero)}</a></td>')
+        self.assertRegex(pagina, rf'<td><a class="plaqueta" href="/locacoes/{loc}">{re.escape(numero)}</a></td>')      # a plaqueta do visual de 14/12/2026
 
     def test_o_formulario_abre_com_devolucao_total_escolhida_e_a_quantidade_preenchida(self):
         loc = self._contrato_vencido(quantidade=3)

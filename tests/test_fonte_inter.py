@@ -71,7 +71,7 @@ class TestCssUsaAInter(unittest.TestCase):
         self.assertNotIn("Segoe UI Semibold", CSS_SEM_COMENTARIOS)
         for m in re.finditer(r"font-family:([^;}]*)", CSS_SEM_COMENTARIOS):
             valor = m.group(1).strip()
-            if valor.startswith("inherit") or valor.startswith('"Inter"'):
+            if valor.startswith("inherit") or valor.startswith('"Inter"') or valor == "var(--fonte-mono)":      # a letra de máquina da plaqueta (número de contrato e de patrimônio)
                 continue
             self.fail(f"font-family que não é a Inter nem 'inherit': {valor!r}")
 

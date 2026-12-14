@@ -21,11 +21,11 @@ CSS = (RAIZ / "app" / "static" / "css" / "style.css").read_text(encoding="utf-8"
 # quantos style="..." cada modelo tem HOJE; só pode descer (um modelo que não está aqui não pode ter nenhum)
 LIMITE_POR_MODELO = {
     "_excecao_estoque.html": 1, "_observacoes_do_contrato.html": 1, "base.html": 1, "calculadora.html": 12, "clientes_detalhe.html": 4, "clientes_lista.html": 1, "config.html": 7,
-    "config_atividade.html": 1, "dashboard.html": 11, "equipamento_unidade_detalhe.html": 12, "equipamentos_form.html": 3, "financeiro.html": 10,
+    "config_atividade.html": 1, "dashboard.html": 9, "equipamento_unidade_detalhe.html": 12, "equipamentos_form.html": 3, "financeiro.html": 10,
     "financeiro_pagamento.html": 2, "locacoes_detalhe.html": 13, "locacoes_lista.html": 1, "locacoes_relatorio_novo.html": 14, "manutencao_indicadores.html": 5, "manutencao_os_detalhe.html": 8,
     "manutencao_os_form.html": 7, "manutencao_painel.html": 1, "manutencao_plano_form.html": 1, "pendencias.html": 7, "relatorio_tabela.html": 3, "relatorios.html": 1,
 }
-LIMITE_TOTAL = 127
+LIMITE_TOTAL = 125
 NA_REGUA = {"0", "1px", "-1px", "4px", "-4px", "8px", "12px", "16px", "24px", "32px"}              # os 6 passos da régua (e o -4 px de duas margens negativas) e a linha fina de 1 px
 ESTILO = re.compile(r'style="([^"]*)"')
 # declarações que já têm peça pronta: um style feito só delas (fora o display:none, que o script liga e desliga) tem de usar a peça

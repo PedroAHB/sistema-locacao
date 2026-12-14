@@ -10,7 +10,7 @@
   <h2>{{ titulo }}</h2>
   {% if itens %}
   <div class="pizza-wrap">
-    <div class="pizza" style="background:{{ css }};"></div>
+    <div class="pizza" aria-hidden="true">{% for f in itens if f.valor %}<span style="width:{{ f.pct }}%; background:{{ f.cor }};"></span>{% endfor %}</div>
     <div class="pizza-legenda">
       {% for f in itens %}
       <div class="pizza-item">
@@ -44,7 +44,7 @@
 
 <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:24px; font-size:var(--fs-sm);">
   <div class="u-flex u-centro u-gap-2">
-    <span class="pill pill-ok">● Sistema ativo</span>
+    <span class="status-sistema">Sistema ativo</span>
     <span class="faint">outros computadores acessam em <a href="/config" class="mono">{{ endereco_rede }}</a></span>
   </div>
   <div class="u-flex u-centro u-gap-2">
@@ -82,7 +82,7 @@
 <li>
   <span class="agenda-quando mono">{{ c.quando }}</span>
   <span class="agenda-corpo">
-    <a href="/locacoes/{{ c.id }}"><strong>{{ c|numero_do_contrato }}</strong></a> · {{ c.cliente_nome or "—" }}
+    <a class="plaqueta" href="/locacoes/{{ c.id }}">{{ c|numero_do_contrato }}</a> {{ c.cliente_nome or "—" }}
     {% if c.mostrar_endereco %}<span class="faint agenda-detalhe">{{ c.endereco_evento }}</span>{% endif %}
     {% if c.itens %}<span class="faint agenda-detalhe">{{ c.itens }}</span>{% endif %}
   </span>
@@ -143,7 +143,7 @@
     <tbody>
     {% for p in contratos_pendentes_devolucao %}
       <tr>
-        <td><a href="/locacoes/{{ p.id }}">{{ p|numero_do_contrato }}</a></td>{# a ficha do contrato continua a um clique: o botão da direita vai direto para o formulário da devolução #}
+        <td><a class="plaqueta" href="/locacoes/{{ p.id }}">{{ p|numero_do_contrato }}</a></td>{# a ficha do contrato continua a um clique: o botão da direita vai direto para o formulário da devolução #}
         <td>{{ p.numero_relatorio or "—" }}</td>
         <td>{{ p.cliente_nome or "—" }}</td>
         <td><span class="pill {{ p.status_label[1] }}">{{ p.status_label[0] }}</span></td>
@@ -164,7 +164,7 @@
   <h2>Contratos por mês — últimos 12 meses</h2>
   <div class="trend-chart">
     {% for m in tendencia_mensal %}
-    <div class="trend-col">
+    <div class="trend-col{{ ' atual' if loop.last }}">
       <div class="trend-track">
         <div class="trend-bar" style="height:{{ (m.valor / max_tendencia * 100)|round(1) }}%;">
           {% if m.valor %}<span class="trend-value">{{ m.valor }}</span>{% endif %}
@@ -224,16 +224,14 @@
   <div class="card card-lista">
     <h2>Equipamentos mais alugados</h2>
     {% if top_equip %}
+      <div class="lista-barras">
       {% for r in top_equip %}
-      <div class="u-mb-2">
-        <div style="display:flex; justify-content:space-between; font-size:var(--fs-sm); margin-bottom:4px;">
-          <span>{{ r.nome }}</span><span class="mono muted">{{ r.c|milhar }}</span>
-        </div>
-        <div style="background:var(--surface-2); border-radius:4px; height:7px;">
-          <div style="background:var(--navy); width:{{ (r.c / max_equip * 100)|round(1) }}%; height:7px; border-radius:4px;"></div>
-        </div>
+      <div>
+        <div class="lista-barras-linha"><span>{{ r.nome }}</span><span class="mono muted">{{ r.c|milhar }}</span></div>
+        <div class="lista-barras-trilho"><span style="width:{{ (r.c / max_equip * 100)|round(1) }}%;"></span></div>
       </div>
       {% endfor %}
+      </div>
     {% else %}
       <p class="faint">Sem dados suficientes: o gráfico aparece depois dos primeiros contratos feitos no sistema.</p>
     {% endif %}

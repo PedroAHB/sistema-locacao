@@ -81,8 +81,9 @@ class TestEstadoAtivoDoBotao(unittest.TestCase):
         m = re.search(r"\.btn:active\{([^}]*)\}", self.css)
         self.assertIsNotNone(m, "falta a regra .btn:active{...}")
         prop = m.group(1)
-        self.assertIn("filter:brightness(", prop)
-        valor = float(re.search(r"brightness\(([\d.]+)\)", prop).group(1))
+        # (visual de 14/12/2026) o botão apertado encolhe um pouco, no lugar de escurecer
+        self.assertIn("transform:scale(", prop)
+        valor = float(re.search(r"scale\(([\d.]+)\)", prop).group(1))
         # "discreto": perto de 1 (não pode ficar quase preto nem sem efeito nenhum)
         self.assertTrue(0.85 <= valor < 1.0, f"brightness {valor} não parece um efeito discreto")
 

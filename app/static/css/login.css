@@ -1,17 +1,17 @@
   body.login-body{
     min-height:100vh; display:flex; align-items:center; justify-content:center;
-    background:linear-gradient(180deg, var(--brand-navy) 0%, var(--brand-navy-deep) 100%);
+    background:var(--bg);
     margin:0; padding:var(--sp-5);
   }
   .login-card{
-    background:var(--surface); border-radius:var(--r-lg); box-shadow:var(--shadow-card);
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-card);
     padding:var(--sp-6); width:100%; max-width:360px;
   }
   .login-logo{display:flex; justify-content:center; margin-bottom:var(--sp-4);}
-  .login-logo img{width:96px; height:96px; border-radius:16px; box-shadow:var(--shadow-card); display:block;}
-  .login-card h1{font-size:var(--fs-lg); text-align:center; margin-bottom:var(--sp-1);}
+  .login-logo img{width:56px; height:56px; border-radius:12px; display:block;}
+  .login-card h1{font-size:var(--fs-lg); font-weight:600; text-align:center; margin-bottom:var(--sp-1);}
   .login-card .sub{text-align:center; color:var(--text-muted); font-size:var(--fs-sm); margin-bottom:var(--sp-5);}
   .login-card .sub + .sub{margin-top:calc(var(--sp-3) * -1);}      /* o aviso de "voltar para a tela" fica colado na frase de cima */
   .login-card .field{margin-bottom:var(--sp-4); display:flex; flex-direction:column; gap:var(--sp-1);}
-  .login-card .field label{font-size:var(--fs-sm); font-weight:600; color:var(--text-muted);}
+  .login-card .field label{font-size:var(--fs-sm); font-weight:500; color:var(--text-muted);}
   .login-card button{width:100%; margin-top:var(--sp-2); padding:var(--sp-3);}

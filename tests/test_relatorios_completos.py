@@ -1009,7 +1009,7 @@ class TestTelaDocumentos(Servidor):
     def test_o_css_poe_o_icone_e_o_titulo_juntos_a_esquerda_e_a_tela_estreita_volta_para_uma_coluna(self):
         css = (Path(__file__).resolve().parent.parent / "app" / "static" / "css" / "style.css").read_text(encoding="utf-8")
         self.assertIn(".grid-3{display:grid; grid-template-columns:repeat(3,1fr);", css)
-        self.assertRegex(css, r"\.card-icone\{width:26px; height:26px; flex:none; color:var\(--navy\);\}")
+        self.assertRegex(css, r"\.card-icone\{width:24px; height:24px; flex:none; color:var\(--text-faint\);\}")
         self.assertRegex(css, r"\.card-titulo\{display:flex; align-items:center;")
         self.assertRegex(css, r"@media \(max-width:900px\)\s*\{[^}]*\.grid-2,\.grid-3,\.grid-4\{grid-template-columns:1fr;\}")
 

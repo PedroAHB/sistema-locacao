@@ -19,15 +19,17 @@ router = APIRouter()
 MESES_PT = ["", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
             "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
 
+# As cores dos gráficos de partes são variáveis do style.css (--st-*, --eq-*): cada uma tem um tom no tema claro e outro no escuro, e a tela só aplica o nome.
 CORES_STATUS = {
-    "andamento": "#2A3E7A", "devolvido_parcial": "#C9962B", "pendente": "#8A4B0B",
-    "encerrado": "#1D6B3B", "devolvido_danificado": "#7A3E9D", "nao_devolvido": "#A32B22",
-    "nao_aplicavel": "#6B7280",
+    "andamento": "var(--st-andamento)", "devolvido_parcial": "var(--st-parcial)", "pendente": "var(--st-pendente)",
+    "encerrado": "var(--st-encerrado)", "devolvido_danificado": "var(--st-danificado)", "nao_devolvido": "var(--st-nao-devolvido)",
+    "nao_aplicavel": "var(--st-nao-aplicavel)",
 }
 # ordem das fatias nas pizzas por situação: do que está em curso ao que já terminou
 ORDEM_STATUS = ["andamento", "pendente", "devolvido_parcial", "encerrado", "devolvido_danificado", "nao_devolvido", "nao_aplicavel"]
-PALETA_EQUIP = ["#08215C", "#7683A6", "#2A3E7A", "#1D6B3B", "#8A4B0B", "#A32B22", "#5B3A9C", "#0E7C86"]
-COR_OUTROS = "#9AA3BF"
+# peças por equipamento: o mais alugado no azul-marinho e os outros em degraus de cinza (não são categorias que precisem de cor própria)
+PALETA_EQUIP = [f"var(--eq-{i})" for i in range(1, 9)]
+COR_OUTROS = "var(--eq-outros)"
 
 
 NUM_MESES_TENDENCIA = 12

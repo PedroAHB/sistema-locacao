@@ -54,7 +54,7 @@ class TestOsNumerosNaoPioram(unittest.TestCase):
 
     def test_o_anel_de_foco_aparece_em_todo_fundo(self):
         self.assertEqual(CLARO["--foco"], "var(--navy)")
-        self.assertIn(".sidebar{--foco:var(--secundaria);}", CSS_SEM_ESPACO)
+        self.assertIn(".sidebar{--foco:var(--navy);}", CSS_SEM_ESPACO)      # a barra lateral tem o fundo dos cartões desde o visual de 14/12/2026
         self.assertIn(".sidebar-busca-resultados{--foco:var(--navy);}", CSS_SEM_ESPACO)
         for tema, tokens in (("claro", CLARO), ("escuro", ESCURO)):
             for fundo in ("--bg", "--surface", "--surface-2"):
@@ -77,7 +77,7 @@ class TestOsNumerosNaoPioram(unittest.TestCase):
         self.assertGreaterEqual(razao(CLARO["--text-faint"], CLARO["--surface"]), 3.7)             # hoje 3,77
 
     def test_a_busca_do_menu_mostra_o_anel_de_foco(self):
-        self.assertIn('.sidebar-busca input[type="search"]:focus{outline:2px solid var(--foco); outline-offset:0; border-color:var(--foco); background:rgba(255,255,255,.13);}', CSS_SEM_ESPACO)
+        self.assertIn('.sidebar-busca input[type="search"]:focus{outline:2px solid var(--foco); outline-offset:0; border-color:var(--foco); background:var(--surface);}', CSS_SEM_ESPACO)
 
 
 class TestORegistro(unittest.TestCase):

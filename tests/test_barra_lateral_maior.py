@@ -76,7 +76,7 @@ class TestEspacamentoHorizontalIntacto(unittest.TestCase):
 
     def test_campo_de_busca_mantem_o_padding_que_abre_espaco_para_a_lupa(self):
         self.assertIn("padding:var(--sp-2)var(--sp-3)var(--sp-2)var(--sp-6)", _regra('.sidebar-busca input[type="search"]'))
-        self.assertIn("left:10px", _regra(".sidebar-busca-icon"))
+        self.assertIn("left:12px", _regra(".sidebar-busca-icon"))
 
 
 class TestSemQuebraDeLinha(unittest.TestCase):
@@ -90,8 +90,9 @@ class TestSemQuebraDeLinha(unittest.TestCase):
 
 
 class TestPlaceholderDaBusca(unittest.TestCase):
-    def test_placeholder_com_60_por_cento_de_branco(self):
-        self.assertIn("color:rgba(255,255,255,.6)", _regra('.sidebar-busca input[type="search"]::placeholder'))
+    def test_placeholder_com_a_cor_dos_outros_campos(self):
+        # a barra lateral deixou de ser azul (visual de 14/12/2026): o texto de exemplo da busca é o mesmo dos outros campos
+        self.assertIn("color:var(--placeholder)", _regra('.sidebar-busca input[type="search"]::placeholder'))
 
 
 if __name__ == "__main__":

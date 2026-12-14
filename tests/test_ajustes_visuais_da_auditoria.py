@@ -98,7 +98,8 @@ class TestContrasteDosTokens(unittest.TestCase):
         """--text-faint (3,43:1 no tema claro) só pode colorir a setinha entre as etapas da ordem de serviço (uma figura: 3:1 basta). Texto de verdade usa --text-muted (4,5:1 ou mais)."""
         sem_comentarios = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
         usam = [seletor.strip() for seletor, corpo in re.findall(r"([^{}]+)\{([^{}]*)\}", sem_comentarios) if "var(--text-faint)" in corpo]
-        self.assertEqual(usam, [".os-seta"])
+        # (visual de 14/12/2026) além da setinha, os ícones do menu, a lupa da busca e o ícone dos cartões de Documentos: também são figuras (3:1 basta); texto nenhum
+        self.assertEqual(sorted(usam), sorted([".sidebar-busca-icon", ".nav-icon", ".card-icone", ".os-seta"]))
         for tema, tokens in (("claro", CLARO), ("escuro", ESCURO)):
             for fundo in ("--bg", "--surface"):
                 self.assertGreaterEqual(razao(_cor(tokens, "--text-faint"), _cor(tokens, fundo)), 3.0, f"{tema}: setinha sobre {fundo}")
@@ -107,7 +108,8 @@ class TestContrasteDosTokens(unittest.TestCase):
         # as cores do sistema: azul-marinho (principal) e cinza claro (secundária, sempre com texto azul-marinho fixo)
         self.assertIn(".btn-accent{background:var(--secundaria); color:var(--brand-navy); border-color:var(--secundaria-borda);}", CSS_SEM_ESPACO)
         self.assertIn(".btn-accent:hover{background:var(--secundaria-hover);}", CSS_SEM_ESPACO)
-        self.assertRegex(CSS_SEM_ESPACO, r"\.nav-badge\{[^}]*background:var\(--secundaria\); color:var\(--brand-navy\);")
+        # a contagem ao lado do item do menu deixou de ser um selo cinza claro com texto azul (visual de 14/12/2026): é um número discreto no cinza do texto
+        self.assertRegex(CSS_SEM_ESPACO, r"\.nav-badge\{[^}]*color:var\(--text-muted\);")
         for antiga in ("--" + "orange", "#f35" + "82b"):
             self.assertNotIn(antiga, CSS.lower())
 

@@ -80,7 +80,7 @@ class TestEstadosDeBotao(unittest.TestCase):
             self.assertIn(f"{seletor}:hover", self.css, f"falta hover em {seletor}")
 
     def test_active_e_disabled_continuam_compartilhados(self):
-        self.assertIn(".btn:active{filter:brightness(.92);}", self.css.replace(" ", ""))
+        self.assertIn(".btn:active{transform:scale(.98);}", self.css.replace(" ", ""))
         self.assertIn(".btn:disabled{opacity:.6;cursor:default;}", self.css.replace(" ", ""))
 
     def test_foco_do_btn_continua_no_grupo_compartilhado(self):

@@ -105,7 +105,7 @@ class TestEntrar(_Base):
         for (hash_salvo,) in self._sql("SELECT senha_hash FROM usuarios"):
             self.assertNotIn(SENHA_ADMIN, hash_salvo)
             self.assertNotIn(SENHA_OPERADOR, hash_salvo)
-            self.assertRegex(hash_salvo, r"^[0-9a-f]{32}:[0-9a-f]{64}$")
+            self.assertRegex(hash_salvo, r"^pbkdf2_sha256\$600000\$[0-9a-f]{32}\$[0-9a-f]{64}$")
 
     def test_a_sessao_guarda_so_o_hash_do_token(self):
         _, _, cookie = self._login("admin", SENHA_ADMIN)

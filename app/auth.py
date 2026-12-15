@@ -7,13 +7,15 @@ Quem sabe a senha a troca na tela "Minha conta" (trocar_senha); quem a esqueceu 
 import hashlib
 import math
 import secrets
+import sqlite3
 import time
 from collections import namedtuple
 
 from app.database import get_connection
 from app.relogio import TOLERANCIA_DO_RELOGIO_MINUTOS
 
-_ITERACOES = 200_000
+_ITERACOES = 600_000          # OWASP Password Storage Cheat Sheet para PBKDF2-HMAC-SHA256 (AUD-05 da auditoria de 08/12/2026)
+_ITERACOES_ANTIGAS = 200_000  # hash no formato antigo "sal:hash" (sem o número gravado): ainda vale e é regravado no novo na próxima entrada certa
 COOKIE_SESSAO = "locacao_sessao"
 DURACAO_SESSAO = 60 * 60 * 24 * 7  # segundos (uma semana) — vale também para o cookie (max_age)
 _TOLERANCIA_DO_RELOGIO = TOLERANCIA_DO_RELOGIO_MINUTOS * 60       # segundos: um login criado até 10 minutos "à frente" do relógio de agora ainda é de agora
@@ -58,17 +60,28 @@ def _registrar_sucesso(nome_usuario: str):
 def hash_senha(senha: str) -> str:
     salt = secrets.token_hex(16)
     h = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), bytes.fromhex(salt), _ITERACOES)
-    return f"{salt}:{h.hex()}"
+    return f"pbkdf2_sha256${_ITERACOES}${salt}${h.hex()}"
+
+
+def hash_desatualizado(hash_salvo: str) -> bool:
+    """O hash está no formato antigo ou com menos voltas que as de hoje (aí é regravado no login certo)."""
+    return not (hash_salvo or "").startswith(f"pbkdf2_sha256${_ITERACOES}$")
 
 
 # um "hash" de mentira (sal válido, resultado que nenhuma senha produz), só para gastar o mesmo tempo quando o usuário digitado não existe
-_HASH_SEM_USUARIO = "00112233445566778899aabbccddeeff:" + "0" * 64
+_HASH_SEM_USUARIO = f"pbkdf2_sha256${_ITERACOES}$00112233445566778899aabbccddeeff$" + "0" * 64
 
 
 def _confere_hash(senha: str, hash_salvo: str) -> bool:
     try:
-        salt, h_hex = hash_salvo.split(":")
-        h = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), bytes.fromhex(salt), _ITERACOES)
+        if hash_salvo.startswith("pbkdf2_sha256$"):
+            _, voltas, salt, h_hex = hash_salvo.split("$")
+            voltas = int(voltas)
+            if not 1 <= voltas <= _ITERACOES:      # um número gigante gravado no banco não pode travar o login
+                return False
+        else:
+            (salt, h_hex), voltas = hash_salvo.split(":"), _ITERACOES_ANTIGAS
+        h = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), bytes.fromhex(salt), voltas)
         return secrets.compare_digest(h.hex(), h_hex)
     except (ValueError, AttributeError):
         return False
@@ -97,6 +110,17 @@ def autenticar(nome_usuario: str, senha: str):
         _confere_hash(senha, _HASH_SEM_USUARIO)
     if row and _confere_hash(senha, row["senha_hash"]):
         _registrar_sucesso(nome_usuario)
+        if hash_desatualizado(row["senha_hash"]):
+            novo = hash_senha(senha)          # antes de abrir a gravação: a conta do PBKDF2 não segura o banco travado
+            try:
+                conn = get_connection()
+                try:
+                    conn.execute("UPDATE usuarios SET senha_hash=? WHERE nome_usuario=? AND senha_hash=?", (novo, row["nome_usuario"], row["senha_hash"]))
+                    conn.commit()
+                finally:
+                    conn.close()
+            except sqlite3.Error:
+                pass          # banco ocupado: a pessoa entra do mesmo jeito e o hash é regravado no próximo login
         return row["nome_usuario"]
     _registrar_falha(nome_usuario)
     return None

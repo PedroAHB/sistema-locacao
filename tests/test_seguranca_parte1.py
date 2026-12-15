@@ -253,7 +253,8 @@ class TestUsuarioQueNaoExisteGastaOMesmoTempo(unittest.TestCase):
         self.assertEqual(conferiu.call_count, 1)
 
     def test_o_hash_de_mentira_gasta_o_trabalho_de_verdade_e_nunca_confere(self):
-        salt, resultado = auth._HASH_SEM_USUARIO.split(":")
+        _, voltas, salt, resultado = auth._HASH_SEM_USUARIO.split("$")
+        self.assertEqual(int(voltas), auth._ITERACOES)          # o mesmo trabalho de um hash de verdade
         self.assertEqual((len(bytes.fromhex(salt)), len(bytes.fromhex(resultado))), (16, 32))
         for senha in ("", "0", "senha-so-de-teste-1", "x" * 200):
             self.assertFalse(auth._confere_hash(senha, auth._HASH_SEM_USUARIO))

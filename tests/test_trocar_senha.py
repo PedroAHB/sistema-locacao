@@ -117,7 +117,7 @@ class TestTrocar(_Base):
     def test_so_o_hash_fica_guardado(self):
         self._trocar(SENHA_ADMIN, NOVA)
         self.assertNotIn(NOVA, self._hash())
-        self.assertRegex(self._hash(), r"^[0-9a-f]{32}:[0-9a-f]{64}$")
+        self.assertRegex(self._hash(), r"^pbkdf2_sha256\$600000\$[0-9a-f]{32}\$[0-9a-f]{64}$")
 
     def test_a_outra_conta_nao_e_tocada(self):
         antes = self._hash("operador")

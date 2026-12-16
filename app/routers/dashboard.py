@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse
 from app import agenda, queda_do_sistema
 
 from app import manutencao as manut
-from app.backup import backup_atrasado, backups_com_data_do_futuro, ultimo_backup, AVISAR_BACKUP_VELHO_HORAS
+from app.backup import backup_atrasado, backups_com_data_do_futuro, copia_externa_atrasada, ultima_copia_externa, ultimo_backup, AVISAR_BACKUP_VELHO_HORAS, DIAS_COPIA_EXTERNA
 from app.database import get_connection
 from app.validacao import dias_desde
 from app.utils import (
@@ -305,7 +305,8 @@ def _situacao_do_backup():
     último velho demais, o Dashboard avisa em vermelho."""
     ultimo = ultimo_backup()      # só conta backup com data possível: o de data do futuro (relógio errado) não faz o painel dizer que está tudo em dia
     return {"ultimo_backup": ultimo.strftime("%d/%m/%Y às %H:%M") if ultimo else None, "backup_atrasado": backup_atrasado(),
-            "backup_aviso_horas": AVISAR_BACKUP_VELHO_HORAS, "backups_do_futuro": backups_com_data_do_futuro()}
+            "backup_aviso_horas": AVISAR_BACKUP_VELHO_HORAS, "backups_do_futuro": backups_com_data_do_futuro(),
+            "copia_externa_atrasada": copia_externa_atrasada(), "ultima_copia_externa": ultima_copia_externa(), "dias_copia_externa": DIAS_COPIA_EXTERNA}
 
 
 @router.get("/", response_class=HTMLResponse)

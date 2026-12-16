@@ -40,6 +40,14 @@
     mas o último pode ter se perdido. O que já estava salvo não foi afetado.
     <form method="post" action="/queda-do-sistema/entendi" class="u-mt-2"><button class="btn btn-ghost btn-sm" type="submit">Entendi</button></form>
   </div>
+</div>{% endif %}{% if copia_externa_atrasada %}
+{# AUD-15 da auditoria de 08/12/2026: os backups automáticos ficam neste computador; a cada 30 dias o painel pede uma cópia guardada fora dele #}
+<div class="flash warning" id="aviso-copia-externa" role="status">
+  <div class="u-cresce">
+    <strong>{% if ultima_copia_externa %}Faz mais de {{ dias_copia_externa }} dias que não sai uma cópia dos dados deste computador (a última foi em {{ ultima_copia_externa.strftime('%d/%m/%Y') }}).{% else %}Ainda não foi feita nenhuma cópia dos dados para fora deste computador.{% endif %}</strong>
+    Baixe uma cópia em Configurações e guarde num pendrive ou no Google Drive. Os backups automáticos ficam neste mesmo computador: se ele estragar ou for roubado, só essa cópia salva os contratos e os pagamentos.
+    <div class="u-mt-2"><a class="btn btn-ghost btn-sm" href="/config">Fazer a cópia agora</a></div>
+  </div>
 </div>{% endif %}
 
 <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:24px; font-size:var(--fs-sm);">

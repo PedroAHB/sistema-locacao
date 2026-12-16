@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
-from app.database import DB_PATH, DATA_DIR, SCHEMA_PATH, gravar_config, otimizar_banco
+from app.database import DB_PATH, DATA_DIR, SCHEMA_PATH, get_connection, gravar_config, otimizar_banco
 from app.relogio import TOLERANCIA_DO_RELOGIO_MINUTOS      # backup com data até 10 minutos à frente do relógio ainda é "de agora" (a mesma tolerância do login e da faixa de aviso)
 from app.versao import versao_do_sistema
 
@@ -420,6 +420,39 @@ def backup_atrasado(limite_horas=None):
     Dashboard mostra em vermelho."""
     idade = idade_do_ultimo_backup()
     return idade is None or idade > timedelta(hours=limite_horas or AVISAR_BACKUP_VELHO_HORAS)
+
+
+# Cópia FORA deste computador (AUD-15 da auditoria de 08/12/2026): os backups automáticos ficam no mesmo disco do sistema e se perdem junto com ele.
+# Baixar um backup ou copiá-lo para um pendrive marca a data; passados DIAS_COPIA_EXTERNA dias, o Dashboard pede uma cópia nova (pendrive ou Google Drive).
+DIAS_COPIA_EXTERNA = 30
+CHAVE_COPIA_EXTERNA = "copia_externa_ultima"          # data (AAAA-MM-DD) da última cópia levada para fora, guardada em config
+_CHAVE_COPIA_PARA_PASTA = "copia_backup_ultima"       # "dd/mm/aaaa hh:mm" da cópia para pendrive (app/routers/config.py), de antes desta chave existir
+
+
+def marcar_copia_externa(conn):
+    """Grava hoje como a data da última cópia externa. Sem commit: quem chama fecha a gravação."""
+    gravar_config(conn, CHAVE_COPIA_EXTERNA, datetime.now().date().isoformat())
+
+
+def ultima_copia_externa():
+    """A data (date) da última cópia levada para fora deste computador, ou None se nunca houve."""
+    conn = get_connection()
+    try:
+        linhas = dict(conn.execute("SELECT chave, valor FROM config WHERE chave IN (?, ?)", (CHAVE_COPIA_EXTERNA, _CHAVE_COPIA_PARA_PASTA)).fetchall())
+    finally:
+        conn.close()
+    for chave, formato in ((CHAVE_COPIA_EXTERNA, "%Y-%m-%d"), (_CHAVE_COPIA_PARA_PASTA, "%d/%m/%Y %H:%M")):
+        try:
+            return datetime.strptime(linhas[chave], formato).date()
+        except (KeyError, TypeError, ValueError):
+            continue
+    return None
+
+
+def copia_externa_atrasada():
+    """True quando nunca houve cópia externa ou a última tem mais de DIAS_COPIA_EXTERNA dias."""
+    ultima = ultima_copia_externa()
+    return ultima is None or (datetime.now().date() - ultima).days > DIAS_COPIA_EXTERNA
 
 
 def rodada_de_backup(esperar=None):

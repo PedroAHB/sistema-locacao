@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, FileResponse
 
 from app.backup import (
     BACKUP_DIR, MANTER_DIAS, INTERVALO_PERIODICO_HORAS, criar_backup, arquivo_integro, conferir_selo, copiar_extras_para_pasta, copiar_para_pasta, gravar_no_disco,
-    mesma_unidade_do_sistema, objetos_de_fora_do_esquema, servico_de_sincronizacao_da_pasta,
+    marcar_copia_externa, mesma_unidade_do_sistema, objetos_de_fora_do_esquema, servico_de_sincronizacao_da_pasta,
 )
 from app.database import get_connection, atualizar_esquema_do_arquivo, ler_acessos_do_banco, DB_PATH, DATA_DIR
 from app.utils import base_ctx, redirect_msg, endereco_rede_local, filtrar_atividade, intervalo_periodo, ler_atividade_recente
@@ -154,6 +154,7 @@ def exportar_banco(request: Request = None):
         logger.error("[ATIVIDADE] Exportação de backup falhou (%s): %s", type(erro).__name__, erro)
         return redirect_msg("/config", MENSAGEM_BACKUP_FALHOU.format(detalhe=erro), "danger")
     logger.warning("[ATIVIDADE] Cópia completa do banco exportada para levar a outro computador por %s: %s.", _usuario(request), destino.name)
+    _marcar_copia_externa()
     return FileResponse(destino, filename=destino.name, media_type="application/octet-stream")
 
 
@@ -187,6 +188,8 @@ def copiar_backup_para_pasta(request: Request, pasta: str = Form("")):
     conn = get_connection()
     for chave, valor in ((CHAVE_PASTA_DA_COPIA, str(pasta)), (CHAVE_DATA_DA_COPIA, agora)):
         conn.execute("INSERT INTO config (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor", (chave, valor))
+    if not mesma_unidade_do_sistema(destino):          # no mesmo disco do sistema não protege: o aviso dos 30 dias continua
+        marcar_copia_externa(conn)
     conn.commit()
     conn.close()
     extras = copiar_extras_para_pasta(destino)          # o programa (ZIP) e o roteiro COMO RECUPERAR.txt: com o backup, dá para recuperar tudo sozinho
@@ -198,6 +201,19 @@ def copiar_backup_para_pasta(request: Request, pasta: str = Form("")):
             f"Backup copiado para {copiado}, mas essa pasta está no mesmo disco do sistema: se este computador for perdido, a cópia vai junto. "
             f"Para proteger de verdade, use um pendrive ou HD externo.{complemento}", "warning")
     return redirect_msg("/config", f"Backup copiado e conferido em {copiado}.{complemento}")
+
+
+def _marcar_copia_externa():
+    """Quem baixou um backup leva a cópia para fora (o aviso do Dashboard pede pendrive ou Google Drive): conta como cópia externa. Nunca atrapalha o download."""
+    try:
+        conn = get_connection()
+        try:
+            marcar_copia_externa(conn)
+            conn.commit()
+        finally:
+            conn.close()
+    except sqlite3.Error as erro:
+        logger.error("[ATIVIDADE] Não foi possível anotar a data da cópia baixada (%s): %s", type(erro).__name__, erro)
 
 
 @router.get("/pecas", response_class=HTMLResponse)
@@ -215,6 +231,7 @@ def baixar_backup(nome: str, request: Request = None):
     if caminho.parent.resolve() != BACKUP_DIR.resolve() or caminho.suffix != ".db" or not caminho.is_file():
         return redirect_msg("/config", "Arquivo de backup não encontrado.", "danger")
     logger.warning("[ATIVIDADE] Backup baixado por %s: %s.", _usuario(request), caminho.name)
+    _marcar_copia_externa()
     return FileResponse(caminho, filename=caminho.name, media_type="application/octet-stream")
 
 

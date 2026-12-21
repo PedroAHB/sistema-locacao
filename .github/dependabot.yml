@@ -1,0 +1,18 @@
+# Dependabot: confere toda semana se as bibliotecas do sistema (requirements.txt e
+# requirements-lock.txt) tem versao nova ou falha de seguranca conhecida e abre um
+# pedido de atualizacao (pull request) no GitHub. Nada e instalado sozinho: a
+# atualizacao so entra no sistema depois de aprovada e testada.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "08:00"
+      timezone: "America/Sao_Paulo"
+    open-pull-requests-limit: 5
+    # Junta as atualizacoes comuns da semana num pedido so; as de seguranca vem a parte.
+    groups:
+      bibliotecas:
+        patterns: ["*"]

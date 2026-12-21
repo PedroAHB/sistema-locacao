@@ -100,7 +100,7 @@ trás das cenas (o usuário nunca vai precisar mexer nele diretamente).
 **Como instalar o Python:**
 
 1. Acesse **[python.org/downloads](https://www.python.org/downloads/)** no navegador;
-2. Baixe o **Python 3.12** (é a versão com que o sistema foi testado; uma mais nova pode não ter ainda todas as peças prontas);
+2. Baixe o **Python 3.15** (é a versão com que o sistema foi testado; uma 3.15 mais nova também serve);
 3. Abra o arquivo baixado;
 4. **Muito importante:** na primeira tela da instalação, marque a caixinha que diz
    **"Add python.exe to PATH"** (ela costuma ficar embaixo, perto do botão de instalar).
@@ -1823,7 +1823,13 @@ mude as duas listas e rode a suíte inteira e o retrato (seção abaixo) antes d
 **Trocar as bibliotecas sem parar o sistema por muito tempo** (foi assim em 06/10/2026, fastapi 0.133 → 0.142, starlette 1.0 → 1.7, uvicorn 0.34 → 0.54): crie um ambiente novo ao lado
 (`python -m venv .venv_nova` e `.venv_nova\Scripts\python -m pip install -r requirements-lock.txt`), prove com ele (suíte inteira, retrato com `--python-depois` apontando para o
 `python.exe` do ambiente novo, e o roteiro de requisições malformadas, `python tools/retrato/fuzz.py --codigo . --saida ARQUIVO.json` rodado com o python de cada ambiente e depois `--comparar ANTES DEPOIS`) e só então, de uma vez: feche o sistema, renomeie `.venv` para `.venv_anterior` e `.venv_nova`
-para `.venv`, e abra de novo. Se algo der errado, o caminho de volta é renomear de volta (o `.venv_anterior` fica guardado alguns dias). **Não use `app.routes` para listar as rotas**:
+para `.venv`, e abra de novo. Se algo der errado, o caminho de volta é renomear de volta (o `.venv_anterior` fica guardado alguns dias).
+**Trocar a versão do Python** é o mesmo caminho, criando o `.venv_nova` com o `python.exe` novo (foi assim em 21/12/2026: Python 3.12.10 → 3.15.3, junto com fastapi 0.142 → 0.168,
+starlette 1.7 → 1.11 e uvicorn 0.54 → 0.58, porque o pydantic_core antigo não tem versão para o 3.15). O Python antigo fica instalado enquanto o `.venv_anterior` existir: é dele
+que o ambiente antigo depende. Rode os roteiros de requisições malformadas um de cada vez e com alguns minutos entre eles: cada um abre mais de 5 mil conexões e o Windows só tem
+16 mil portas, que ficam presas 2 minutos depois de usadas (pedido sem resposta aparece como status 0 na comparação). O Dependabot (`.github/dependabot.yml`) abre toda segunda
+um pedido no GitHub com as versões novas das peças; trate esse pedido como qualquer troca de biblioteca (ambiente novo, suíte, retrato e roteiro) antes de aceitar.
+**Não use `app.routes` para listar as rotas**:
 a partir do FastAPI 0.142 o `include_router` guarda um `_IncludedRouter` e `app.routes` mostra quase nada; use `rotas_planas` (`tools/retrato/ajuda.py`, ou `tests/ajuda_rotas.py` nos testes). `run.py` aceita `--sem-navegador` (não abre o navegador) e a variável de ambiente
 `LOCACAO_PORTA` troca a porta (padrão 8740); `LOCACAO_DADOS` aponta outra pasta de dados (é o que os testes usam).
 

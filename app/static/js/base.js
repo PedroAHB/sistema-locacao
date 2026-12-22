@@ -359,14 +359,22 @@
 
   // ao sair de um campo que o navegador já considera inválido (:user-invalid, o mesmo estado que
   // pinta a borda de vermelho), a mensagem aparece junto — sem isso a borda ficaria vermelha
-  // sem dizer o motivo
+  // sem dizer o motivo. Com o mouse apertado ela espera ele soltar: aparecendo antes, empurrava para
+  // baixo o que estava sendo clicado (o nome na lista de clientes) e o clique se perdia
+  var mouseApertado = false;
+  document.addEventListener('mousedown', function(){ mouseApertado = true; }, true);
+  document.addEventListener('mouseup', function(){ mouseApertado = false; }, true);
   document.addEventListener('focusout', function(ev){
     var el = ev.target;
     if(!eCampo(el)) return;
-    setTimeout(function(){
-      if(el.validity.valid){ limpar(el); return; }
-      try { if(el.matches(':user-invalid')) mostrar(el); } catch(e) {}
-    }, 0);
+    function conferir(){
+      setTimeout(function(){
+        if(el.validity.valid){ limpar(el); return; }
+        try { if(el.matches(':user-invalid')) mostrar(el); } catch(e) {}
+      }, 0);
+    }
+    if(mouseApertado) document.addEventListener('mouseup', conferir, {capture: true, once: true});
+    else conferir();
   });
 })();
 

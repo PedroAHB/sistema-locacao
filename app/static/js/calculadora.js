@@ -151,7 +151,7 @@ function recalcular(){
   const frete = parseFloat(document.getElementById("frete").value) || 0;
   const total = Math.round((subtotal + acessorios - desconto + acrescimo + frete) * 100) / 100;
   document.getElementById("v-subtotal").textContent = moeda(subtotal);
-  document.getElementById("v-total").textContent = moeda(total);
+  document.getElementById("v-total").textContent = document.getElementById("barra-total").textContent = moeda(total);
   if(VALOR_ATUAL !== null){
     const dif = Math.round((total - VALOR_ATUAL) * 100) / 100;
     document.getElementById("v-atual").textContent = moeda(VALOR_ATUAL);
@@ -372,9 +372,23 @@ function ajustarExcecao(clienteId){
   blocoExcecao.querySelectorAll("input").forEach(el => el.disabled = !mesmo);
 }
 
+// UI-11: ninguém com esse nome. O cadastro abre em outra aba e o contrato começado fica como está; na volta a esta aba a busca é refeita sozinha
+function oferecerCadastro(){
+  resultadosDiv.innerHTML = '<div class="cliente-novo" id="cliente-novo"><span>Nenhum cliente encontrado.</span> <a class="btn btn-accent btn-sm" href="/clientes/novo" target="_blank" rel="noopener">Cadastrar cliente novo</a>'
+    + '<span class="faint">Abre em outra aba. Este contrato continua aqui como está.</span></div>';
+}
+function refazerBusca(){
+  if(!document.hidden && document.getElementById("cliente-novo")) buscarClientes();
+}
+document.addEventListener("visibilitychange", refazerBusca);      // voltou de outra aba
+window.addEventListener("focus", refazerBusca);                   // voltou de outra janela
+
 buscaInput.addEventListener("input", () => {
   clienteIdInput.value = "";
   sincronizarCliente();
+  buscarClientes();
+});
+function buscarClientes(){
   clearTimeout(buscaTimeout);
   const termo = buscaInput.value.trim();
   if(termo.length < 2){ resultadosDiv.innerHTML = ""; return; }
@@ -382,7 +396,7 @@ buscaInput.addEventListener("input", () => {
     const resp = await fetch("/clientes/buscar.json?q=" + encodeURIComponent(termo));
     const dados = await resp.json();
     resultadosDiv.innerHTML = "";
-    if(!dados.length) return;
+    if(!dados.length){ oferecerCadastro(); return; }
     const box = document.createElement("div");
     box.style.cssText = "position:absolute; top:2px; left:0; right:0; background:var(--surface); border:1px solid var(--border); border-radius:var(--r-md); box-shadow:var(--shadow-pop); z-index:10; max-height:220px; overflow-y:auto;";
     dados.forEach(c => {
@@ -403,7 +417,7 @@ buscaInput.addEventListener("input", () => {
     });
     resultadosDiv.appendChild(box);
   }, 250);
-});
+}
 
 // se o servidor recusar o envio, base.html devolve o que estava preenchido (ver "Manter o que foi
 // digitado"): aqui a página cria as linhas de item que faltarem e refaz as contas

@@ -26,7 +26,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 MODELO = (RAIZ / "app" / "templates" / "config_pecas.html").read_text(encoding="utf-8")
 CSS = (RAIZ / "app" / "static" / "css" / "style.css").read_text(encoding="utf-8")
 README = (RAIZ / "README.md").read_text(encoding="utf-8")
-CARTOES = ("como-usar", "botoes", "campos", "etiquetas", "avisos", "janela", "transparencia", "cartao", "indicadores", "tabelas", "pecas-pequenas", "medidas", "palavras")
+CARTOES = ("como-usar", "botoes", "campos", "etiquetas", "avisos", "janela", "barra-de-salvar", "transparencia", "cartao", "indicadores", "tabelas", "pecas-pequenas", "medidas", "palavras")
 
 
 def _classes_citadas():

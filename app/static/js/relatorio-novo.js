@@ -344,3 +344,17 @@ formRelatorio.addEventListener('locacao:restaurado', function(){
   recalcularAcessoriosDaRemessa();
   agendarSimulacao();
 });
+
+// UI-10: o resumo da barra de salvar (o tipo e quantas peças este relatório leva). As linhas novas e os acessórios só contam na remessa, o único tipo em que o servidor os lê
+function atualizarResumoDaBarra(){
+  const soma = function(campos){ return Array.from(document.querySelectorAll(campos)).reduce(function(total, c){ return total + Math.max(parseInt(c.value) || 0, 0); }, 0); };
+  const remessa = selTipo.value === 'remessa';
+  const pecas = soma('#tabela-itens tbody input[name="quantidade"]') + (remessa ? soma('#linhas-novos .ln-qtd') : 0);
+  const acessorios = remessa ? soma('#linhas-acessorios .a-qtd') : 0;
+  const tipo = document.createElement('strong');
+  tipo.textContent = selTipo.selectedOptions[0].textContent;
+  document.getElementById('resumo-da-barra').replaceChildren(tipo, ' · ' + pecas + (pecas === 1 ? ' peça' : ' peças') + (acessorios ? ' · ' + acessorios + (acessorios === 1 ? ' acessório' : ' acessórios') : ''));
+}
+// click: acrescentar e tirar linha
+['input', 'change', 'click', 'locacao:restaurado'].forEach(function(evento){ formRelatorio.addEventListener(evento, atualizarResumoDaBarra); });
+atualizarResumoDaBarra();

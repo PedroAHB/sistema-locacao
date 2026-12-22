@@ -112,9 +112,20 @@
     Se a ação é cancelar alguma coisa, o botão neutro vira "Voltar". Num script use <code>perguntar(texto)</code> ou, para um recado só com o botão Entendi, <code>avisar(texto)</code>; nunca o <code>confirm</code> do navegador.</p>
 </div>
 
+<div class="card" id="barra-de-salvar">
+  <h2>Barra de salvar</h2>
+  <p class="faint u-mt-0 u-mb-3"><code>.barra-acoes</code>: o fim de um formulário mais alto que a tela (contrato, relatório, ordem de serviço, Registrar pagamento). Fica presa embaixo da tela até o fim do formulário
+    aparecer; por isso o botão que grava está sempre à vista. Num formulário curto use só <code>.page-actions</code>.</p>
+  <div class="barra-acoes">
+    <div class="barra-resumo"><strong>Devolução total</strong> · 20 peças</div>
+    <div class="page-actions"><button type="button" class="btn btn-primary">Salvar relatório</button><button type="button" class="btn btn-ghost">Cancelar</button></div>
+  </div>
+  <p class="faint u-mt-3 u-mb-0">À esquerda vai um resumo curto (<code>.barra-resumo</code>): o total, ou o tipo e as peças, sempre igual ao que a tela mostra.</p>
+</div>
+
 <div class="card" id="transparencia">
   <h2>Transparência</h2>
-  <p class="u-m0">Só no que flutua sobre a tela (o menu Exportar e o resultado da busca do menu), com <code>--vidro</code> e <code>--desfoque</code>, e de leve no botão neutro (<code>--neutro</code>). É 86% sólida, o mínimo para a
+  <p class="u-m0">Só no que flutua sobre a tela (o menu Exportar, o resultado da busca do menu, o cabeçalho fixo e a barra de salvar), com <code>--vidro</code> e <code>--desfoque</code>, e de leve no botão neutro (<code>--neutro</code>). É 86% sólida, o mínimo para a
     letra cinza continuar legível. Botão que grava, campo, tabela, cartão, aviso e barra lateral são sempre sólidos. No papel, no alto contraste, num navegador antigo e para quem desligou os efeitos de transparência do
     Windows, tudo fica sólido.</p>
 </div>

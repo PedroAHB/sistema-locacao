@@ -11,6 +11,9 @@
   </div>
 </div>
 
+{# UI-10: o formulário abraça os cartões todos, e não só o último, para a barra de salvar ficar à vista desde o alto da tela #}
+<form method="post" action="/financeiro/{{ tipo }}/{{ conta.id }}/pagamento">
+<input type="hidden" name="versao" value="{{ versao }}">
 <div class="card form-medio">
   <h2>{{ "De onde vem esta conta" if do_contrato else "Esta conta" }}</h2>
   {% if composicao %}
@@ -59,8 +62,7 @@
 
 <div class="card form-medio">
   <h2>Pagamento</h2>
-  <form method="post" action="/financeiro/{{ tipo }}/{{ conta.id }}/pagamento" class="form-grid">
-    <input type="hidden" name="versao" value="{{ versao }}">
+  <div class="form-grid">
     <div class="field">
       <div class="rotulo-com-ajuda">
         <label>Valor pago (R$) <span class="req">obrigatório</span></label>
@@ -80,12 +82,16 @@
       <label for="input-data-hora">Data e hora do pagamento <span class="req">obrigatório</span></label>
       <input type="datetime-local" name="data_hora" id="input-data-hora" required>
     </div>
-    <div class="field span-2 u-flex u-gap-2">
-      <button class="btn btn-primary" type="submit">Confirmar pagamento</button>
-      <a class="btn btn-ghost" href="/financeiro?tab={{ tipo }}">Cancelar</a>
-    </div>
-  </form>
+  </div>
 </div>
+<div class="barra-acoes form-medio">
+  <div class="barra-resumo">Falta {{ "receber" if tipo == 'receber' else "pagar" }} desta conta <strong>{{ saldo|moeda }}</strong></div>
+  <div class="page-actions">
+    <button class="btn btn-primary" type="submit">Confirmar pagamento</button>
+    <a class="btn btn-ghost" href="/financeiro?tab={{ tipo }}">Cancelar</a>
+  </div>
+</div>
+</form>
 
 <script src="/static/js/financeiro-pagamento.js"></script>
 {% endblock %}

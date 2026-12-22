@@ -38,9 +38,9 @@ class TestAReservaSolida(unittest.TestCase):
         self.assertLess(suporte, saida, "a volta ao sólido tem de vir depois, para vencer")
 
     def test_quem_usa_o_vidro(self):
-        self.assertEqual(_regras_com("--vidro"), [".menu-exportar-lista", ".sidebar-busca-resultados"])
+        self.assertEqual(_regras_com("--vidro"), [".barra-acoes", ".menu-exportar-lista", ".sidebar-busca-resultados"])
         self.assertEqual(_regras_com("--vidro-fundo"), [".page-head:has(> .page-actions)::before"])
-        self.assertEqual(_regras_com("--desfoque"), [".menu-exportar-lista", ".page-head:has(> .page-actions)::before", ".sidebar-busca-resultados"])
+        self.assertEqual(_regras_com("--desfoque"), [".barra-acoes", ".menu-exportar-lista", ".page-head:has(> .page-actions)::before", ".sidebar-busca-resultados"])
         self.assertEqual(_regras_com("--neutro"), [".btn-ghost", ".btn-ghost:disabled:hover"])
 
     def test_o_fundo_da_janela_de_pergunta_tambem_tem_reserva(self):

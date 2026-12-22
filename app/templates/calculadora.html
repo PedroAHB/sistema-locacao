@@ -121,9 +121,12 @@
     <textarea id="campo-observacoes" name="observacoes" maxlength="{{ limite_do_campo('observacoes') }}" placeholder="opcional: anotações avulsas deste contrato (até 500 caracteres)">{{ (locacao.observacoes or '') if locacao else '' }}</textarea>
   </div>
 
-  <div class="page-actions u-mt-4 u-centro">
+  <div class="barra-acoes">
+    <div class="barra-resumo">Total <strong id="barra-total">R$ 0,00</strong></div>
+    <div class="page-actions">
     <button class="btn btn-primary" type="submit">{{ "Salvar alterações" if locacao else "Gerar contrato" }}</button>
     {% if locacao %}<a class="btn btn-ghost" href="/locacoes/{{ locacao.id }}">Cancelar</a>{% endif %}
+    </div>
   </div>
 </form>
 

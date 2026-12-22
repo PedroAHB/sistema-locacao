@@ -62,7 +62,7 @@ class TestAFolhaDeImpressao(unittest.TestCase):
 
     def test_o_que_nao_e_conteudo_nao_sai_no_papel(self):
         """Menu, link de pular, faixas de aviso, botões, filtros, abas, menu de exportar e a dica "?" ficam de fora."""
-        for seletor in (".sidebar", ".pular-conteudo", "main > .flash", ".faixa-relogio", ".page-actions", ".filter-bar", ".menu-exportar", ".ajuda", ".btn", "button", "summary.btn", ".so-na-tela", "#cabecalho-da-empresa"):          # summary.btn: o "Filtrar por ano" e o "Mais opções" da Fila (uma regra mais específica os mantinha visíveis)
+        for seletor in (".sidebar", ".pular-conteudo", "main > .flash", ".faixa-relogio", ".page-actions", ".barra-acoes", ".filter-bar", ".menu-exportar", ".ajuda", ".btn", "button", "summary.btn", ".so-na-tela", "#cabecalho-da-empresa"):          # summary.btn: o "Filtrar por ano" e o "Mais opções" da Fila (uma regra mais específica os mantinha visíveis)
             corpo = regra_que_tem(PAPEL, seletor)
             self.assertIsNotNone(corpo, f"{seletor} não tem regra de impressão")
             self.assertIn("display:none", corpo, seletor)

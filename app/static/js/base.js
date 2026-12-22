@@ -445,6 +445,9 @@
       if(alvo) aplicar(alvo, campo);
     });
     form.dispatchEvent(new CustomEvent('locacao:restaurado'));
+    // formulário recolhido (Ajustar à mão, Renovar): abre, senão a pessoa lê a recusa e não acha o que corrigir
+    var recolhido = form.closest('details');
+    if(recolhido) recolhido.open = true;
   }
   restaurar();
 })();

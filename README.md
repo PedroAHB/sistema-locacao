@@ -430,7 +430,10 @@ busca, o aviso conta só os inativos que combinam com ela; sem nenhum inativo de
    nenhuma devolução cobra menos que zero. Se a devolução que leva o desconto cobra menos que ele (por exemplo, o 1º item é
    cortesia, ou é barato e voltou cedo), o que não coube abate as outras devoluções do contrato — primeiro as seguintes, depois
    as anteriores — e o cliente tem o desconto combinado inteiro sempre que o contrato cobra o bastante;
-8. Clique em **"Gerar contrato"**.
+8. Clique em **"Gerar contrato"**. O botão e o total ficam sempre à vista, numa barra embaixo da tela.
+
+**O cliente ainda não tem cadastro?** Quando a busca não acha ninguém, aparece **"Cadastrar cliente novo"**, que abre o cadastro em outra aba. O contrato começado fica como está: salve o
+cliente, volte à aba do contrato e escolha o nome na lista (a busca é refeita sozinha).
 
 **Entrega ou cliente retira?** Depois do endereço da obra existe o campo **Entrega ou cliente retira?**, com três opções: **Não informado**, **Entregamos na obra** (a loja leva o equipamento e o recolhe; é a opção que já vem marcada num contrato novo) e **Cliente retira na loja**. Ele é opcional e **só serve para o quadro "Hoje e amanhã" do Dashboard** (veja 4.1) separar quem leva e quem busca: **não muda valor, estoque nem prazo**. Dá para trocar a escolha ao editar o contrato.
 
@@ -495,7 +498,7 @@ Dashboard, ficha do cliente e tela do contrato):
   cada relatório marcado) e na ficha do cliente. Corrigir o relatório e tirar a marca devolve o contrato a "Devolvido";
 - **Não devolvido** (vermelho) — o contrato foi encerrado à mão com equipamento ainda com o cliente;
 - **Não aplicável** (cinza) — ajuste **manual**, como o do pagamento: use quando alguma informação do contrato se perdeu ou há dúvida sobre ele
-  (na tela do contrato, em **Situação → Ajuste manual da situação do contrato**; vale para contrato do sistema e antigo). O contrato sai dos
+  (na tela do contrato, em **Situação → Ajustar à mão → Ajuste manual da situação do contrato**; vale para contrato do sistema e antigo). O contrato sai dos
   **avisos de atraso** (Devoluções vencidas, "Hoje e amanhã" e a lista de pendentes do Dashboard), mas o equipamento que os relatórios mostram
   com o cliente continua em **Equipamentos em campo** e no estoque. Enquanto estiver assim, o botão "Marcar como não devolvido" fica de fora;
   **Automático** volta a calcular a situação pelos prazos e pelos relatórios.
@@ -523,7 +526,8 @@ pagamentos. Contratos antigos, vindos da planilha, continuam com a situação qu
 Tudo o que acontece com o equipamento depois que o contrato começa vira um **relatório** do
 contrato. Um contrato pode ter quantos relatórios precisar:
 
-1. Abra o contrato (4.5) e, no quadro **Saldo de equipamentos**, clique em **"+ Novo relatório"**;
+1. Abra o contrato (4.5) e, no alto da tela, clique em **"+ Novo relatório"**. Se o cliente está devolvendo o que levou, use **"Registrar devolução"**, ao lado: é a mesma tela, já em
+   Devolução total e com as quantidades preenchidas (o botão só aparece enquanto há equipamento com o cliente);
 2. Escolha o **Tipo**: **Remessa** (mais equipamento), **Devolução parcial**, **Devolução total**,
    **Troca parcial**, **Troca total** ou **Assistência técnica**;
 3. Digite o **número do relatório**, a data/hora e quem conferiu, e preencha a **quantidade** de cada
@@ -1690,12 +1694,17 @@ formulário; `tests/test_edicao_simultanea.py` recusa uma rota `.../editar` sem 
   tem altura própria. `tests/test_alturas_de_campos_e_botoes.py` confere o CSS.
 - **Botão trabalhando e botão desligado** (22/12/2026): enquanto grava, o botão mostra um giro e fica **do mesmo tamanho** (o texto vira "Salvando..." só para o leitor de tela); Buscar e os filtros mostram o mesmo giro,
   sem travar. Quem liga e desliga é o `base.js` (`aria-busy`). Botão desligado não muda de cor com o mouse. `tests/test_estado_de_carregamento.py` e `tests/test_scripts_das_telas.py` travam.
-- **Transparência média, com reserva sólida** (escolha do dono em 22/12/2026): 86% sólido, só no que flutua (menu Exportar, resultado da busca do menu e cabeçalho fixo; `--vidro`, `--vidro-fundo` e `--desfoque`), e de leve no botão neutro (`--neutro`).
+- **Transparência média, com reserva sólida** (escolha do dono em 22/12/2026): 86% sólido, só no que flutua (menu Exportar, resultado da busca do menu, cabeçalho fixo e barra de salvar; `--vidro`, `--vidro-fundo` e `--desfoque`), e de leve no botão neutro (`--neutro`).
   Tudo volta a ser sólido no papel, no alto contraste, com os efeitos de transparência do Windows desligados e num navegador sem suporte. Botão que grava, campo, tabela, cartão, aviso e barra lateral
   nunca são transparentes. `tests/test_transparencia_com_reserva.py` trava e mede o contraste do texto no pior caso.
 - **Menu e cabeçalho fixos** (22/12/2026): só o miolo do menu rola (`.nav-itens`); a busca e **Minha conta** e **Sair** ficam sempre à vista. No celular o menu aberto cobre a tela, os itens têm 44 px e a página
   de trás fica parada e fora do alcance do Tab (`inert`, no `base.js`). No computador o cabeçalho **que tem botões** (`.page-head` com `.page-actions` dentro) acompanha a rolagem; sem botão, no celular, em
   janela com menos de 600 px de altura e no papel ele rola com a página. `tests/test_moldura_do_sistema.py` trava.
+- **Barra de salvar** (22/12/2026): nos quatro formulários longos (contrato, relatório, ordem de serviço e Registrar pagamento) o botão que grava mora em `.barra-acoes`, com um resumo curto ao lado
+  (`.barra-resumo`: o total, ou o tipo e as peças). Ela fica presa embaixo da tela até o fim do formulário aparecer. Com menos de 480 px de altura (celular deitado, teclado aberto) e no papel ela não se
+  prende. O campo em foco e a mensagem de erro dele nunca param atrás dela. `tests/test_contrato_no_balcao.py` trava.
+- **Ficha do contrato** (22/12/2026): "+ Novo relatório" e "Registrar devolução" ficam no cabeçalho, com o endereço da obra. A coluna "Descrição original" só aparece quando algum item tem descrição
+  diferente do nome no catálogo; "Dados originais preservados" só no contrato que veio da planilha; os ajustes manuais da situação ficam em "Ajustar à mão", que já vem aberto se há um ajuste valendo.
 - **Cor dos botões**: **azul** (`btn-primary`) em todo botão que **grava** um formulário, ao criar ou ao editar (Salvar, Gerar contrato, Salvar relatório, Abrir ordem de serviço, Lançar,
   Confirmar pagamento…), e também em Buscar, Filtrar e Entrar; **cinza claro** (`btn-accent`, texto azul-marinho) só para **abrir ou começar algo novo**: o link "+ Novo cliente", "+ Novo contrato", "+ Nova ordem
   de serviço"… que leva a uma tela de cadastro, e o botão que só acrescenta uma linha num formulário ainda não enviado ("+ Adicionar equipamento novo"); **vermelho** (`btn-danger`) para

@@ -91,4 +91,15 @@
   // depois de uma recusa, a tela devolve os valores que a pessoa tinha digitado (base.html): a caixa precisa reaparecer
   document.querySelector('form[action="/manutencao/os/nova"]').addEventListener('locacao:restaurado', atualizarConfirmacaoQuantidade);
   atualizarEquipamento(); atualizarTipo();
+
+  // UI-10: o resumo da barra de salvar (o tipo, o equipamento e a unidade ou a quantidade)
+  var formulario = document.querySelector('form[action="/manutencao/os/nova"]');
+  function atualizarResumoDaBarra(){
+    var u = unidadeAtual(), qtd = parseInt(inpQtd.value) || 1, tipo = document.createElement('strong');
+    tipo.textContent = selTipo.selectedOptions[0].textContent.split(' (')[0];
+    var partes = selEquip.value ? [selEquip.selectedOptions[0].textContent, u ? u.patrimonio : (campoQtd.style.display !== 'none' && qtd > 1 ? qtd + ' peças' : '')] : ['escolha o equipamento'];
+    document.getElementById('resumo-da-barra').replaceChildren(tipo, partes.filter(Boolean).map(function(p){ return ' · ' + p; }).join(''));
+  }
+  ['input', 'change', 'locacao:restaurado'].forEach(function(evento){ formulario.addEventListener(evento, atualizarResumoDaBarra); });
+  atualizarResumoDaBarra();
 })();

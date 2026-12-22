@@ -290,6 +290,8 @@ main{--lado:clamp(var(--sp-4),3vw,40px); padding:var(--sp-5) var(--lado) 60px; m
     position:sticky; top:0; z-index:10; margin:calc(-1 * var(--sp-3)) calc(-1 * var(--lado)) var(--sp-4); padding:var(--sp-3) var(--lado); border-bottom:1px solid var(--border);
   }
   .page-head:has(> .page-actions)::before{content:""; position:absolute; inset:0; z-index:-1; background:var(--vidro-fundo); backdrop-filter:var(--desfoque);}
+  /* quatro botões (ficha do contrato) numa janela estreita: dois por linha, ao lado do texto; embaixo dele o cabeçalho fixo tomava 170 px da tela */
+  @media (max-width:1200px){.page-head > .page-actions:has(> :nth-child(4)){flex:0 0 21rem;}}
 }
 /* menu "Exportar" das telas de Documentos: um botão que abre a lista de formatos (CSV, Excel, PDF). É um <details> (abre e fecha sem JavaScript; menu-exportar.js fecha ao clicar fora, no Esc e depois de escolher).
    A lista abre alinhada à direita do botão; em tela estreita, à esquerda, para não sair da tela */
@@ -455,9 +457,10 @@ a.card:hover .card-icone{color:var(--navy);}
    nenhuma: ocupam a largura toda do conteúdo. */
 .form-estreito{max-width:var(--w-form-estreito);}
 .form-medio{max-width:var(--w-form-medio);}
-.grid-2{display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-4);}
-.grid-3{display:grid; grid-template-columns:repeat(3,1fr); gap:var(--sp-4);}
-.grid-4{display:grid; grid-template-columns:repeat(4,1fr); gap:var(--sp-4);}
+/* sem espaço entre as linhas: o cartão já traz 16 px embaixo; somando os dois, os cartões empilhados ficavam a 32 px e os soltos a 16 (UI-09) */
+.grid-2{display:grid; grid-template-columns:1fr 1fr; gap:0 var(--sp-4);}
+.grid-3{display:grid; grid-template-columns:repeat(3,1fr); gap:0 var(--sp-4);}
+.grid-4{display:grid; grid-template-columns:repeat(4,1fr); gap:0 var(--sp-4);}
 /* sem isso, um filho com conteúdo largo (ex.: uma tabela) não deixa a coluna do grid encolher —
    o card, e a página inteira, são empurrados para o lado em vez de a tabela rolar por conta própria */
 .grid-2>*, .grid-3>*, .grid-4>*{min-width:0;}
@@ -857,6 +860,19 @@ input[type=checkbox], input[type=radio]{width:18px; height:18px; margin-top:0; m
 }
 .aviso-confirmacao input{margin:0; flex-shrink:0;}
 @media (max-width:700px){.aviso-confirmacao{white-space:normal;}}
+/* UI-10: a barra com o botão de salvar, no fim de um formulário longo. Enquanto o fim não aparece ela fica presa embaixo da tela; no formulário que cabe inteiro é só o rodapé dele.
+   Presa só com 480 px de altura ou mais: com o celular deitado, ou com o teclado aberto, ela taparia o campo. O scroll-padding é para o campo em foco e a mensagem de erro dele nunca pararem atrás dela. */
+.barra-acoes{display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--sp-2) var(--sp-4); padding:var(--sp-3) var(--sp-5); border:1px solid var(--border); border-radius:var(--r-lg);}
+.card > .barra-acoes{margin:var(--sp-5) calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5)); border-width:1px 0 0; border-radius:0 0 var(--r-lg) var(--r-lg);}
+.barra-resumo{flex:1 1 12rem; min-width:0; min-height:1.5em; font-size:var(--fs-sm); color:var(--text-muted); overflow-wrap:anywhere;}      /* a altura mínima guarda o lugar do texto que o script escreve */
+.barra-resumo strong{color:var(--text); font-weight:600;}
+@media (max-width:480px){.barra-resumo{flex-basis:100%;} .barra-acoes .page-actions{flex:1;} .barra-acoes .btn-primary{flex:1;}}
+@media screen and (min-height:480px){
+  html:has(.barra-acoes):not(:has(.barra-acoes :focus)){scroll-padding-bottom:9rem;}
+  .barra-acoes{position:sticky; bottom:0; z-index:5; background:var(--vidro); backdrop-filter:var(--desfoque);}
+}
+/* UI-11: a busca de cliente do contrato que não achou ninguém */
+.cliente-novo{position:absolute; top:2px; left:0; right:0; z-index:10; display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2) var(--sp-3); padding:var(--sp-3); background:var(--surface); border:1px solid var(--border); border-radius:var(--r-md); box-shadow:var(--shadow-pop); font-size:var(--fs-sm);}
 hr.sep{border:none; border-top:1px solid var(--border); margin:var(--sp-4) 0;}
 .pagination{display:flex; gap:var(--sp-2); align-items:center; margin-top:var(--sp-4); font-size:var(--fs-sm); color:var(--text-muted);}
 .pagination a{padding:var(--sp-1) var(--sp-3); border:1px solid var(--border); border-radius:var(--r-md); color:var(--text);}
@@ -1075,7 +1091,7 @@ table.compacta{min-width:0;}
   main{padding:0; max-width:none;}
   /* o que não é conteúdo não sai no papel: menu, link de pular, faixas de aviso do alto, botões, filtros, menu de exportar, dica "?", os links de página e os blocos marcados
      .so-na-tela (cartões e mini-formulários de lançamento rápido numa tela de consulta: nova conta, novo lançamento no caixa, adicionar telefone, unidade nova) */
-  .sidebar, .pular-conteudo, dialog.janela, main > .flash, .faixa-relogio, .page-actions, .filter-bar, .menu-exportar, .ajuda, .btn, button, summary.btn, input[type="submit"], .pagination a, .so-na-tela, #cabecalho-da-empresa{display:none;}      /* #cabecalho-da-empresa: o cabeçalho próprio dos relatórios de Documentos; o do papel (acima das telas) já mostra a empresa */
+  .sidebar, .pular-conteudo, dialog.janela, main > .flash, .faixa-relogio, .page-actions, .barra-acoes, .filter-bar, .menu-exportar, .ajuda, .btn, button, summary.btn, input[type="submit"], .pagination a, .so-na-tela, #cabecalho-da-empresa{display:none;}      /* #cabecalho-da-empresa: o cabeçalho próprio dos relatórios de Documentos; o do papel (acima das telas) já mostra a empresa */
   .tab:not(.active){display:none;}
   .tab.active{border:0; padding:0 0 var(--sp-2);}
   .cabecalho-do-papel{display:block; margin:0 0 var(--sp-3); padding-bottom:var(--sp-2); border-bottom:1px solid #000; font-size:var(--fs-xs); line-height:1.4;}

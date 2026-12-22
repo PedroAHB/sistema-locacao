@@ -107,7 +107,7 @@ class TestGridsUsamAMesmaRegua(unittest.TestCase):
         for seletor in (".grid-2", ".grid-3", ".grid-4"):
             m = re.search(re.escape(seletor) + r"\{([^}]*)\}", css)
             self.assertIsNotNone(m, f"não achei {seletor}")
-            self.assertIn("gap:var(--sp-4)", m.group(1).replace(" ", ""))
+            self.assertIn("gap:0var(--sp-4)", m.group(1).replace(" ", ""))
 
     def test_espacamento_entre_cards_do_relatorio_continua_16px(self):
         css = CSS_PATH.read_text(encoding="utf-8")

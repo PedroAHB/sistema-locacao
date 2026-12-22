@@ -289,9 +289,12 @@
 
   <input type="hidden" name="confirmar_data_distante" id="confirmar-data-distante" value="">
 
-  <div class="page-actions u-mt-4">
+  <div class="barra-acoes">
+    <div class="barra-resumo" id="resumo-da-barra"></div>
+    <div class="page-actions">
     <button class="btn btn-primary" type="submit">{{ "Salvar alterações" if relatorio else "Salvar relatório" }}</button>
     <a class="btn btn-ghost" href="{{ '/locacoes/%d/relatorio/%d' % (locacao.id, relatorio.id) if relatorio else '/locacoes/%d' % locacao.id }}">Cancelar</a>
+    </div>
   </div>
 </form>
 

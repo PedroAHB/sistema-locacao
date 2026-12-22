@@ -422,7 +422,8 @@ def atualizar_status(
     confirmar_ajuste: str = Form(""), situacao_manual: str = Form(None), request: Request = None,
 ):
     # só os valores que a tela oferece: um texto qualquer respondia "Status atualizado" sem mudar nada
-    if status_financeiro not in STATUS_FINANCEIRO_OPCOES:
+    # ("automatico" não é gravado: é o pedido de voltar a calcular pelos pagamentos, que só a ficha do contrato do sistema oferece)
+    if status_financeiro not in STATUS_FINANCEIRO_OPCOES and status_financeiro != "automatico":
         return redirect_msg(f"/locacoes/{locacao_id}", "Situação de pagamento inválida. Escolha uma das opções da lista.", "danger")
     if isinstance(status_operacional, str) and status_operacional and status_operacional not in ("aberto", "encerrado"):
         return redirect_msg(f"/locacoes/{locacao_id}", "Situação do contrato inválida. Escolha uma das opções da lista.", "danger")
@@ -436,6 +437,9 @@ def atualizar_status(
     if not locacao:
         conn.close()
         return redirect_msg("/locacoes", "Contrato não encontrado. Volte à lista e abra de novo.", "danger")
+    if status_financeiro == "automatico" and locacao["origem"] != "sistema":
+        conn.close()
+        return redirect_msg(f"/locacoes/{locacao_id}", "Situação de pagamento inválida. Escolha uma das opções da lista.", "danger")
     # Para locações criadas no sistema, o status operacional só muda via finalização do
     # relatório de devolução — o prazo vencer não encerra o contrato sozinho.
     novo_status_operacional = locacao["status_operacional"]

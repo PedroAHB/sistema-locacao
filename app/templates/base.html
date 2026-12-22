@@ -23,9 +23,11 @@
     <div class="nav-scroll" id="nav-scroll">
       <div class="sidebar-busca">
         <svg class="sidebar-busca-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input type="search" id="busca-global-input" autocomplete="off" aria-label="Buscar cliente, contrato, equipamento">
-        <div class="sidebar-busca-resultados" id="busca-global-resultados"></div>
+        <input type="search" id="busca-global-input" autocomplete="off" placeholder="Cliente, contrato, telefone" aria-label="Buscar cliente, contrato, relatório, equipamento, telefone ou patrimônio" role="combobox" aria-expanded="false" aria-controls="busca-global-resultados" aria-autocomplete="list">
+        <div class="sidebar-busca-resultados" id="busca-global-resultados" role="listbox" aria-label="Resultados da busca"></div>
+        <div class="so-leitor" id="busca-global-aviso" role="status"></div>
       </div>
+      <div class="nav-itens">
       <div class="nav-group">
         <a class="nav-link {{ 'active' if active=='dashboard' }}" href="/">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
@@ -74,6 +76,7 @@
           </svg>
           <span class="texto-claro">Tema escuro</span><span class="texto-escuro">Tema claro</span>
         </button>
+      </div>
       </div>
       {% if usuario_logado %}
       <div class="nav-group sidebar-user">

@@ -385,7 +385,7 @@ direito do formulário (o sistema pede a sua confirmação antes).
    contratos, valores pendentes.
 
 **A busca do menu (a lupa no alto da barra à esquerda).** Em qualquer tela, digite pelo menos 2 letras e ela procura ao mesmo tempo em clientes, contratos, **relatórios**, equipamentos,
-**máquinas**, ordens de manutenção, fornecedores e planos (até 5 de cada tipo); Enter abre o primeiro. O que dá para digitar: o **nome** ou apelido do cliente; o **CPF/CNPJ** com ou sem
+**máquinas**, ordens de manutenção, fornecedores e planos (até 5 de cada tipo); as **setas** andam pelos resultados, **Enter** abre o escolhido (ou o primeiro) e **Esc** fecha. O que dá para digitar: o **nome** ou apelido do cliente; o **CPF/CNPJ** com ou sem
 pontos (22233300 acha o CNPJ 11.222.333/0001-81); um pedaço do **telefone**, com ou sem DDD, parênteses e traço (99628 ou (19) 99628), e o resultado mostra o telefone que combinou; o **número
 de um relatório** (R008-2) — leva à ficha do relatório e diz o tipo, o contrato e o cliente; e o **número de patrimônio** de uma máquina (BET-01) — leva à ficha da máquina (a ordem de serviço
 daquele patrimônio continua aparecendo ao lado). Telefone e documento só entram na busca quando o que você digitou tem **só números** (e sinais de telefone ou documento) e pelo menos 3 dígitos:
@@ -1690,9 +1690,12 @@ formulário; `tests/test_edicao_simultanea.py` recusa uma rota `.../editar` sem 
   tem altura própria. `tests/test_alturas_de_campos_e_botoes.py` confere o CSS.
 - **Botão trabalhando e botão desligado** (22/12/2026): enquanto grava, o botão mostra um giro e fica **do mesmo tamanho** (o texto vira "Salvando..." só para o leitor de tela); Buscar e os filtros mostram o mesmo giro,
   sem travar. Quem liga e desliga é o `base.js` (`aria-busy`). Botão desligado não muda de cor com o mouse. `tests/test_estado_de_carregamento.py` e `tests/test_scripts_das_telas.py` travam.
-- **Transparência média, com reserva sólida** (escolha do dono em 22/12/2026): 86% sólido, só no que flutua (menu Exportar e resultado da busca do menu; `--vidro` e `--desfoque`), e de leve no botão neutro (`--neutro`).
+- **Transparência média, com reserva sólida** (escolha do dono em 22/12/2026): 86% sólido, só no que flutua (menu Exportar, resultado da busca do menu e cabeçalho fixo; `--vidro`, `--vidro-fundo` e `--desfoque`), e de leve no botão neutro (`--neutro`).
   Tudo volta a ser sólido no papel, no alto contraste, com os efeitos de transparência do Windows desligados e num navegador sem suporte. Botão que grava, campo, tabela, cartão, aviso e barra lateral
   nunca são transparentes. `tests/test_transparencia_com_reserva.py` trava e mede o contraste do texto no pior caso.
+- **Menu e cabeçalho fixos** (22/12/2026): só o miolo do menu rola (`.nav-itens`); a busca e **Minha conta** e **Sair** ficam sempre à vista. No celular o menu aberto cobre a tela, os itens têm 44 px e a página
+  de trás fica parada e fora do alcance do Tab (`inert`, no `base.js`). No computador o cabeçalho **que tem botões** (`.page-head` com `.page-actions` dentro) acompanha a rolagem; sem botão, no celular, em
+  janela com menos de 600 px de altura e no papel ele rola com a página. `tests/test_moldura_do_sistema.py` trava.
 - **Cor dos botões**: **azul** (`btn-primary`) em todo botão que **grava** um formulário, ao criar ou ao editar (Salvar, Gerar contrato, Salvar relatório, Abrir ordem de serviço, Lançar,
   Confirmar pagamento…), e também em Buscar, Filtrar e Entrar; **cinza claro** (`btn-accent`, texto azul-marinho) só para **abrir ou começar algo novo**: o link "+ Novo cliente", "+ Novo contrato", "+ Nova ordem
   de serviço"… que leva a uma tela de cadastro, e o botão que só acrescenta uma linha num formulário ainda não enviado ("+ Adicionar equipamento novo"); **vermelho** (`btn-danger`) para

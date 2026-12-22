@@ -4,28 +4,51 @@
   var btn = document.getElementById('sidebar-toggle');
   var sidebar = document.getElementById('sidebar');
   if(!btn || !sidebar) return;
+  // com o menu do celular aberto, a página de trás fica parada (style.css) e fora do alcance do Tab e do clique
+  function prender(sim){ document.querySelectorAll('#conteudo, .pular-conteudo').forEach(function(e){ e.inert = sim; }); }
   btn.addEventListener('click', function(){
     var aberto = sidebar.classList.toggle('open');
     btn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+    prender(aberto);
   });
   // Esc fecha o menu do celular e devolve o foco ao botão (sem isso só dava para fechar voltando ao botão e apertando Enter)
   document.addEventListener('keydown', function(ev){
     if(ev.key !== 'Escape' || !sidebar.classList.contains('open')) return;
     sidebar.classList.remove('open');
     btn.setAttribute('aria-expanded', 'false');
+    prender(false);
     btn.focus();
   });
+  // o tablet virou de lado (ou a janela cresceu) com o menu aberto: ele volta a ser a barra do lado, e a página é solta
+  window.matchMedia('(min-width:901px)').addEventListener('change', function(ev){ if(ev.matches && sidebar.classList.contains('open')) btn.click(); });
 })();
 
 // busca global no topo da barra lateral — clientes, locações e equipamentos juntos,
-// pra achar algo sem precisar saber antes em qual módulo está
+// pra achar algo sem precisar saber antes em qual módulo está. As setas percorrem os achados, Enter abre o destacado (ou o primeiro) e Esc fecha
 (function(){
   var input = document.getElementById('busca-global-input');
   var resultados = document.getElementById('busca-global-resultados');
   if(!input || !resultados) return;
-  var timeout;
+  var aviso = document.getElementById('busca-global-aviso');      // só o leitor de tela lê: quantos achou
+  var timeout, ativo = -1;
 
-  function fechar(){ resultados.style.display = 'none'; resultados.innerHTML = ''; }
+  function opcoes(){ return resultados.querySelectorAll('.sidebar-busca-item'); }
+
+  function fechar(){
+    resultados.style.display = 'none'; resultados.innerHTML = ''; aviso.textContent = '';
+    ativo = -1;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+  }
+
+  function destacar(indice){
+    var todas = opcoes();
+    if(!todas.length) return;
+    ativo = (indice + todas.length) % todas.length;
+    todas.forEach(function(o, i){ o.setAttribute('aria-selected', i === ativo ? 'true' : 'false'); });
+    input.setAttribute('aria-activedescendant', todas[ativo].id);
+    todas[ativo].scrollIntoView({block: 'nearest'});
+  }
 
   input.addEventListener('input', function(){
     clearTimeout(timeout);
@@ -33,16 +56,22 @@
     if(termo.length < 2){ fechar(); return; }
     timeout = setTimeout(function(){
       fetch('/busca-global.json?q=' + encodeURIComponent(termo)).then(function(r){ return r.json(); }).then(function(dados){
-        resultados.innerHTML = '';
+        if(input.value.trim() !== termo) return;                  // a pessoa já digitou outra coisa (ou limpou): esta resposta chegou tarde
+        fechar();
         if(!dados.length){
           resultados.innerHTML = '<div class="sidebar-busca-vazio">Nada encontrado.</div>';
           resultados.style.display = 'block';
+          aviso.textContent = 'Nada encontrado.';
           return;
         }
-        dados.forEach(function(item){
+        dados.forEach(function(item, n){
           var a = document.createElement('a');
           a.className = 'sidebar-busca-item';
           a.href = item.url;
+          a.id = 'busca-global-' + n;
+          a.tabIndex = -1;                                        // quem anda pelos achados são as setas; o Tab segue para o menu
+          a.setAttribute('role', 'option');
+          a.setAttribute('aria-selected', 'false');
           var tipo = document.createElement('div');
           tipo.className = 'sidebar-busca-tipo';
           tipo.textContent = item.tipo;
@@ -60,15 +89,22 @@
           resultados.appendChild(a);
         });
         resultados.style.display = 'block';
+        input.setAttribute('aria-expanded', 'true');
+        aviso.textContent = dados.length + (dados.length === 1 ? ' resultado' : ' resultados') + '. Use as setas para escolher.';
       });
     }, 250);
   });
 
   input.addEventListener('keydown', function(ev){
     if(ev.key === 'Escape'){ input.value = ''; fechar(); input.blur(); }
+    if(ev.key === 'Tab') fechar();
+    if((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && opcoes().length){
+      ev.preventDefault();
+      destacar(ev.key === 'ArrowDown' ? ativo + 1 : Math.max(ativo, 0) - 1);
+    }
     if(ev.key === 'Enter'){
-      var primeiro = resultados.querySelector('.sidebar-busca-item');
-      if(primeiro){ ev.preventDefault(); window.location.href = primeiro.href; }
+      var escolhido = opcoes()[Math.max(ativo, 0)];
+      if(escolhido){ ev.preventDefault(); window.location.href = escolhido.href; }
     }
   });
 

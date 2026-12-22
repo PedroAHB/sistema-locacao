@@ -6,7 +6,6 @@
     {% if empresa %}<div class="faint u-mb-1" id="cabecalho-da-empresa"><strong>{{ empresa.nome }}</strong>{% if empresa.cnpj %} · CNPJ {{ empresa.cnpj }}{% endif %}{% if empresa.endereco %} · {{ empresa.endereco }}{% endif %}{% if empresa.telefone %} · Tel. {{ empresa.telefone }}{% endif %}</div>{% endif %}
     <h1>{{ titulo }}</h1>
     <div class="desc">{{ (total if total is defined else linhas|length)|plural("registro", "registros") }}{% if total_paginas is defined and total_paginas > 1 %} — página {{ pagina }} de {{ total_paginas }} (os arquivos exportados trazem todos){% endif %}.</div>
-    {% if descricao %}<div class="faint" style="margin-top:4px; max-width:820px;">{{ descricao }}</div>{% endif %}
   </div>
   {# um botão só, que abre a lista de formatos (um <details>: abre e fecha sem JavaScript; menu-exportar.js só fecha ao clicar fora, no Esc e depois de escolher). O endereço do CSV vem pronto da tela; o do Excel e o do PDF são o mesmo com outro formato (o arquivo leva sempre o relatório inteiro, com o mesmo período e os mesmos filtros) #}
   <div class="page-actions">
@@ -20,6 +19,7 @@
     </details>
   </div>
 </div>
+{% if descricao %}<div class="faint u-mb-3" style="max-width:820px;">{{ descricao }}</div>{% endif %}
 
 {% if avisos %}
 {# lançamentos com data inválida: ficam fora da conta (em vez de derrubar a tela) e são listados aqui #}

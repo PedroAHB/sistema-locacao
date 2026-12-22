@@ -1,7 +1,7 @@
 """UI-02 (22/12/2026): a transparência média, com reserva sólida.
 
 O que se trava: o padrão é sólido e o vidro só entra onde o navegador sabe fazer; no papel, no alto contraste e com a transparência do Windows desligada tudo volta a ser sólido; só o menu Exportar, o
-resultado da busca do menu e (de leve) o botão neutro usam; e, no pior caso (um bloco de texto, um botão azul ou uma etiqueta passando por trás), a letra continua com 4,5:1.
+resultado da busca do menu, o cabeçalho fixo e (de leve) o botão neutro usam; e, no pior caso (um bloco de texto, um botão azul ou uma etiqueta passando por trás), a letra continua com 4,5:1.
 
 Rodar com:
     python -m unittest tests.test_transparencia_com_reserva
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from tests.test_contrastes_decididos import CLARO, CSS, ESCURO, razao
 
 SEM_COMENTARIO = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
-SOLIDO = "--vidro:var(--surface); --desfoque:none; --neutro:var(--surface); --neutro-hover:var(--surface-2); --neutro-borda:var(--border);"
+SOLIDO = "--vidro:var(--surface); --vidro-fundo:var(--bg); --desfoque:none; --neutro:var(--surface); --neutro-hover:var(--surface-2); --neutro-borda:var(--border);"
 
 
 def _mistura(cor, fundo, parte):
@@ -39,7 +39,8 @@ class TestAReservaSolida(unittest.TestCase):
 
     def test_quem_usa_o_vidro(self):
         self.assertEqual(_regras_com("--vidro"), [".menu-exportar-lista", ".sidebar-busca-resultados"])
-        self.assertEqual(_regras_com("--desfoque"), [".menu-exportar-lista", ".sidebar-busca-resultados"])
+        self.assertEqual(_regras_com("--vidro-fundo"), [".page-head:has(> .page-actions)::before"])
+        self.assertEqual(_regras_com("--desfoque"), [".menu-exportar-lista", ".page-head:has(> .page-actions)::before", ".sidebar-busca-resultados"])
         self.assertEqual(_regras_com("--neutro"), [".btn-ghost", ".btn-ghost:disabled:hover"])
 
     def test_o_fundo_da_janela_de_pergunta_tambem_tem_reserva(self):
@@ -58,6 +59,9 @@ class TestOContrasteNoPiorCaso(unittest.TestCase):
                 fundo = _mistura(t["--surface"], t[atras], parte)
                 for letra in ("--text", "--text-muted"):
                     self.assertGreaterEqual(razao(t[letra], fundo), 4.5, (tema, atras, letra))
+                cabecalho = _mistura(t["--bg"], t[atras], parte)                                      # o cabeçalho fixo: título, descrição e link
+                for letra in ("--text", "--text-muted", "--navy"):
+                    self.assertGreaterEqual(razao(t[letra], cabecalho), 4.5, (tema, atras, letra, "cabeçalho"))
 
     def test_a_letra_do_botao_neutro(self):
         for tema, t in (("claro", CLARO), ("escuro", ESCURO)):

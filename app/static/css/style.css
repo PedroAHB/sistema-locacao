@@ -141,18 +141,18 @@ body{
   transition:background-color .15s, color .15s;
 }
 @media (prefers-reduced-motion: reduce){body{transition:none;}}
-/* Transparência média (UI-02, escolha do dono em 22/12/2026): só no que FLUTUA sobre a tela (o menu Exportar e o resultado da busca do menu) e, bem de leve, no botão neutro. 86% sólido é o piso: com
+/* Transparência média (UI-02, escolha do dono em 22/12/2026): só no que FLUTUA sobre a tela (o menu Exportar, o resultado da busca do menu e o cabeçalho fixo) e, bem de leve, no botão neutro. 86% sólido é o piso: com
    82% a letra cinza do tema escuro cai para 4,2:1. Botão que grava, campo, tabela, cartão, aviso e barra lateral continuam sólidos. O padrão é o SÓLIDO; o vidro só entra se o navegador souber
    fazer, e sai de novo no papel, no alto contraste do Windows e para quem desligou os efeitos de transparência do Windows. tests/test_transparencia_com_reserva.py */
-:root{--vidro:var(--surface); --desfoque:none; --neutro:var(--surface); --neutro-hover:var(--surface-2); --neutro-borda:var(--border);}
+:root{--vidro:var(--surface); --vidro-fundo:var(--bg); --desfoque:none; --neutro:var(--surface); --neutro-hover:var(--surface-2); --neutro-borda:var(--border);}
 @supports (backdrop-filter:blur(1px)) and (background:color-mix(in srgb, #000 50%, transparent)){
   :root{
-    --vidro:color-mix(in srgb, var(--surface) 86%, transparent); --desfoque:blur(14px);
+    --vidro:color-mix(in srgb, var(--surface) 86%, transparent); --vidro-fundo:color-mix(in srgb, var(--bg) 86%, transparent); --desfoque:blur(14px);
     --neutro:color-mix(in srgb, var(--surface) 55%, transparent); --neutro-hover:color-mix(in srgb, var(--text) 7%, transparent); --neutro-borda:color-mix(in srgb, var(--text) 18%, transparent);
   }
 }
 @media print, (forced-colors: active), (prefers-reduced-transparency: reduce){
-  :root{--vidro:var(--surface); --desfoque:none; --neutro:var(--surface); --neutro-hover:var(--surface-2); --neutro-borda:var(--border);}
+  :root{--vidro:var(--surface); --vidro-fundo:var(--bg); --desfoque:none; --neutro:var(--surface); --neutro-hover:var(--surface-2); --neutro-borda:var(--border);}
 }
 a{color:var(--navy); text-decoration:none;}
 a:hover{text-decoration:underline;}
@@ -197,7 +197,7 @@ main:focus{outline:none;}
   appearance:none; -webkit-appearance:none;
   transition:background-color .15s var(--ease), border-color .15s var(--ease);
 }
-.sidebar-busca input[type="search"]::placeholder{color:var(--placeholder);}
+.sidebar-busca input[type="search"]::placeholder{color:var(--placeholder); font-size:var(--fs-xs);}      /* 12px: o exemplo inteiro cabe nos 161px do campo */
 .sidebar-busca input[type="search"]:hover{border-color:var(--border-campo);}
 .sidebar-busca input[type="search"]:focus{outline:2px solid var(--foco); outline-offset:0; border-color:var(--foco); background:var(--surface);}
 .sidebar-busca input::-webkit-search-cancel-button{-webkit-appearance:none; appearance:none;}
@@ -208,17 +208,23 @@ main:focus{outline:none;}
 }
 .sidebar-busca-item{display:block; padding:var(--sp-2) var(--sp-3); border-bottom:1px solid var(--border); color:var(--text);}
 .sidebar-busca-item:last-child{border-bottom:none;}
-.sidebar-busca-item:hover{background:var(--surface-2); text-decoration:none;}
+.sidebar-busca-item:hover, .sidebar-busca-item[aria-selected="true"]{background:var(--surface-2); text-decoration:none;}
+.sidebar-busca-item[aria-selected="true"]{outline:2px solid var(--foco); outline-offset:-2px;}      /* o destacado pelas setas */
 .sidebar-busca-tipo{font-size:var(--fs-xs); font-weight:500; color:var(--text-muted);}
 .sidebar-busca-titulo{font-size:var(--fs-sm); font-weight:500; margin-top:var(--sp-1);}
 .sidebar-busca-sub{font-size:var(--fs-xs); color:var(--text-muted); margin-top:var(--sp-1);}
 .sidebar-busca-vazio{padding:var(--sp-4) var(--sp-3); font-size:var(--fs-sm); color:var(--text-muted); text-align:center;}
 
+/* texto só para o leitor de tela (quantos resultados a busca achou) */
+.so-leitor{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
+
 /* a barra lateral tem o fundo dos cartões: o anel de foco é o azul-marinho de todas as telas (antes, sobre o azul da barra, era cinza claro) */
 .sidebar{--foco:var(--navy);}
 .sidebar-busca-resultados{--foco:var(--navy);}
 
-.nav-scroll{display:flex; flex-direction:column; gap:var(--sp-1); flex:1;}
+.nav-scroll{display:flex; flex-direction:column; gap:var(--sp-1); flex:1; min-height:0;}
+/* só o miolo do menu rola: a busca (em cima) e Minha conta e Sair (no pé) ficam sempre à vista. A folga de 4px é para o anel de foco não ser cortado */
+.nav-itens{flex:1; min-height:8rem; overflow-y:auto; overscroll-behavior:contain; margin:0 calc(-1 * var(--sp-1)); padding:0 var(--sp-1); scrollbar-width:thin; scrollbar-color:var(--surface-3) transparent;}
 .nav-group{margin-top:var(--sp-4);}
 .nav-label{font-size:var(--fs-sm); color:var(--text-muted); padding:var(--sp-2) var(--sp-3); font-weight:500;}
 .nav-link{
@@ -248,8 +254,8 @@ main:focus{outline:none;}
 :root[data-theme="dark"] .theme-toggle .texto-claro{display:none;}
 :root[data-theme="dark"] .theme-toggle .texto-escuro{display:inline;}
 
-.sidebar-user{margin-top:auto; padding-top:var(--sp-4); border-top:1px solid var(--border);}
-.sidebar-user-nome{padding:0 var(--sp-3) var(--sp-1); font-size:var(--fs-md); font-weight:500; color:var(--text);}
+.sidebar-user{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-top:0; padding-top:var(--sp-3); border-top:1px solid var(--border);}
+.sidebar-user-nome{flex:1 0 100%; padding:0 var(--sp-3) var(--sp-1); font-size:var(--fs-md); font-weight:500; color:var(--text);}
 .sidebar-user-sair{
   width:100%; background:none; border:none; text-align:left; cursor:pointer;
   color:var(--text-muted); font-size:var(--fs-md);
@@ -258,15 +264,33 @@ main:focus{outline:none;}
 /* o link "Minha conta" fica no mesmo tom e alinhamento do Sair (sem a borda de 3px que os outros itens do menu reservam para o marcador de tela atual) */
 .sidebar-user-conta{color:var(--text-muted); border-left:none;}
 
+/* tela baixa (1366 x 768): o menu inteiro cabe sem rolar, com um respiro menor entre os grupos */
+@media (min-width:901px) and (max-height:820px){
+  .nav-group{margin-top:var(--sp-2);}
+  .nav-label{padding-block:var(--sp-1);}
+  .nav-link{line-height:1.4;}
+}
+
 /* largura máxima do conteúdo, centralizada na coluna ao lado do menu: em monitor largo o texto e as
    tabelas não se esticam até as bordas. O padding lateral chega a 40px (o teto do clamp), então o
    limite da caixa é o do conteúdo + 80px. "width:100%" é necessário: numa célula de grid, margem
    automática dos dois lados tira o esticamento e a caixa encolheria até o tamanho do conteúdo. */
-main{padding:var(--sp-5) clamp(var(--sp-4),3vw,40px) 60px; min-width:0; width:100%; max-width:calc(var(--w-conteudo) + 80px); margin-inline:auto;}
+main{--lado:clamp(var(--sp-4),3vw,40px); padding:var(--sp-5) var(--lado) 60px; min-width:0; width:100%; max-width:calc(var(--w-conteudo) + 80px); margin-inline:auto;}
 .page-head{display:flex; justify-content:space-between; align-items:flex-end; gap:var(--sp-4); margin-bottom:var(--sp-5); flex-wrap:wrap;}
 .page-head h1{font-size:var(--fs-xl); font-weight:600; line-height:1.25; overflow-wrap:anywhere;}
 .page-head .desc{color:var(--text-muted); font-size:var(--fs-md); margin-top:var(--sp-1);}
 .page-actions{display:flex; gap:var(--sp-2); flex-wrap:wrap;}
+/* cabeçalho fixo (UI-07): no computador, o cabeçalho que tem botões acompanha a rolagem. Sem botão no alto, no celular, em tela muito baixa e no papel, ele rola com a página.
+   O vidro fica no ::before porque um vidro dentro de outro (o menu Exportar) perde o desfoque; o scroll-padding é para o campo em foco nunca parar atrás dele, e
+   desliga com o foco no menu ou no próprio cabeçalho, que já estão à vista: ali ele puxaria a página para cima */
+@media screen and (min-width:901px) and (min-height:600px){
+  html:has(.page-head > .page-actions):not(:has(.page-head :focus, .sidebar :focus)){scroll-padding-top:14rem;}
+  .page-head:has(> .page-actions) > :first-child{flex:1 1 16rem; min-width:0;}      /* o texto quebra ao lado dos botões, em vez de empurrá-los para outra linha: o cabeçalho fica mais baixo */
+  .page-head:has(> .page-actions){
+    position:sticky; top:0; z-index:10; margin:calc(-1 * var(--sp-3)) calc(-1 * var(--lado)) var(--sp-4); padding:var(--sp-3) var(--lado); border-bottom:1px solid var(--border);
+  }
+  .page-head:has(> .page-actions)::before{content:""; position:absolute; inset:0; z-index:-1; background:var(--vidro-fundo); backdrop-filter:var(--desfoque);}
+}
 /* menu "Exportar" das telas de Documentos: um botão que abre a lista de formatos (CSV, Excel, PDF). É um <details> (abre e fecha sem JavaScript; menu-exportar.js fecha ao clicar fora, no Esc e depois de escolher).
    A lista abre alinhada à direita do botão; em tela estreita, à esquerda, para não sair da tela */
 .menu-exportar{position:relative;}
@@ -450,18 +474,27 @@ a.card:hover .card-icone{color:var(--navy);}
 @media (max-width:900px){
   .grid-2,.grid-3,.grid-4{grid-template-columns:1fr;}
   .shell{grid-template-columns:1fr; grid-template-rows:auto 1fr;}      /* a barra do topo tem a altura dela; a sobra de uma tela curta fica com o conteúdo (antes dividia igual: 220 px em vez de 76) */
-  .sidebar{position:sticky; top:0; z-index:20; height:auto; padding:var(--sp-3) var(--sp-4); border-right:0; border-bottom:1px solid var(--border);}
+  .sidebar{position:sticky; top:0; z-index:20; height:auto; overflow:visible; padding:var(--sp-3) var(--sp-4); border-right:0; border-bottom:1px solid var(--border);}
   .sidebar .brand{padding:0;}
   .sidebar .brand-logo{width:32px; height:32px; border-radius:8px;}
   .sidebar-toggle{
     display:inline-flex; align-items:center; justify-content:center; margin-left:auto;
-    width:40px; height:40px; background:var(--surface); border:1px solid var(--border);
+    width:44px; height:44px; background:var(--surface); border:1px solid var(--border);
     border-radius:var(--r-md); color:var(--text); cursor:pointer;
     transition:background-color .15s var(--ease);
   }
   .sidebar-toggle svg{width:20px; height:20px;}
   .sidebar-toggle:hover{background:var(--surface-2);}
-  .nav-scroll{display:none; padding-top:var(--sp-3);}
+  /* o menu aberto cobre a tela embaixo da barra do topo, sem empurrar a página: ela fica parada atrás (o base.js também tira a página do alcance do Tab) */
+  .nav-scroll{
+    display:none; position:absolute; top:calc(100% + 1px); left:0; right:0; height:calc(100vh - 100% - 1px); height:calc(100dvh - 100% - 1px);
+    padding:var(--sp-3) var(--sp-4); background:var(--sidebar-bg); overflow-y:auto;
+  }
+  html:has(.sidebar.open){overflow:hidden;}
+  html:not(:has(.sidebar :focus)){scroll-padding-top:5rem;}      /* o campo em foco não para atrás da barra do topo */
+  .nav-link, .sidebar-busca input[type="search"]{min-height:var(--h-controle);}
+  .sidebar-busca input[type="search"]{font-size:var(--fs-md);}      /* com menos de 16px o iPhone aproxima a tela ao tocar no campo */
+  .sidebar-busca input[type="search"]::placeholder{font-size:inherit;}
   /* o menu do celular só aparece aberto (o botão liga a classe .open). Antes esta regra tinha perdido o ".sidebar.open" na frente e o menu ficava sempre aberto */
   .sidebar.open .nav-scroll{display:flex;}
 }

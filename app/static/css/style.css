@@ -141,6 +141,19 @@ body{
   transition:background-color .15s, color .15s;
 }
 @media (prefers-reduced-motion: reduce){body{transition:none;}}
+/* Transparência média (UI-02, escolha do dono em 22/12/2026): só no que FLUTUA sobre a tela (o menu Exportar e o resultado da busca do menu) e, bem de leve, no botão neutro. 86% sólido é o piso: com
+   82% a letra cinza do tema escuro cai para 4,2:1. Botão que grava, campo, tabela, cartão, aviso e barra lateral continuam sólidos. O padrão é o SÓLIDO; o vidro só entra se o navegador souber
+   fazer, e sai de novo no papel, no alto contraste do Windows e para quem desligou os efeitos de transparência do Windows. tests/test_transparencia_com_reserva.py */
+:root{--vidro:var(--surface); --desfoque:none; --neutro:var(--surface); --neutro-hover:var(--surface-2); --neutro-borda:var(--border);}
+@supports (backdrop-filter:blur(1px)) and (background:color-mix(in srgb, #000 50%, transparent)){
+  :root{
+    --vidro:color-mix(in srgb, var(--surface) 86%, transparent); --desfoque:blur(14px);
+    --neutro:color-mix(in srgb, var(--surface) 55%, transparent); --neutro-hover:color-mix(in srgb, var(--text) 7%, transparent); --neutro-borda:color-mix(in srgb, var(--text) 18%, transparent);
+  }
+}
+@media print, (forced-colors: active), (prefers-reduced-transparency: reduce){
+  :root{--vidro:var(--surface); --desfoque:none; --neutro:var(--surface); --neutro-hover:var(--surface-2); --neutro-borda:var(--border);}
+}
 a{color:var(--navy); text-decoration:none;}
 a:hover{text-decoration:underline;}
 /* botões nativos (Sair, Tema, o menu do celular) não herdam a fonte da página por padrão do
@@ -190,7 +203,7 @@ main:focus{outline:none;}
 .sidebar-busca input::-webkit-search-cancel-button{-webkit-appearance:none; appearance:none;}
 .sidebar-busca-resultados{
   position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:40;
-  background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-pop);
+  background:var(--vidro); backdrop-filter:var(--desfoque); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-pop);
   max-height:360px; overflow-y:auto; display:none;
 }
 .sidebar-busca-item{display:block; padding:var(--sp-2) var(--sp-3); border-bottom:1px solid var(--border); color:var(--text);}
@@ -268,7 +281,7 @@ main{padding:var(--sp-5) clamp(var(--sp-4),3vw,40px) 60px; min-width:0; width:10
 .menu-exportar-lista{
   position:absolute; top:calc(100% + 6px); left:0; z-index:40; min-width:18rem; max-width:calc(100vw - 2 * var(--sp-4));
   display:flex; flex-direction:column; padding:var(--sp-1);
-  background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-pop);
+  background:var(--vidro); backdrop-filter:var(--desfoque); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-pop);
 }
 @media (min-width:701px){.menu-exportar-lista{left:auto; right:0;}}
 .menu-exportar-item{display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-2) var(--sp-3); border-radius:var(--r-md); color:var(--text);}
@@ -606,12 +619,43 @@ input[type=checkbox], input[type=radio]{width:18px; height:18px; margin-top:0; m
 .btn-primary:hover{background:var(--navy-solid-hover);}
 .btn-accent{background:var(--secundaria); color:var(--brand-navy); border-color:var(--secundaria-borda);}
 .btn-accent:hover{background:var(--secundaria-hover);}
-.btn-ghost{background:var(--surface); color:var(--text); border-color:var(--border);}
-.btn-ghost:hover{background:var(--surface-2); border-color:var(--border-campo);}
+.btn-ghost{background:var(--neutro); color:var(--text); border-color:var(--neutro-borda);}
+.btn-ghost:hover{background:var(--neutro-hover); border-color:var(--border-campo);}
 .btn-danger{background:var(--bad-bg); color:var(--bad-fg); border-color:var(--bad-border);}
 .btn-danger:hover{background:var(--bad-border);}
 .btn-sm{padding:var(--sp-2) var(--sp-3); min-height:var(--h-controle-sm); font-size:var(--fs-xs);}
 .btn:disabled{opacity:.6; cursor:default;}
+/* desligado não reage ao mouse nem ao clique (UI-01, 22/12/2026): antes mudava de cor como se fosse funcionar */
+.btn:disabled:active{transform:none;}
+.btn-primary:disabled:hover{background:var(--navy-solid);}
+.btn-accent:disabled:hover{background:var(--secundaria);}
+.btn-ghost:disabled:hover{background:var(--neutro); border-color:var(--neutro-borda);}
+.btn-danger:disabled:hover{background:var(--bad-bg);}
+/* trabalhando (gravando, buscando): o giro fica no lugar do texto e o botão não muda de tamanho; o texto ("Salvando...") continua lá para o leitor de tela. Quem liga e desliga é o base.js */
+.btn[aria-busy="true"]{position:relative; overflow:hidden; white-space:nowrap; opacity:1; cursor:progress; -webkit-text-fill-color:transparent;}
+.btn[aria-busy="true"]::after{
+  content:""; position:absolute; inset:0; margin:auto; width:16px; height:16px;
+  border:2px solid currentColor; border-right-color:transparent; border-radius:var(--r-pill); animation:giro .8s linear infinite;
+}
+@keyframes giro{to{transform:rotate(360deg);}}
+/* com o movimento reduzido, e no alto contraste (que pinta o texto por cima), ficam três pontos parados ou o próprio texto no lugar do giro */
+@media (prefers-reduced-motion: reduce){.btn[aria-busy="true"]::after{content:"•••"; width:auto; height:1.5em; border:0; animation:none; text-align:center; -webkit-text-fill-color:currentColor;}}
+@media (forced-colors: active){.btn[aria-busy="true"]{max-width:none !important;} .btn[aria-busy="true"]::after{content:none;}}
+
+/* A janela de pergunta do sistema (UI-03, 22/12/2026), montada pelo base.js (perguntar e avisar). O fundo desfocado é só dela; sem suporte, ou com a transparência desligada, ele fica quase fechado */
+.janela{
+  width:min(440px, calc(100vw - 2 * var(--sp-4))); max-height:calc(100vh - 2 * var(--sp-4)); overflow:auto; overscroll-behavior:contain;
+  padding:var(--sp-5); background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-pop);
+}
+.janela[open]{animation:flash-in .16s var(--ease);}
+.janela::backdrop{background:rgba(18,20,23,.6);}
+@supports (backdrop-filter:blur(1px)){.janela::backdrop{background:rgba(18,20,23,.45); backdrop-filter:blur(6px);}}
+@media (forced-colors: active), (prefers-reduced-transparency: reduce){.janela::backdrop{background:rgb(18,20,23); backdrop-filter:none;}}
+@media (prefers-reduced-motion: reduce){.janela[open]{animation:none;}}
+.janela-titulo{margin:0; font-size:var(--fs-lg); font-weight:600; line-height:1.35; overflow-wrap:anywhere;}
+.janela-texto{margin:var(--sp-2) 0 0; font-size:var(--fs-sm); color:var(--text-muted); white-space:pre-line; overflow-wrap:anywhere;}
+.janela-botoes{display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--sp-2); margin-top:var(--sp-5);}
+@media (max-width:480px){.janela-botoes .btn{flex:1 1 auto;}}
 /* botão que liga/desliga uma opção: fica azul como os demais, com uma caixinha que mostra se está marcado */
 .btn-alternar{white-space:nowrap;}
 .btn-alternar-marca{position:relative; width:16px; height:16px; flex-shrink:0; border:2px solid currentColor; border-radius:var(--r-sm);}
@@ -998,7 +1042,7 @@ table.compacta{min-width:0;}
   main{padding:0; max-width:none;}
   /* o que não é conteúdo não sai no papel: menu, link de pular, faixas de aviso do alto, botões, filtros, menu de exportar, dica "?", os links de página e os blocos marcados
      .so-na-tela (cartões e mini-formulários de lançamento rápido numa tela de consulta: nova conta, novo lançamento no caixa, adicionar telefone, unidade nova) */
-  .sidebar, .pular-conteudo, main > .flash, .faixa-relogio, .page-actions, .filter-bar, .menu-exportar, .ajuda, .btn, button, summary.btn, input[type="submit"], .pagination a, .so-na-tela, #cabecalho-da-empresa{display:none;}      /* #cabecalho-da-empresa: o cabeçalho próprio dos relatórios de Documentos; o do papel (acima das telas) já mostra a empresa */
+  .sidebar, .pular-conteudo, dialog.janela, main > .flash, .faixa-relogio, .page-actions, .filter-bar, .menu-exportar, .ajuda, .btn, button, summary.btn, input[type="submit"], .pagination a, .so-na-tela, #cabecalho-da-empresa{display:none;}      /* #cabecalho-da-empresa: o cabeçalho próprio dos relatórios de Documentos; o do papel (acima das telas) já mostra a empresa */
   .tab:not(.active){display:none;}
   .tab.active{border:0; padding:0 0 var(--sp-2);}
   .cabecalho-do-papel{display:block; margin:0 0 var(--sp-3); padding-bottom:var(--sp-2); border-bottom:1px solid #000; font-size:var(--fs-xs); line-height:1.4;}

@@ -196,9 +196,9 @@ class TestOReadmeEOCodigo(unittest.TestCase):
         for esperado in ("COD-05", "confirmado=1", "app/confirmacao.py", "exigir_confirmacao", "/excluir", "/cancelar", "/desfazer", "tests/test_confirmacao_no_servidor.py"):
             self.assertIn(esperado, trecho)
 
-    def test_o_base_js_poe_o_campo_depois_do_ok(self):
+    def test_o_base_js_poe_o_campo_depois_do_sim(self):
         base = (RAIZ / "app" / "static" / "js" / "base.js").read_text(encoding="utf-8")
-        self.assertIn("if(!confirm(mensagem)){ ev.preventDefault(); return; }\n    marcarComoConfirmado(form);".replace("\n", "\r\n" if "\r\n" in base else "\n"), base)
+        self.assertRegex(base, r"if\(!confirmou\) return;\s*marcarComoConfirmado\(form\);\s*reenviar\(form, botao\);")
         self.assertIn(f"campo.name = '{CAMPO_DE_CONFIRMACAO}';", base)
 
 

@@ -26,7 +26,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 MODELO = (RAIZ / "app" / "templates" / "config_pecas.html").read_text(encoding="utf-8")
 CSS = (RAIZ / "app" / "static" / "css" / "style.css").read_text(encoding="utf-8")
 README = (RAIZ / "README.md").read_text(encoding="utf-8")
-CARTOES = ("como-usar", "botoes", "campos", "etiquetas", "avisos", "cartao", "indicadores", "tabelas", "pecas-pequenas", "medidas", "palavras")
+CARTOES = ("como-usar", "botoes", "campos", "etiquetas", "avisos", "janela", "transparencia", "cartao", "indicadores", "tabelas", "pecas-pequenas", "medidas", "palavras")
 
 
 def _classes_citadas():
@@ -102,7 +102,8 @@ class TestOGuiaFicaHonesto(unittest.TestCase):
         for trecho in ('class="btn btn-accent"', 'class="btn btn-primary"', 'class="btn btn-ghost"', 'class="btn btn-danger"', 'class="btn btn-primary btn-sm"', 'class="btn btn-accent btn-lg"',
                        'class="pill pill-ok"', 'class="pill pill-warn"', 'class="pill pill-bad"', 'class="pill pill-info"', 'class="pill pill-muted"',
                        'class="flash success"', 'class="flash warning"', 'class="flash danger"', 'class="card"', 'class="kpis', 'class="kpi accent"', 'class="table-wrap"', 'class="compacta"',
-                       'class="page-head"', 'class="field"', 'class="form-grid"', 'class="req"', 'class="campo-erro"', 'class="rotulo-com-ajuda"'):
+                       'class="page-head"', 'class="field"', 'class="form-grid"', 'class="req"', 'class="campo-erro"', 'class="rotulo-com-ajuda"',
+                       'class="janela"', 'class="janela-titulo"', 'class="janela-botoes"', 'aria-busy="true"'):
             self.assertIn(trecho, MODELO, trecho)
         self.assertIn('{{ valor_do_indicador("R$ 1.277.690,67") }}', MODELO)             # o indicador longo mostra o tamanho que encolhe
 

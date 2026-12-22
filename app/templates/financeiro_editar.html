@@ -64,7 +64,7 @@
     </div>
   </form>
   {% if pode_excluir %}
-  <form id="form-excluir-conta" method="post" action="/financeiro/receber/{{ conta.id }}/excluir"><input type="hidden" name="confirmar_exclusao" value="1"></form>
+  <form id="form-excluir-conta" method="post" action="/financeiro/receber/{{ conta.id }}/excluir" data-confirma-titulo="Excluir a conta a receber de {{ conta.cliente_nome or '—' }}?" data-confirma-acao="Excluir conta"><input type="hidden" name="confirmar_exclusao" value="1"></form>
   {% endif %}
 </div>
 {% endblock %}

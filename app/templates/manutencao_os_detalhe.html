@@ -16,7 +16,7 @@
   <div class="page-actions">
     <a class="btn btn-ghost" href="/manutencao/os">Voltar à lista</a>
     {% if os.status in ('aberta','cancelada') %}
-    <form method="post" action="/manutencao/os/{{ os.id }}/excluir" data-confirma="Excluir esta ordem de serviço? Essa ação não pode ser desfeita.">
+    <form method="post" action="/manutencao/os/{{ os.id }}/excluir" data-confirma="Excluir esta ordem de serviço? Essa ação não pode ser desfeita." data-confirma-titulo="Excluir a ordem de serviço {{ os.numero }}?" data-confirma-acao="Excluir ordem de serviço">
       <button class="btn btn-danger" type="submit">Excluir</button>
     </form>
     {% endif %}
@@ -48,7 +48,7 @@
       </form>
       {% endif %}
     {% endfor %}
-    <form method="post" action="/manutencao/os/{{ os.id }}/status" data-confirma="Confirma o cancelamento desta ordem de serviço? O equipamento volta a ficar disponível. Aperte OK para cancelar a OS ou Cancelar para voltar.">
+    <form method="post" action="/manutencao/os/{{ os.id }}/status" data-confirma="Confirma o cancelamento desta ordem de serviço? O equipamento volta a ficar disponível." data-confirma-titulo="Cancelar a ordem de serviço {{ os.numero }}?" data-confirma-acao="Cancelar a OS">
       <input type="hidden" name="novo_status" value="cancelada">
       <button class="btn btn-ghost btn-sm" type="submit">Cancelar OS</button>
     </form>
@@ -218,7 +218,7 @@
           {% else %}<span class="faint">—</span>{% endif %}
         </td>
         <td class="actions">
-          <form method="post" action="/manutencao/os/{{ os.id }}/custos/{{ c.id }}/excluir" data-confirma="Excluir este custo?">
+          <form method="post" action="/manutencao/os/{{ os.id }}/custos/{{ c.id }}/excluir" data-confirma="Excluir este custo?" data-confirma-titulo="Excluir o custo de {{ c.valor|moeda }}{% if c.descricao %} ({{ c.descricao }}){% endif %}?" data-confirma-acao="Excluir custo">
             <button class="btn btn-danger btn-sm" type="submit">Excluir</button>
           </form>
         </td>

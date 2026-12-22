@@ -36,11 +36,15 @@
     <button type="button" class="btn btn-ghost btn-sm">Abrir</button>
     <button type="button" class="btn btn-danger btn-sm">Remover</button>
     <button type="button" class="btn btn-accent btn-lg">+ Adicionar equipamento novo</button>
+    <button type="button" class="btn btn-primary" disabled>Desligado</button>
+    <button type="button" class="btn btn-primary" aria-busy="true">Salvando...</button>
   </div>
   <p class="faint u-mt-3 u-mb-0"><strong>Cinza claro</strong> (<code>.btn-accent</code>): só para abrir ou começar algo novo, o link "+ Novo ..." que leva a um cadastro; nunca grava um formulário.
     <strong>Azul</strong> (<code>.btn-primary</code>): o que grava, busca, filtra e entra, ao criar ou ao editar. <strong>Neutro</strong> (<code>.btn-ghost</code>): o resto (voltar, cancelar, abrir).
     <strong>Vermelho</strong> (<code>.btn-danger</code>): apagar ou inativar; na ficha fica no topo, à direita, e no formulário de editar no fim, à direita (<code>.btn-canto-direito</code>).
-    Pequeno (<code>.btn-sm</code>) é o de linha de tabela; grande (<code>.btn-lg</code>) só no "Adicionar equipamento novo" do relatório.</p>
+    Pequeno (<code>.btn-sm</code>) é o de linha de tabela; grande (<code>.btn-lg</code>) só no "Adicionar equipamento novo" do relatório.
+    Na Fila de revisão, onde o mesmo botão se repete em cada linha, só o principal da linha em foco fica azul; os das outras linhas são neutros.
+    Botão desligado não reage ao mouse. Enquanto o sistema grava ou busca, o botão mostra um giro (<code>aria-busy="true"</code>, posto pelo <code>base.js</code>) e continua do mesmo tamanho.</p>
 </div>
 
 <div class="card" id="campos">
@@ -93,6 +97,26 @@
   <p class="faint u-mt-3 u-mb-0"><code>.flash.success</code> verde: o que o pedido fez. <code>.flash.warning</code> amarelo: um alerta, como "Essa tela não existe. Você está na tela inicial.".
     <code>.flash.danger</code> vermelho: recusa, com o que foi (ou não foi) salvo. Mensagem sempre em português simples, sem número de erro.
     Todo aviso leva o papel que o leitor de tela anuncia: <code>role="alert"</code> no vermelho (<code>.flash.danger</code>, lido na hora) e <code>role="status"</code> nos outros (lido com calma, sem interromper).</p>
+</div>
+
+<div class="card" id="janela">
+  <h2>Janela de pergunta</h2>
+  <p class="faint u-mt-0 u-mb-3"><code>.janela</code>: a pergunta antes de excluir, cancelar, inativar ou desfazer. Quem a monta é o <code>base.js</code>; na tela só se escreve a mensagem.</p>
+  <div class="janela">
+    <p class="janela-titulo">Desfazer esta renovação?</p>
+    <p class="janela-texto">O término e a cobrança voltam ao que eram antes.</p>
+    <div class="janela-botoes"><button type="button" class="btn btn-ghost">Cancelar</button><button type="button" class="btn btn-primary">Desfazer renovação</button></div>
+  </div>
+  <p class="faint u-mt-3 u-mb-0">Num formulário, ou no botão que o envia: <code>data-confirma</code> traz a mensagem (o que sai junto, se dá para desfazer), <code>data-confirma-titulo</code> o título com o nome do
+    registro e <code>data-confirma-acao</code> o texto do botão, que diz a ação (<code>.janela-titulo</code>, <code>.janela-texto</code>, <code>.janela-botoes</code>). O cursor começa no botão que não faz nada, e Esc fecha.
+    Se a ação é cancelar alguma coisa, o botão neutro vira "Voltar". Num script use <code>perguntar(texto)</code> ou, para um recado só com o botão Entendi, <code>avisar(texto)</code>; nunca o <code>confirm</code> do navegador.</p>
+</div>
+
+<div class="card" id="transparencia">
+  <h2>Transparência</h2>
+  <p class="u-m0">Só no que flutua sobre a tela (o menu Exportar e o resultado da busca do menu), com <code>--vidro</code> e <code>--desfoque</code>, e de leve no botão neutro (<code>--neutro</code>). É 86% sólida, o mínimo para a
+    letra cinza continuar legível. Botão que grava, campo, tabela, cartão, aviso e barra lateral são sempre sólidos. No papel, no alto contraste, num navegador antigo e para quem desligou os efeitos de transparência do
+    Windows, tudo fica sólido.</p>
 </div>
 
 <div class="card" id="cartao">

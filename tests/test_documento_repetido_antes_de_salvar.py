@@ -165,7 +165,7 @@ class TestATela(BaseComServidor):
     def test_o_javascript_consulta_a_rota_e_pergunta_antes_de_enviar(self):
         self.assertIn("/clientes/documento-repetido.json?cpf_cnpj=", JS)
         self.assertIn("Já existe um cliente ativo com este CPF/CNPJ", JS)
-        self.assertIn("confirm(", JS)
+        self.assertIn("perguntar(", JS)
         self.assertIn("excluirId", JS)                                             # data-excluir-id
 
     def test_o_javascript_so_pergunta_na_edicao_quando_o_documento_mudou(self):
@@ -219,7 +219,7 @@ function montar(o){
     document: {getElementById: id => ({'campo-cpf-cnpj': campo, 'aviso-documento-repetido': aviso})[id] || null,
                createElement: elemento, createTextNode: t => ({textContent: t, children: []})},
     window: {fetch: fetchFalso}, fetch: fetchFalso,
-    confirm: function(msg){ m.confirmas.push(msg); return o.confirmar !== false; },
+    perguntar: function(msg){ m.confirmas.push(msg); return Promise.resolve(o.confirmar !== false); },
     setTimeout: setTimeout, clearTimeout: clearTimeout, Promise: Promise, encodeURIComponent: encodeURIComponent, console: console};
   vm.runInNewContext(fonte, ctx);
   return m;
@@ -239,12 +239,14 @@ function foto(m){ const a = achar(m.aviso, 'a'); return {oculto: m.aviso.hidden,
   m = montar({fetch: () => repetido(12, 'Maria'), confirmar: false});
   await digitar(m, '529.982.247-25');
   let ev = disparar(m.form, 'submit', {submitter: {}});
+  await esperar(20);
   res.B = {impedido: ev.defaultPrevented, perguntas: m.confirmas.slice(), avisoVisivel: !m.aviso.hidden};
   // C: a pessoa responde "sim": o envio segue
   m = montar({fetch: () => repetido(12, 'Maria'), confirmar: true});
   await digitar(m, '529.982.247-25');
   ev = disparar(m.form, 'submit', {submitter: {}});
-  res.C = {impedido: ev.defaultPrevented, perguntas: m.confirmas.length};
+  await esperar(20);
+  res.C = {segurou: ev.defaultPrevented, enviado: m.form.enviado, perguntas: m.confirmas.length};
   // D: edição de cadastro antigo com documento repetido, documento não mexido: não consulta nem pergunta
   m = montar({valor: '390.533.447-00', excluirId: 7, fetch: () => repetido(4, 'Outro'), confirmar: false});
   ev = disparar(m.form, 'submit', {submitter: {}});
@@ -253,6 +255,7 @@ function foto(m){ const a = achar(m.aviso, 'a'); return {oculto: m.aviso.hidden,
   m = montar({valor: '390.533.447-00', excluirId: 7, fetch: () => repetido(2, 'Jorge'), confirmar: false});
   await digitar(m, '111.444.777-35');
   ev = disparar(m.form, 'submit', {submitter: {}});
+  await esperar(20);
   res.E = {url: m.chamadas[0], impedido: ev.defaultPrevented, pergunta: m.confirmas[0], href: foto(m).href};
   // E2: a edição volta ao documento que o cadastro já tinha: o aviso some
   await digitar(m, '390.533.447-00');
@@ -331,7 +334,7 @@ class TestOJavaScriptDoAviso(unittest.TestCase):
         self.assertTrue(self.r["B"]["avisoVisivel"])
 
     def test_o_sim_deixa_o_envio_seguir(self):
-        self.assertEqual(self.r["C"], {"impedido": False, "perguntas": 1})
+        self.assertEqual(self.r["C"], {"segurou": True, "enviado": 1, "perguntas": 1})                # segura o envio, pergunta uma vez só e envia uma vez só
 
     def test_na_edicao_sem_mexer_no_documento_nao_consulta_nem_pergunta(self):
         self.assertEqual(self.r["D"], {"impedido": False, "perguntas": 0, "chamadas": 0, "avisoOculto": True})

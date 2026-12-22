@@ -30,7 +30,7 @@
     {% endif %}
     <a class="btn btn-ghost" href="/clientes/{{ cliente.id }}/editar">Editar</a>
     <form method="post" action="/clientes/{{ cliente.id }}/inativar" class="u-inline">
-      <button class="btn btn-danger" type="submit" data-confirma="Confirma {{ 'reativar' if not cliente.ativo else 'inativar' }} este cliente?">
+      <button class="btn btn-danger" type="submit" data-confirma="Confirma {{ 'reativar' if not cliente.ativo else 'inativar' }} este cliente?" data-confirma-titulo="{{ 'Reativar' if not cliente.ativo else 'Inativar' }} {{ cliente.nome }}?">
         {{ "Reativar" if not cliente.ativo else "Inativar" }}
       </button>
     </form>
@@ -79,7 +79,7 @@
             </form>
           </details>
           <form method="post" action="/clientes/{{ cliente.id }}/telefone/{{ t.id }}/excluir"
-                data-confirma="Excluir este telefone?">
+                data-confirma="Excluir este telefone?" data-confirma-titulo="Excluir o telefone {{ t.texto }}?" data-confirma-acao="Excluir telefone">
             <button class="btn btn-danger btn-sm" type="submit">Excluir</button>
           </form>
         </div>

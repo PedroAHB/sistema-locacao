@@ -1675,6 +1675,8 @@ formulário; `tests/test_edicao_simultanea.py` recusa uma rota `.../editar` sem 
   `<script id="dados-da-pagina" type="application/json">{...}</script>`, e o arquivo lê com `JSON.parse(document.getElementById("dados-da-pagina").textContent)` (o teste confere que
   as chaves que o arquivo lê são as que a tela manda). No lugar dos atributos de evento use os `data-` que o `base.js` entende: `data-envia-ao-mudar` (filtro que envia o formulário
   ao mudar), `data-confirma="mensagem"` (pergunta antes de enviar, no formulário ou no botão) e `data-confirma-modelo="...{campo}..."` (a pergunta com o que está escrito no campo).
+  A pergunta aparece na **janela do próprio sistema** (um `<dialog>` montado pelo `base.js`), não na caixa do navegador: `data-confirma-titulo` põe o nome do registro no título e `data-confirma-acao` o texto
+  do botão ("Excluir contrato"); num script use `perguntar(texto, {acao})` ou `avisar(texto)`, nunca `confirm` nem `alert` (`tests/test_janela_de_pergunta.py`).
   Isso deixa o sistema pronto para a proteção CSP (o navegador só executar JavaScript dos arquivos do próprio sistema), que está **ligada** (modo `"bloquear"`). Os arquivos são entregues com
   `Cache-Control: no-cache`: ao salvar um `.js` basta recarregar a página.
 - **Estilo escrito dentro da tela (`style="..."`)**: evite. O que se repete já tem uma peça pequena no fim do `style.css`, com o prefixo `u-` (`u-mt-3` = espaço acima de 12 px,
@@ -1686,10 +1688,16 @@ formulário; `tests/test_edicao_simultanea.py` recusa uma rota `.../editar` sem 
 - **Altura de botões e campos**: campo de uma linha (texto, número, busca, senha, data, lista…) e botão normal medem **44 px** (`--h-controle`); o botão pequeno de tabela (`.btn-sm`),
   **36 px** (`--h-controle-sm`), seja link, botão ou `<summary>`. A caixa de texto de várias linhas, o campo de arquivo e as caixas de marcar ficam de fora; o campo de busca do menu lateral
   tem altura própria. `tests/test_alturas_de_campos_e_botoes.py` confere o CSS.
+- **Botão trabalhando e botão desligado** (22/12/2026): enquanto grava, o botão mostra um giro e fica **do mesmo tamanho** (o texto vira "Salvando..." só para o leitor de tela); Buscar e os filtros mostram o mesmo giro,
+  sem travar. Quem liga e desliga é o `base.js` (`aria-busy`). Botão desligado não muda de cor com o mouse. `tests/test_estado_de_carregamento.py` e `tests/test_scripts_das_telas.py` travam.
+- **Transparência média, com reserva sólida** (escolha do dono em 22/12/2026): 86% sólido, só no que flutua (menu Exportar e resultado da busca do menu; `--vidro` e `--desfoque`), e de leve no botão neutro (`--neutro`).
+  Tudo volta a ser sólido no papel, no alto contraste, com os efeitos de transparência do Windows desligados e num navegador sem suporte. Botão que grava, campo, tabela, cartão, aviso e barra lateral
+  nunca são transparentes. `tests/test_transparencia_com_reserva.py` trava e mede o contraste do texto no pior caso.
 - **Cor dos botões**: **azul** (`btn-primary`) em todo botão que **grava** um formulário, ao criar ou ao editar (Salvar, Gerar contrato, Salvar relatório, Abrir ordem de serviço, Lançar,
   Confirmar pagamento…), e também em Buscar, Filtrar e Entrar; **cinza claro** (`btn-accent`, texto azul-marinho) só para **abrir ou começar algo novo**: o link "+ Novo cliente", "+ Novo contrato", "+ Nova ordem
   de serviço"… que leva a uma tela de cadastro, e o botão que só acrescenta uma linha num formulário ainda não enviado ("+ Adicionar equipamento novo"); **vermelho** (`btn-danger`) para
-  excluir. O mesmo botão não muda de cor entre criar e editar. `tests/test_cor_do_botao.py` trava: o cinza claro nunca é `type="submit"`, e os seis botões que gravam
+  excluir. O mesmo botão não muda de cor entre criar e editar. Exceção (22/12/2026): na **Fila de revisão** o mesmo botão se repete em cada linha, então ali ele nasce neutro e só o principal da
+  linha em foco fica azul (`pendencias.js`). `tests/test_cor_do_botao.py` trava: o cinza claro nunca é `type="submit"`, e os seis botões que gravam
   (Gerar contrato, Salvar relatório, Abrir ordem de serviço, + Adicionar unidade, + Lançar custo, Gerar backup agora) ficam azuis.
 - **Onde fica o Excluir**: o botão vermelho de apagar (ou inativar) o registro tem um lugar só por tipo de tela. Em **ficha** (tela de consulta: contrato, relatório, ordem de serviço,
   cliente) fica no **topo**, à direita, ao lado do Editar, dentro do cabeçalho da página. Em **formulário de editar** (cliente, conta a receber, equipamento, lançamento do caixa) fica no
@@ -1778,7 +1786,7 @@ formulário; `tests/test_edicao_simultanea.py` recusa uma rota `.../editar` sem 
   `tests/test_html_equilibrado_em_todas_as_telas.py` prova que o leitor acusa cada defeito e que a trava está ligada.
 - **A confirmação de apagar vale no servidor** (COD-05 da análise do frontend de 16/11/2026): a pergunta "Confirma...?" só existia no JavaScript (`data-confirma`, em `base.js`); sem o script o botão
   gravava direto. Agora toda rota POST que termina em `/excluir`, `/cancelar` ou `/desfazer` (14 rotas) e o cancelamento da OS (a troca de situação para "cancelada") só agem se o pedido trouxer
-  `confirmado=1` (`app/confirmacao.py`: `dependencies=[Depends(exigir_confirmacao)]` no decorador, ou `conferir_confirmacao(confirmado)` dentro da rota). Quem põe o campo é o `base.js`, DEPOIS do OK da
+  `confirmado=1` (`app/confirmacao.py`: `dependencies=[Depends(exigir_confirmacao)]` no decorador, ou `conferir_confirmacao(confirmado)` dentro da rota). Quem põe o campo é o `base.js`, DEPOIS do sim na
   janela; um clique sem script chega sem o campo e o servidor volta para a tela de onde veio com o aviso "a ação não foi confirmada", sem fazer nada (o campo não é segurança contra quem manda o pedido
   à mão: é a pergunta que um defeito do navegador não pode pular). Rota nova que apaga: ponha a exigência e o `data-confirma` no formulário (sem a pergunta o botão ficaria sem saída). Nos testes o
   `_pedido` de `tests/ajuda_servidor.py` já manda `confirmado=1` nessas rotas, como a pessoa que respondeu OK; `{"confirmado": ""}` prova a recusa. `tests/test_confirmacao_no_servidor.py` trava as

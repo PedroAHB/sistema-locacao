@@ -52,7 +52,7 @@ class TestSugestaoNaLinha(BaseDaFila):
         linha = self._linha(self._tela(TELA), pid)
         self.assertIn(f"Parece ser <strong>{self.rotulo}</strong>", linha)
         self.assertIn("(bem parecido)", linha)
-        self.assertRegex(linha, r'<button class="btn btn-primary btn-sm" type="submit" formaction="/pendencias/%d/aceitar" name="equipamento" value="%s">Aceitar</button>' % (pid, re.escape(self.rotulo)))
+        self.assertRegex(linha, r'<button class="btn btn-ghost btn-sm" type="submit" formaction="/pendencias/%d/aceitar" name="equipamento" value="%s">Aceitar</button>' % (pid, re.escape(self.rotulo)))
         self.assertNotIn("Confira os números", linha)
 
     def test_texto_sem_relacao_nao_tem_sugestao(self):

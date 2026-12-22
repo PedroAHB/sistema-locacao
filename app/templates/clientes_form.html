@@ -84,7 +84,8 @@
     {# vermelho, no canto inferior direito, como os demais botões de exclusão; o botão fica na fileira do Salvar mas envia o
        formulário de baixo (atributo form=): um formulário não pode ficar dentro de outro #}
     <button class="btn btn-danger btn-canto-direito" type="submit" form="form-inativar-cliente"
-            data-confirma="Confirma {{ 'reativar' if not cliente.ativo else 'inativar' }} este cliente? O que você digitou aqui e ainda não salvou será descartado.">
+            data-confirma="Confirma {{ 'reativar' if not cliente.ativo else 'inativar' }} este cliente? O que você digitou aqui e ainda não salvou será descartado."
+            data-confirma-titulo="{{ 'Reativar' if not cliente.ativo else 'Inativar' }} {{ cliente.nome }}?">
       {{ "Reativar" if not cliente.ativo else "Inativar" }}
     </button>
     {% endif %}

@@ -3,7 +3,7 @@
 Antes, a pergunta "Confirma o cancelamento desta conta?" só existia no JavaScript da tela (`data-confirma`, em `base.js`). Se o script não carregasse (rede ruim, arquivo bloqueado, navegador
 antigo), o botão "Cancelar conta" ou "Excluir" gravava direto, sem pergunta nenhuma.
 
-Agora o servidor só faz a ação de apagar ou cancelar se o pedido trouxer o campo `confirmado` com o valor `1`. Quem põe esse campo é o `base.js`, DEPOIS de a pessoa responder OK na janela de
+Agora o servidor só faz a ação de apagar ou cancelar se o pedido trouxer o campo `confirmado` com o valor `1`. Quem põe esse campo é o `base.js`, DEPOIS de a pessoa confirmar na janela de
 confirmação; um clique sem script chega sem o campo, o servidor não faz nada e volta para a tela com o aviso de que a ação não foi confirmada. (Não é uma proteção contra um programa mal-intencionado,
 que poderia mandar o campo sozinho; é a pergunta que não pode ser pulada por um defeito no navegador.)
 
@@ -13,7 +13,7 @@ formulário da tela. Um teste (`tests/test_confirmacao_no_servidor.py`) falha se
 from fastapi import Form
 
 CAMPO_DE_CONFIRMACAO = "confirmado"
-MENSAGEM_DE_CONFIRMACAO_AUSENTE = ("Nada foi feito: a ação não foi confirmada. Clique no botão de novo e responda OK na janela que aparece. "
+MENSAGEM_DE_CONFIRMACAO_AUSENTE = ("Nada foi feito: a ação não foi confirmada. Clique no botão de novo e confirme na janela que aparece. "
                                    "Se a janela não aparecer, recarregue a página (Ctrl + F5) e tente outra vez.")
 
 

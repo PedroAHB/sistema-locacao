@@ -127,6 +127,8 @@
 
   function restaurar(btn){
     btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+    btn.style.minWidth = btn.style.maxWidth = btn.style.height = '';
     btn.textContent = btn.dataset.textoOriginal;
     delete btn.dataset.textoOriginal;
     // campo oculto que substituiu o nome/valor do botão enquanto ele ficou desabilitado
@@ -143,7 +145,7 @@
     if(ev.defaultPrevented) return;
     var form = ev.target;
     if(!(form instanceof HTMLFormElement)) return;
-    if(form.method.toLowerCase() !== 'post') return;  // só formulários que gravam algo
+    if(form.method.toLowerCase() !== 'post'){ marcarBusca(form, ev.submitter); return; }  // só formulários que gravam algo travam; busca e filtro (GET) só mostram o giro
     var btn = ev.submitter || form.querySelector('button[type="submit"]');
     // o botão já está travado ("Salvando..."): o envio anterior ainda está em andamento, então este segundo (Enter duplo, por exemplo) é barrado
     if(btn && btn.tagName === 'BUTTON' && btn.disabled){ ev.preventDefault(); return; }
@@ -157,15 +159,30 @@
       form.appendChild(oculto);
     }
     btn.dataset.textoOriginal = btn.textContent;
+    // o botão fica do tamanho que tinha (UI-01, 22/12/2026): o texto muda para o leitor de tela e quem enxerga vê o giro no lugar dele (style.css, .btn[aria-busy]), sem empurrar os vizinhos
+    var medida = getComputedStyle(btn);
+    btn.style.minWidth = btn.style.maxWidth = medida.width;      // (e não width: o .u-fit manda nela com !important)
+    btn.style.height = medida.height;
+    btn.setAttribute('aria-busy', 'true');
     btn.disabled = true;
     btn.textContent = 'Salvando...';
     setTimeout(function(){ if(btn.disabled) restaurar(btn); }, 8000);
   });
 
+  // busca e filtro: o botão mostra o giro enquanto a lista carrega, mas continua valendo (não trava e não muda de texto: pedir a mesma busca duas vezes não grava nada)
+  function marcarBusca(form, botao){
+    var btn = botao || form.querySelector('button[type="submit"]');
+    if(!btn || btn.tagName !== 'BUTTON') return;
+    btn.setAttribute('aria-busy', 'true');
+    setTimeout(function(){ if(!btn.disabled) btn.removeAttribute('aria-busy'); }, 8000);
+  }
+  window.marcarBusca = marcarBusca;
+
   // volta pelo histórico do navegador (bfcache) com a mesma página ainda em memória:
   // o botão pode continuar travado do envio anterior — destrava de novo
   window.addEventListener('pageshow', function(){
     document.querySelectorAll('button[disabled][data-texto-original]').forEach(restaurar);
+    document.querySelectorAll('button[aria-busy]').forEach(function(btn){ btn.removeAttribute('aria-busy'); });
   });
 })();
 
@@ -528,23 +545,105 @@
   }
 })();
 
+// A janela de pergunta do próprio sistema (UI-03, 22/12/2026), no lugar da caixa cinza do navegador.
+//   perguntar(texto, {titulo, acao, voltar, perigo})   promessa: true se a pessoa confirmou, false em Cancelar ou Esc
+//   avisar(texto)                                       promessa: só um recado, com o botão Entendi
+//   reenviar(form, botao)                               envia de novo o formulário que ficou esperando a resposta; quem pergunta no "submit" confere form.dataset.respondido para não perguntar outra vez
+// A pergunta do texto (a primeira frase ou a última: "Excluir este telefone?", "... Salvar mesmo assim?") vira o título; o resto fica embaixo. Num navegador sem <dialog> vale o confirm() de sempre.
+(function(){
+  var janela, titulo, corpo, nao, sim, responder = null;
+
+  function criar(tag, classe, id){
+    var el = document.createElement(tag);
+    el.className = classe;
+    if(id) el.id = id;
+    return el;
+  }
+  function montar(){
+    janela = criar('dialog', 'janela');
+    titulo = criar('h2', 'janela-titulo', 'janela-titulo');
+    corpo = criar('p', 'janela-texto', 'janela-texto');
+    nao = criar('button', 'btn btn-ghost');
+    sim = criar('button', 'btn');
+    nao.type = sim.type = 'button';
+    nao.setAttribute('autofocus', '');                      // o cursor começa no botão que não faz nada
+    nao.addEventListener('click', function(){ janela.close('nao'); });
+    sim.addEventListener('click', function(){ janela.close('sim'); });
+    janela.setAttribute('aria-labelledby', 'janela-titulo');
+    janela.setAttribute('aria-describedby', 'janela-texto');
+    janela.addEventListener('keydown', function(ev){ ev.stopPropagation(); });      // os atalhos da tela de trás (os da Fila, por exemplo) não valem enquanto a janela está aberta
+    janela.addEventListener('close', function(){                                    // Cancelar, Esc e confirmar passam todos por aqui
+      var r = responder;
+      responder = null;
+      if(r) r(janela.returnValue === 'sim');
+    });
+    var botoes = criar('div', 'janela-botoes');
+    botoes.appendChild(nao);
+    botoes.appendChild(sim);
+    [titulo, corpo, botoes].forEach(function(el){ janela.appendChild(el); });
+    document.body.appendChild(janela);
+  }
+  function separar(texto){
+    var t = texto.trim(), pergunta = '';
+    var inicio = t.match(/^((?:(?!\.\s)[^?])*\?)(?:\s+|$)/);
+    if(inicio){ pergunta = inicio[1]; t = t.slice(inicio[0].length); }
+    var fim = t.match(/^([\s\S]*[.)])\s+([^?]*\?)$/);
+    if(fim){ pergunta = pergunta || fim[2]; t = fim[1]; }
+    return {pergunta: pergunta, resto: t};
+  }
+  function abrir(texto, o, soAviso){
+    if(!janela) montar();
+    if(typeof janela.showModal !== 'function') return Promise.resolve(soAviso ? alert(texto) : confirm(texto));
+    if(janela.open) return Promise.resolve(false);
+    var p = separar(texto);
+    titulo.textContent = o.titulo || p.pergunta || (soAviso ? 'Antes de continuar' : 'Confirma?');
+    corpo.textContent = p.resto;
+    corpo.hidden = !p.resto;
+    var acao = o.acao || 'Confirmar';
+    sim.hidden = soAviso;
+    sim.textContent = acao;
+    sim.className = 'btn ' + (o.perigo ? 'btn-danger' : 'btn-primary');
+    nao.textContent = soAviso ? 'Entendi' : (o.voltar || (/^cancelar/i.test(acao) ? 'Voltar' : 'Cancelar'));      // "Cancelar a conta" ao lado de "Cancelar" confundiria
+    janela.returnValue = '';
+    janela.showModal();
+    nao.focus();
+    return new Promise(function(r){ responder = r; });
+  }
+  window.perguntar = function(texto, opcoes){ return abrir(texto, opcoes || {}, false); };
+  window.avisar = function(texto){ return abrir(texto, {}, true); };
+  window.reenviar = function(form, botao){
+    form.dataset.respondido = '1';
+    if(form.requestSubmit) form.requestSubmit(botao || null);
+    else if(botao) botao.click();
+    else form.submit();
+    delete form.dataset.respondido;
+  };
+})();
+
 // Comportamentos ligados por atributos, no lugar de onclick/onchange/onsubmit escritos dentro das telas: as telas não levam JavaScript dentro do HTML, o que também deixa o
 // sistema pronto para a proteção CSP (o navegador só executa o que vem dos arquivos do próprio sistema).
 //   data-envia-ao-mudar                   num campo de filtro: ao mudar o valor, envia o formulário dele
-//   data-confirma="mensagem"              num formulário, ou no botão que o envia: pergunta antes de enviar ("Cancelar" não envia; com OK o formulário leva confirmado=1, que o servidor exige)
+//   data-confirma="mensagem"              num formulário, ou no botão que o envia: pergunta antes de enviar ("Cancelar" não envia; confirmando, o formulário leva confirmado=1, que o servidor exige)
 //   data-confirma-modelo="...{campo}..."  num formulário: igual, trocando {campo} pelo que está escrito no campo de mesmo nome
+//   data-confirma-titulo="..."            (opcional) o título da janela, com o nome do registro; sem ele o título é a pergunta que está na mensagem
+//   data-confirma-acao="..."              (opcional) o texto do botão que confirma ("Excluir contrato"); sem ele é o texto do botão que a pessoa clicou
 (function(){
   document.addEventListener('change', function(ev){
     var campo = ev.target;
-    if(campo && campo.hasAttribute && campo.hasAttribute('data-envia-ao-mudar') && campo.form) campo.form.submit();
+    if(campo && campo.hasAttribute && campo.hasAttribute('data-envia-ao-mudar') && campo.form){
+      window.marcarBusca(campo.form);
+      campo.form.submit();
+    }
   });
 
   // na fase de captura, para a pergunta vir ANTES dos outros ouvintes de "submit" (o "Salvando..." e o "manter o digitado" só agem se o envio não foi cancelado)
   document.addEventListener('submit', function(ev){
     var form = ev.target;
     if(!(form instanceof HTMLFormElement)) return;
+    if(form.dataset.respondido) return;                       // é o segundo envio, já com a resposta
     var botao = ev.submitter;
-    var mensagem = (botao && botao.dataset.confirma) || form.dataset.confirma;
+    var doBotao = botao ? botao.dataset : {};
+    var mensagem = doBotao.confirma || form.dataset.confirma;
     if(!mensagem && form.dataset.confirmaModelo){
       mensagem = form.dataset.confirmaModelo.replace(/\{(\w+)\}/g, function(inteiro, nome){
         var campo = form.elements[nome];
@@ -552,11 +651,21 @@
       });
     }
     if(!mensagem) return;
-    if(!confirm(mensagem)){ ev.preventDefault(); return; }
-    marcarComoConfirmado(form);
+    // a janela não segura o navegador como o confirm(): este envio para aqui, sem ninguém mais ver, e só com o sim o formulário é enviado de novo pelo mesmo botão
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    perguntar(mensagem, {
+      titulo: doBotao.confirmaTitulo || form.dataset.confirmaTitulo,
+      acao: doBotao.confirmaAcao || form.dataset.confirmaAcao || (botao && botao.textContent.trim()),
+      perigo: !!botao && botao.classList.contains('btn-danger')
+    }).then(function(confirmou){
+      if(!confirmou) return;
+      marcarComoConfirmado(form);
+      reenviar(form, botao);
+    });
   }, true);
 
-  // Depois do OK da janela, o formulário leva o campo `confirmado=1`: é ele que o servidor exige para apagar, cancelar ou desfazer (app/confirmacao.py, COD-05). Sem este script o
+  // Depois do sim da janela, o formulário leva o campo `confirmado=1`: é ele que o servidor exige para apagar, cancelar ou desfazer (app/confirmacao.py, COD-05). Sem este script o
   // clique chega sem o campo e o servidor não faz nada; assim a pergunta não pode ser pulada por um defeito no navegador. Nas demais perguntas (inativar, ligar mesmo assim) o campo
   // vai também e é ignorado.
   function marcarComoConfirmado(form){

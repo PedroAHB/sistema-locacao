@@ -88,6 +88,19 @@ class TestCinzaClaroSoParaAbrirAlgoNovo(unittest.TestCase):
         self.assertEqual(sum(1 for m, _t, r in botoes_com("btn-primary") if m == "financeiro.html" and r == "Lançar"), 3)
 
 
+class TestAFilaDeRevisaoTemUmAzulPorVez(unittest.TestCase):
+    """UI-04 (22/12/2026): na Fila o mesmo botão se repete em cada linha (eram dezenas de azuis na tela). Ali ele nasce neutro e o pendencias.js pinta só o principal da linha em foco."""
+
+    def test_nenhum_botao_pequeno_de_linha_nasce_azul(self):
+        pequenos = [(r, tag) for m, tag, r in botoes_com("btn-primary") if m == "pendencias.html" and "btn-sm" in tag and "{{" not in tag.split(">")[0].split("class=")[1][:12]]
+        self.assertEqual([r for r, tag in pequenos if "<button" in tag], [])
+
+    def test_o_script_pinta_so_o_da_linha_em_foco(self):
+        js = (RAIZ / "app" / "static" / "js" / "pendencias.js").read_text(encoding="utf-8")
+        for trecho in ("pintar(emFoco, false)", "pintar(tr, true)", "'btn-primary', azul", "'btn-ghost', !azul"):
+            self.assertIn(trecho, js)
+
+
 class TestARegraEstaEscrita(unittest.TestCase):
     def test_o_css_diz_para_que_serve_o_cinza_claro(self):
         trecho = re.search(r"/\*[^*]*(?:\*(?!/)[^*]*)*\*/\s*\.btn-primary\{", CSS)

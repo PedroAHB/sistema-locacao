@@ -324,13 +324,19 @@ formRelatorio.addEventListener('locacao:preparar-restauracao', function(ev){
 // data muito à frente de hoje (quase sempre o ano digitado errado, 2028 em vez de 2026): pergunta antes de enviar; o servidor confere de novo e só grava com a confirmação.
 // Ao corrigir um relatório, a data que ele já tinha não pergunta de novo. O dia-limite vem do servidor (a tela e o servidor concordam, mesmo com o relógio do navegador diferente).
 formRelatorio.addEventListener('submit', function(ev){
+  if(formRelatorio.dataset.respondido) return;               // a pessoa já disse que a data está certa: este é o envio de verdade
   const confirmacao = document.getElementById('confirmar-data-distante');
   confirmacao.value = '';
   const digitada = campoData.value;
   if(!DADOS_DA_PAGINA.limiteSemConfirmar || !digitada || digitada.slice(0, 10) <= DADOS_DA_PAGINA.limiteSemConfirmar || digitada.slice(0, 16) === DADOS_DA_PAGINA.dataSalva) return;
   const v = digitada.slice(0, 10).split('-');
-  if(!confirm('A data (' + v[2] + '/' + v[1] + '/' + v[0] + ' ' + digitada.slice(11, 16) + ') está mais de ' + DADOS_DA_PAGINA.diasAFrente + ' dias à frente de hoje.\n\nA data está certa?')){ ev.preventDefault(); return; }
-  confirmacao.value = '1';
+  const botao = ev.submitter;
+  ev.preventDefault();
+  perguntar('A data (' + v[2] + '/' + v[1] + '/' + v[0] + ' ' + digitada.slice(11, 16) + ') está mais de ' + DADOS_DA_PAGINA.diasAFrente + ' dias à frente de hoje.\n\nA data está certa?', {acao: 'Sim, está certa'}).then(function(certa){
+    if(!certa) return;
+    confirmacao.value = '1';
+    reenviar(formRelatorio, botao);
+  });
 });
 formRelatorio.addEventListener('locacao:restaurado', function(){
   atualizarBlocos();

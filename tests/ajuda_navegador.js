@@ -312,6 +312,18 @@ class Elemento extends No {
   set tabIndex(v) { this.setAttribute('tabindex', v); }
   get open() { return this.hasAttribute('open'); }
   set open(v) { this.toggleAttribute('open', !!v); }
+  // <dialog>: só existe com a opção `janela: true`; sem ela o navegador de mentira é um navegador antigo, e a pergunta cai no confirm() (nav.confirmacoes)
+  get showModal() {
+    if (this.tag !== 'dialog' || !this.ownerDocument._nav.opcoes.janela) return undefined;
+    return () => { if (this.open) throw new Error('InvalidStateError: a janela já está aberta'); this._antes = this.ownerDocument.activeElement; this.open = true; };
+  }
+  close(valor) {
+    if (!this.open) return;
+    if (valor !== undefined) this.returnValue = valor;
+    this.open = false;
+    if (this._antes && this._antes.focus) this._antes.focus();
+    setImmediate(() => despachar(this, new Evento('close')));
+  }
   get href() { const h = this.getAttribute('href'); if (h === null) return ''; return new this.ownerDocument._nav.URL(h, this.ownerDocument.defaultView.location.href).href; }
   set href(v) { this.setAttribute('href', v); }
   get src() { return this.getAttribute('src') || ''; }
@@ -795,6 +807,8 @@ function criarNavegador(opcoes) {
     const ev = new janela.KeyboardEvent('keydown', Object.assign({key: tecla}, opc || {}));
     const livre = despachar(alvo, ev);
     despachar(alvo, new janela.KeyboardEvent('keyup', Object.assign({key: tecla}, opc || {})));
+    const aberta = tecla === 'Escape' && opcoes.janela && consultar(doc, 'dialog[open]', false);
+    if (aberta) aberta.close();                                             // Esc fecha a janela sem mudar o returnValue, como no navegador
     if (livre && tecla === 'Enter' && alvo.tag === 'input' && alvo.form) {
       const botao = consultar(alvo.form, 'button, input[type="submit"]', true).find((b) => b.type === 'submit' && !b.disabled);
       if (botao) nav.clicar(botao); else nav._enviarComEventos(alvo.form, null);

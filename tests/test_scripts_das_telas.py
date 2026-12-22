@@ -379,7 +379,7 @@ class TestConfirmacaoAntesDeExcluir(BaseComServidor):
         cliente, tel, corpo = self._ficha_com_telefone()
         r = rodar_na_tela(corpo, """
           const form = document.querySelector('form[action$="/excluir"]'), botao = form.querySelector('button');
-          nav.clicar(botao);
+          nav.clicar(botao); await nav.aguardar();
           return {envios: nav.envios.length, perguntas: nav.confirmacoes, desabilitado: botao.disabled, texto: botao.textContent.trim(), campo: form.querySelector('input[name="confirmado"]') !== null};
         """, url=URL + f"/clientes/{cliente}", confirmar=False)
         self.assertEqual(r["envios"], 0)
@@ -391,7 +391,7 @@ class TestConfirmacaoAntesDeExcluir(BaseComServidor):
         cliente, tel, corpo = self._ficha_com_telefone()
         r = rodar_na_tela(corpo, """
           const form = document.querySelector('form[action$="/excluir"]'), botao = form.querySelector('button');
-          nav.clicar(botao);
+          nav.clicar(botao); await nav.aguardar();
           const e = nav.envios[0];
           return {n: nav.envios.length, acao: e.acao, metodo: e.metodo, campos: e.campos, desabilitado: botao.disabled, texto: botao.textContent.trim()};
         """, url=URL + f"/clientes/{cliente}", confirmar=True)
@@ -406,7 +406,7 @@ class TestConfirmacaoAntesDeExcluir(BaseComServidor):
                              '<button type="submit" formaction="/x/1/excluir" data-confirma="Excluir o lançamento?">Excluir</button></form>')
         r = rodar_na_tela(html, """
           const [salvar, excluir] = Array.from(document.querySelectorAll('button'));
-          nav.clicar(excluir);
+          nav.clicar(excluir); await nav.aguardar();
           const e = nav.envios[0];
           return {perguntas: nav.confirmacoes, acao: e.acao, confirmados: e.todos.confirmado};
         """, scripts=["base.js"], scripts_da_tela=False)
@@ -417,7 +417,7 @@ class TestConfirmacaoAntesDeExcluir(BaseComServidor):
         html = pagina_minima('<button type="submit" form="excluir" data-confirma="Excluir o equipamento?">Excluir</button>'
                              '<form id="excluir" method="post" action="/equipamentos/3/excluir"><input type="hidden" name="confirmar_exclusao" value="1"></form>')
         r = rodar_na_tela(html, """
-          nav.clicar(document.querySelector('button'));
+          nav.clicar(document.querySelector('button')); await nav.aguardar();
           return {perguntas: nav.confirmacoes, envios: nav.envios.map(e => ({acao: e.acao, campos: e.campos}))};
         """, scripts=["base.js"], scripts_da_tela=False)
         self.assertEqual(r["perguntas"], ["Excluir o equipamento?"])
@@ -436,7 +436,7 @@ class TestConfirmacaoAntesDeExcluir(BaseComServidor):
     def test_o_modelo_de_pergunta_troca_o_campo_pelo_que_esta_escrito(self):
         html = pagina_minima('<form method="post" action="/x/1/corrigir" data-confirma-modelo="Trocar a leitura para {leitura} h?"><input name="leitura" value="1250,5"><button type="submit">Corrigir</button></form>')
         r = rodar_na_tela(html, """
-          nav.clicar(document.querySelector('button'));
+          nav.clicar(document.querySelector('button')); await nav.aguardar();
           return {perguntas: nav.confirmacoes, enviou: nav.envios.length};
         """, scripts=["base.js"], scripts_da_tela=False, confirmar=True)
         self.assertEqual(r["perguntas"], ["Trocar a leitura para 1250,5 h?"])
@@ -446,12 +446,58 @@ class TestConfirmacaoAntesDeExcluir(BaseComServidor):
         cliente, tel, corpo = self._ficha_com_telefone()
         r = rodar_na_tela(corpo, """
           const form = document.querySelector('form[action$="/excluir"]'), botao = form.querySelector('button');
-          nav.clicar(botao);
-          nav.enviar(form);
+          nav.clicar(botao); await nav.aguardar();
+          nav.enviar(form); await nav.aguardar();
           return {envios: nav.envios.length};
         """, url=URL + f"/clientes/{cliente}", confirmar=True)
         self.assertEqual(r["envios"], 1)
 
+
+@precisa_de_node
+class TestBotaoTrabalhando(unittest.TestCase):
+    """UI-01 (22/12/2026): ao gravar o botão guarda a largura e mostra o giro; na busca (GET) mostra o giro sem travar nem mudar o texto; ao voltar pelo histórico, ou depois de 8 s, volta ao normal."""
+
+    HTML = pagina_minima('<form id="grava" method="post" action="/x"><input name="a" value="1"><button type="submit">Salvar</button></form>'
+                         '<form id="busca" method="get" action="/lista"><input name="q" value="ana"><select name="situacao" data-envia-ao-mudar><option value="">Todas</option><option value="1">Uma</option></select>'
+                         '<button type="submit">Buscar</button></form>')
+    FOTO = """
+          const original = window.getComputedStyle;
+          window.getComputedStyle = (el) => Object.assign(original(el), {width: '76.4px', height: '44px'});
+          const [salvar, buscar] = Array.from(document.querySelectorAll('button'));
+          const foto = (b) => ({ocupado: b.getAttribute('aria-busy'), travado: b.disabled, texto: b.textContent, largura: b.style.minWidth === b.style.maxWidth ? b.style.minWidth || '' : 'diferente', altura: b.style.height || ''});
+    """
+
+    def _rodar(self, cenario):
+        return rodar_na_tela(self.HTML, self.FOTO + cenario, scripts=["base.js"], scripts_da_tela=False)
+
+    def test_ao_gravar_o_botao_guarda_o_tamanho_e_volta_ao_normal(self):
+        r = self._rodar("""
+          nav.clicar(salvar);
+          const gravando = foto(salvar);
+          window.dispatchEvent(Object.assign(new window.Event('pageshow'), {persisted: true}));
+          const voltou = foto(salvar);
+          nav.clicar(salvar); await nav.avancar(8000);
+          return {gravando, voltou, depoisDe8s: foto(salvar), envios: nav.envios.length};
+        """)
+        livre = {"ocupado": None, "travado": False, "texto": "Salvar", "largura": "", "altura": ""}
+        self.assertEqual(r["gravando"], {"ocupado": "true", "travado": True, "texto": "Salvando...", "largura": "76.4px", "altura": "44px"})
+        self.assertEqual((r["voltou"], r["depoisDe8s"], r["envios"]), (livre, livre, 2))
+
+    def test_a_busca_mostra_o_giro_e_continua_valendo(self):
+        r = self._rodar("""
+          nav.clicar(buscar);
+          const buscando = foto(buscar);
+          nav.clicar(buscar);
+          const envios = nav.envios.length;
+          window.dispatchEvent(Object.assign(new window.Event('pageshow'), {persisted: true}));
+          const voltou = foto(buscar).ocupado;
+          nav.mudar(document.querySelector('select'), '1');
+          const aoMudarOFiltro = foto(buscar).ocupado;
+          await nav.avancar(8000);
+          return {buscando, envios, voltou, aoMudarOFiltro, depoisDe8s: foto(buscar).ocupado};
+        """)
+        self.assertEqual(r["buscando"], {"ocupado": "true", "travado": False, "texto": "Buscar", "largura": "", "altura": ""})
+        self.assertEqual((r["envios"], r["voltou"], r["aoMudarOFiltro"], r["depoisDe8s"]), (2, None, "true", None))
 
 
 @precisa_de_node
@@ -1074,6 +1120,21 @@ class TestAFilaDeRevisao(BaseDaFila):
         com_aviso_velho = rodar_na_tela(corpo, self._base() + "return {emFoco: emFoco()};", url=URL + "/pendencias?msg=ok&tipo=success", opcoes={"sessionStorage": {"fila-lugar": velho}})
         self.assertEqual(com_aviso_velho["emFoco"], [])
 
+
+    def test_so_a_linha_em_foco_tem_botao_azul(self):
+        """UI-04 (22/12/2026): nas linhas o botão nasce neutro; o principal da linha em foco (clique, teclado ou Tab) fica azul, e volta a ser neutro quando o foco muda de linha."""
+        corpo = self._montar()
+        r = rodar_na_tela(corpo, self._base() + """
+          const azuis = () => linhas().map(tr => Array.from(tr.querySelectorAll('.btn-primary')).map(b => b.textContent.trim()));
+          const passos = [azuis()];
+          nav.clicar(linhas()[1].querySelector('td')); passos.push(azuis());
+          nav.tecla(document.body, 'j'); passos.push(azuis());
+          linhas()[0].querySelector('.fila-acao input').dispatchEvent(new window.Event('focusin', {bubbles: true})); passos.push(azuis());
+          return {passos, neutros: linhas()[1].querySelector('.fila-acao button').className};
+        """, url=URL + "/pendencias")
+        azul = ["Aceitar"]                                                              # a linha tem sugestão: o principal é ela, e o "Ligar ao equipamento" ao lado fica neutro
+        self.assertEqual(r["passos"], [[[], [], [], []], [[], azul, [], []], [[], [], azul, []], [azul, [], [], []]])
+        self.assertEqual(r["neutros"], "btn btn-ghost btn-sm")
 
 
 @precisa_de_node

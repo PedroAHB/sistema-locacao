@@ -14,17 +14,18 @@
   "reabrir": "Põe o item de volta na fila.",
   "lote": "Só vale para itens de contrato da planilha sem equipamento.",
 } %}
+{# o botão de cada linha nasce neutro: só o principal da linha em foco fica azul, e quem pinta é o pendencias.js (UI-04) #}
 {# uma ação da linha feita ali mesmo (a data, o número ou o equipamento): os campos e o botão ficam na linha da tabela e apontam, pelo atributo form, para um formulário escondido que fica depois da tabela (formulário não pode ficar dentro de formulário) #}
 {% macro campo_de_acao(p, acao, id_form, valor_da_data="") %}
   {% if acao == "data" %}
   <input type="date" name="valor" form="{{ id_form }}" aria-label="Data do contrato {{ p|numero_do_contrato }}" required value="{{ valor_da_data or '' }}">
-  <button class="btn btn-primary btn-sm" type="submit" form="{{ id_form }}">Salvar a data</button>
+  <button class="btn btn-ghost btn-sm" type="submit" form="{{ id_form }}">Salvar a data</button>
   {% elif acao == "numero" %}
   <input type="text" name="valor" form="{{ id_form }}" aria-label="Número do contrato" placeholder="Número do contrato" maxlength="40" required>
-  <button class="btn btn-primary btn-sm" type="submit" form="{{ id_form }}">Salvar o número</button>
+  <button class="btn btn-ghost btn-sm" type="submit" form="{{ id_form }}">Salvar o número</button>
   {% elif acao == "equipamento" %}
   <input type="text" name="valor" form="{{ id_form }}" aria-label="Equipamento do catálogo para {{ p.item_descricao }}" list="catalogo-de-equipamentos" placeholder="Comece a digitar o equipamento" autocomplete="off" required>
-  <button class="btn btn-primary btn-sm" type="submit" form="{{ id_form }}">Ligar ao equipamento</button>
+  <button class="btn btn-ghost btn-sm" type="submit" form="{{ id_form }}">Ligar ao equipamento</button>
   {% endif %}
 {% endmacro %}
 {# o nome ou o número de quem a linha fala, com o link da ficha #}
@@ -62,13 +63,13 @@
 {% endmacro %}
 {# uma sugestão de equipamento para o grupo todo, com o botão Aceitar (um formulário só dela) #}
 {% macro sugestao_do_grupo(g, s) %}
-          <form method="post" action="/pendencias/ligar-descricao" class="fila-sugestao"{% if s.aviso %} data-confirma="Os números não batem ({{ s.aviso }}). Ligar os {{ g.n }} itens mesmo assim?"{% endif %}>
+          <form method="post" action="/pendencias/ligar-descricao" class="fila-sugestao"{% if s.aviso %} data-confirma="Os números não batem ({{ s.aviso }}). Ligar os {{ g.n }} itens mesmo assim?" data-confirma-acao="Ligar mesmo assim"{% endif %}>
             <input type="hidden" name="descricao" value="{{ g.descricao }}">
             <input type="hidden" name="quantos" value="{{ g.n }}">
             <input type="hidden" name="equipamento" value="{{ s.rotulo }}">
             {{ contexto_da_tela() }}
             <span>Parece ser <strong>{{ s.rotulo }}</strong> <span class="faint">({{ 'bem parecido' if s.forte else 'parecido' }})</span></span>
-            <button class="btn btn-primary btn-sm" type="submit">Aceitar para os {{ g.n|milhar }} itens</button>
+            <button class="btn btn-ghost btn-sm" type="submit">Aceitar para os {{ g.n|milhar }} itens</button>
             {% if s.aviso %}<div class="faint fila-aviso">Confira os números: {{ s.aviso }}.</div>{% endif %}
           </form>
 {% endmacro %}
@@ -79,7 +80,7 @@
             <input type="hidden" name="quantos" value="{{ g.n }}">
             {{ contexto_da_tela() }}
             <input type="text" name="equipamento" aria-label="Equipamento do catálogo para os {{ g.n }} itens “{{ g.descricao }}”" list="catalogo-de-equipamentos" placeholder="Comece a digitar o equipamento" autocomplete="off" required>
-            <button class="btn btn-primary btn-sm" type="submit">Ligar os {{ g.n|milhar }} itens</button>
+            <button class="btn btn-ghost btn-sm" type="submit">Ligar os {{ g.n|milhar }} itens</button>
           </form>
 {% endmacro %}
 <div class="page-head">
@@ -390,7 +391,7 @@
         {% if p.guia.acao == 'equipamento' and p.editavel %}
           {% for s in p.sugestoes %}
           <div class="fila-sugestao"><span>Parece ser <strong>{{ s.rotulo }}</strong> <span class="faint">({{ 'bem parecido' if s.forte else 'parecido' }})</span></span>
-            <button class="btn btn-primary btn-sm" type="submit" formaction="/pendencias/{{ p.id }}/aceitar" name="equipamento" value="{{ s.rotulo }}"{% if s.aviso %} data-confirma="Os números não batem ({{ s.aviso }}). Ligar mesmo assim?"{% endif %}>Aceitar</button>
+            <button class="btn btn-ghost btn-sm" type="submit" formaction="/pendencias/{{ p.id }}/aceitar" name="equipamento" value="{{ s.rotulo }}"{% if s.aviso %} data-confirma="Os números não batem ({{ s.aviso }}). Ligar mesmo assim?" data-confirma-acao="Ligar mesmo assim"{% endif %}>Aceitar</button>
             {% if s.aviso %}<div class="faint fila-aviso">Confira os números: {{ s.aviso }}.</div>{% endif %}</div>
           {% endfor %}
         {% endif %}

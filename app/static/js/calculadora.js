@@ -287,40 +287,45 @@ document.getElementById("frete").addEventListener("input", recalcular);
 
 // antes de salvar: valores inválidos não passam, desconto alto pede confirmação (o servidor confere de novo)
 // e, ao editar, mostra a diferença de valor e pede confirmação
-document.getElementById("calc-form").addEventListener("submit", ev => {
+document.getElementById("calc-form").addEventListener("submit", async ev => {
+  const form = ev.currentTarget, botao = ev.submitter;
+  if(form.dataset.respondido) return;                       // já respondeu às perguntas abaixo: este é o envio de verdade
   const total = recalcular();
   const s = situacaoDosValores();
   const campoConfirma = document.getElementById("confirmar-desconto");
   campoConfirma.value = "";
-  if(s && s.grave){ ev.preventDefault(); alert(s.texto); return; }
-  if(s && s.alto){
-    if(!confirm(`Desconto de ${s.pct}% do valor dos itens (${moeda(ULTIMO.desconto)} sobre ${moeda(ULTIMO.subtotal)}).
+  if(s && s.grave){ ev.preventDefault(); avisar(s.texto); return; }
+  const perguntas = [];                                     // cada uma: o texto, o botão que confirma e (se o servidor confere) o campo que leva a resposta
+  if(s && s.alto) perguntas.push({texto: `Desconto de ${s.pct}% do valor dos itens (${moeda(ULTIMO.desconto)} sobre ${moeda(ULTIMO.subtotal)}).
 
-O desconto está certo?`)){ ev.preventDefault(); return; }
-    campoConfirma.value = "1";
-  }
+O desconto está certo?`, acao: "Sim, está certo", campo: campoConfirma});
   // início do contrato mais de 1 ano à frente de hoje (quase sempre o ano digitado errado): pergunta antes de enviar; o servidor confere de novo. O início que o contrato já tinha não pergunta.
   const campoInicioDistante = document.getElementById("confirmar-inicio-distante");
   campoInicioDistante.value = "";
   const inicioDigitado = (document.getElementById("data-hora-inicio").value || "").slice(0, 16);
   if(LIMITE_INICIO && inicioDigitado && inicioDigitado.slice(0, 10) > LIMITE_INICIO && inicioDigitado !== INICIO_ATUAL){
     const v = inicioDigitado.slice(0, 10).split("-");
-    if(!confirm("O início do contrato (" + v[2] + "/" + v[1] + "/" + v[0] + " " + inicioDigitado.slice(11) + ") está mais de 1 ano à frente de hoje.\n\nA data está certa?")){ ev.preventDefault(); return; }
-    campoInicioDistante.value = "1";
+    perguntas.push({texto: "O início do contrato (" + v[2] + "/" + v[1] + "/" + v[0] + " " + inicioDigitado.slice(11) + ") está mais de 1 ano à frente de hoje.\n\nA data está certa?", acao: "Sim, está certa", campo: campoInicioDistante});
   }
   // mudar o início recalcula a cobrança das devoluções já lançadas: avisa antes
   const inicioNovo = (document.getElementById("data-hora-inicio").value || "").slice(0, 16);
   if(DEVOLUCOES_COBRADAS > 0 && INICIO_ATUAL && inicioNovo !== INICIO_ATUAL){
-    if(!confirm(`Mudar o início do contrato recalcula a cobrança ${DEVOLUCOES_COBRADAS === 1 ? 'da devolução já lançada' : `das ${DEVOLUCOES_COBRADAS} devoluções já lançadas`} — o valor ${DEVOLUCOES_COBRADAS === 1 ? 'dela' : 'delas'} pode mudar.
+    perguntas.push({texto: `Mudar o início do contrato recalcula a cobrança ${DEVOLUCOES_COBRADAS === 1 ? 'da devolução já lançada' : `das ${DEVOLUCOES_COBRADAS} devoluções já lançadas`} — o valor ${DEVOLUCOES_COBRADAS === 1 ? 'dela' : 'delas'} pode mudar.
 
-Continuar?`)){ ev.preventDefault(); return; }
+Continuar?`, acao: "Continuar"});
   }
-  if(VALOR_ATUAL === null) return;
-  const dif = Math.round((total - VALOR_ATUAL) * 100) / 100;
+  const dif = VALOR_ATUAL === null ? 0 : Math.round((total - VALOR_ATUAL) * 100) / 100;
   if(Math.abs(dif) >= 0.01){
     const sinal = dif > 0 ? "+ " : "− ";
-    if(!confirm(`O valor do contrato vai mudar de ${moeda(VALOR_ATUAL)} para ${moeda(total)} (${sinal}${moeda(Math.abs(dif))}).\n\nSalvar mesmo assim?`)) ev.preventDefault();
+    perguntas.push({texto: `O valor do contrato vai mudar de ${moeda(VALOR_ATUAL)} para ${moeda(total)} (${sinal}${moeda(Math.abs(dif))}).\n\nSalvar mesmo assim?`, acao: "Salvar"});
   }
+  if(!perguntas.length) return;
+  ev.preventDefault();                                      // o envio espera as respostas; um "Cancelar" em qualquer uma para tudo
+  for(const p of perguntas){
+    if(!await perguntar(p.texto, {acao: p.acao})) return;
+    if(p.campo) p.campo.value = "1";
+  }
+  reenviar(form, botao);
 });
 
 function toLocalDatetimeValue(d){

@@ -120,22 +120,30 @@
       const éLote = !submitter || !submitter.hasAttribute('formaction');
       if(éLote && checks.filter(c => c.checked).length === 0){
         ev.preventDefault();
-        alert('Selecione ao menos um item.');
+        avisar('Selecione ao menos um item.');
       }
     });
   }
 
   // ---- a linha em foco (o teclado e o lugar depois de cada ação)
   let emFoco = null;
-  function focar(tr){
-    if(emFoco) emFoco.classList.remove('fila-em-foco');
-    emFoco = tr;
-    if(tr) tr.classList.add('fila-em-foco');
+  // só a linha em foco tem botão azul, e só no principal dela (a sugestão ou a correção); nas outras linhas ele fica neutro (UI-04, 22/12/2026: eram dezenas de azuis na mesma tela)
+  function pintar(tr, azul){
+    const botao = tr && tr.querySelector('.fila-sugestao button[type="submit"], .fila-acao button[type="submit"]');
+    if(!botao) return;
+    botao.classList.toggle('btn-primary', azul);
+    botao.classList.toggle('btn-ghost', !azul);
   }
-  document.addEventListener('click', (ev) => {
+  function focar(tr){
+    if(emFoco){ emFoco.classList.remove('fila-em-foco'); pintar(emFoco, false); }
+    emFoco = tr;
+    if(tr){ tr.classList.add('fila-em-foco'); pintar(tr, true); }
+  }
+  // clicar numa linha, ou chegar a um campo dela pelo Tab, a põe em foco: o teclado continua dali
+  ['click', 'focusin'].forEach(tipo => document.addEventListener(tipo, (ev) => {
     const tr = ev.target && ev.target.closest ? ev.target.closest('#mesmo-texto tbody tr, #form-lote tbody tr') : null;
-    if(tr && idDaLinha(tr)) focar(tr);                           // clicar numa linha a põe em foco: o teclado continua dali
-  });
+    if(tr && tr !== emFoco && idDaLinha(tr)) focar(tr);
+  }));
 
   // ---- o lugar depois de cada ação: antes de enviar, guarda a linha (e a seguinte); ao voltar, a tela abre na linha seguinte, em foco
   function guardarOLugar(botao){

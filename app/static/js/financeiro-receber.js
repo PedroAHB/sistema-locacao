@@ -66,8 +66,7 @@
   form.addEventListener('submit', (ev) => {
     if(!clienteIdInput.value){
       ev.preventDefault();
-      alert('Escolha um cliente na lista de sugestões antes de lançar.');
-      buscaInput.focus();
+      avisar('Escolha um cliente na lista de sugestões antes de lançar.').then(() => buscaInput.focus());
     }
   });
 

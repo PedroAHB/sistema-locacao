@@ -106,10 +106,10 @@ class TestBlocoDeDadosDaPagina(unittest.TestCase):
 class TestComportamentosPorAtributo(unittest.TestCase):
     def test_o_base_js_entende_os_atributos_que_as_telas_usam(self):
         base = js("base.js")
-        for trecho in ("data-envia-ao-mudar", "dataset.confirma", "dataset.confirmaModelo", "form.submit()", "confirm(mensagem)", "}, true);"):
+        for trecho in ("data-envia-ao-mudar", "dataset.confirma", "dataset.confirmaModelo", "form.submit()", "perguntar(mensagem", "}, true);"):
             self.assertIn(trecho, base)
         # a pergunta vem na fase de captura: antes do "Salvando..." e do "manter o digitado", que só agem se o envio não foi cancelado
-        self.assertRegex(base, r"(?s)addEventListener\('submit', function\(ev\)\{\s*var form = ev\.target;\s*if\(!\(form instanceof HTMLFormElement\)\) return;\s*var botao = ev\.submitter;.*?if\(!mensagem\) return;\s*if\(!confirm\(mensagem\)\)\{ ev\.preventDefault\(\); return; \}\s*marcarComoConfirmado\(form\);\s*\}, true\);")
+        self.assertRegex(base, r"(?s)addEventListener\('submit', function\(ev\)\{\s*var form = ev\.target;\s*if\(!\(form instanceof HTMLFormElement\)\) return;\s*if\(form\.dataset\.respondido\) return;[^\n]*\s*var botao = ev\.submitter;.*?if\(!mensagem\) return;.*?ev\.preventDefault\(\);\s*ev\.stopImmediatePropagation\(\);\s*perguntar\(mensagem,.*?marcarComoConfirmado\(form\);\s*reenviar\(form, botao\);\s*\}\);\s*\}, true\);")
 
     def test_o_modelo_de_confirmacao_usa_um_campo_que_o_formulario_tem(self):
         achados = 0

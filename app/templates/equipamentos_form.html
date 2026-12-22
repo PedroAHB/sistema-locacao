@@ -96,7 +96,7 @@
   {% if equip and motivo_nao_excluir %}<div class="faint u-mt-2" id="motivo-nao-excluir">{{ motivo_nao_excluir }}</div>{% endif %}
 </form>
 {% if equip and not motivo_nao_excluir %}
-<form id="form-excluir-equipamento" method="post" action="/equipamentos/{{ equip.id }}/excluir"><input type="hidden" name="confirmar_exclusao" value="1"></form>
+<form id="form-excluir-equipamento" method="post" action="/equipamentos/{{ equip.id }}/excluir" data-confirma-acao="Excluir equipamento"><input type="hidden" name="confirmar_exclusao" value="1"></form>
 {% endif %}
 
 {% if equip %}
@@ -151,7 +151,8 @@
               <button class="btn btn-ghost btn-sm" type="submit">{{ "Reativar" if not unidade.ativo else "Inativar" }}</button>
             </form>
             <form method="post" action="/equipamentos/{{ equip.id }}/unidades/{{ unidade.id }}/excluir"
-                  data-confirma="Excluir esta unidade? O histórico dos contratos e das ordens de serviço continua salvo, mas as leituras de horímetro e os planos preventivos dela serão apagados. Se só quer parar de usá-la, prefira Inativar.">
+                  data-confirma="Excluir esta unidade? O histórico dos contratos e das ordens de serviço continua salvo, mas as leituras de horímetro e os planos preventivos dela serão apagados. Se só quer parar de usá-la, prefira Inativar."
+                  data-confirma-titulo="Excluir a unidade {{ unidade.patrimonio }}?" data-confirma-acao="Excluir unidade">
               <button class="btn btn-danger btn-sm" type="submit">Excluir</button>
             </form>
           </div>

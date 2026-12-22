@@ -139,7 +139,8 @@
         {% endif %}
         <a class="btn btn-ghost btn-sm" href="/financeiro/receber/{{ r.id }}/editar">Editar</a>
         {% if r.status == 'aberto' and not r.automatica %}
-        <form method="post" action="/financeiro/receber/{{ r.id }}/cancelar" class="u-inline" data-confirma="Confirma o cancelamento desta conta a receber? Aperte OK para cancelar a conta ou Cancelar para voltar.">
+        <form method="post" action="/financeiro/receber/{{ r.id }}/cancelar" class="u-inline" data-confirma="Confirma o cancelamento desta conta a receber?"
+              data-confirma-titulo="Cancelar a conta a receber de {{ r.cliente_nome or '—' }}, {{ r.valor|moeda }}?" data-confirma-acao="Cancelar a conta">
           <button class="btn btn-ghost btn-sm" type="submit">Cancelar</button>
         </form>
         {% endif %}
@@ -228,7 +229,8 @@
         {% endif %}
         <a class="btn btn-ghost btn-sm" href="/financeiro/pagar/{{ p.id }}/editar">Editar</a>
         {% if p.status == 'aberto' %}
-        <form method="post" action="/financeiro/pagar/{{ p.id }}/cancelar" class="u-inline" data-confirma="Confirma o cancelamento desta conta a pagar? Aperte OK para cancelar a conta ou Cancelar para voltar.">
+        <form method="post" action="/financeiro/pagar/{{ p.id }}/cancelar" class="u-inline" data-confirma="Confirma o cancelamento desta conta a pagar?"
+              data-confirma-titulo="Cancelar a conta a pagar de {{ p.fornecedor_nome or p.descricao or '—' }}, {{ p.valor|moeda }}?" data-confirma-acao="Cancelar a conta">
           <button class="btn btn-ghost btn-sm" type="submit">Cancelar</button>
         </form>
         {% endif %}

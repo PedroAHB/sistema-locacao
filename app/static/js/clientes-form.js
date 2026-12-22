@@ -92,18 +92,21 @@
   form.addEventListener('submit', function(ev){
     if(liberado || !mudou()) return;
     var valor = valorDigitado();
-    if(ultimo && ultimo.valor === valor){
-      if(ultimo.achado && !confirm(pergunta(ultimo.achado))){ ev.preventDefault(); mostrar(ultimo.achado); }
-      return;
-    }
-    // a resposta ainda não chegou (a pessoa digitou e já clicou em Salvar): segura o envio, espera e envia de novo
+    if(ultimo && ultimo.valor === valor && !ultimo.achado) return;
+    // é repetido, ou a resposta ainda não chegou (a pessoa digitou e já clicou em Salvar): segura o envio, pergunta se for o caso e envia de novo
     ev.preventDefault();
     var botao = ev.submitter;
     clearTimeout(espera);
     consultar().then(function(achado){
-      if(achado && !confirm(pergunta(achado))){ mostrar(achado); return; }
+      return !achado || perguntar(pergunta(achado), {acao: excluirId ? 'Salvar mesmo assim' : 'Cadastrar mesmo assim'}).then(function(confirmou){
+        if(!confirmou) mostrar(achado);
+        return confirmou;
+      });
+    }).then(function(segue){
+      if(!segue) return;
       liberado = true;
       if(form.requestSubmit) form.requestSubmit(botao); else form.submit();
+      liberado = false;
     });
   });
 })();

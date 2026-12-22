@@ -235,14 +235,14 @@ class TestAsPerguntasDaTela(unittest.TestCase):
         js = (RAIZ / "app" / "static" / "js" / "relatorio-novo.js").read_text(encoding="utf-8")
         trecho = js[js.index("confirmar-data-distante") - 400:]
         for pedaco in ("formRelatorio.addEventListener('submit'", "DADOS_DA_PAGINA.limiteSemConfirmar", "DADOS_DA_PAGINA.dataSalva", "DADOS_DA_PAGINA.diasAFrente",
-                       "confirm('A data (", "ev.preventDefault()", "confirmacao.value = '1'"):
+                       "perguntar('A data (", "ev.preventDefault()", "confirmacao.value = '1'", "reenviar(formRelatorio, botao)"):
             self.assertIn(pedaco, trecho)
         self.assertNotIn("new Date", trecho.split("formRelatorio.addEventListener('locacao:restaurado'")[0])    # o dia-limite vem do servidor, não do relógio do navegador
 
     def test_a_calculadora_pergunta_antes_de_enviar(self):
         js = (RAIZ / "app" / "static" / "js" / "calculadora.js").read_text(encoding="utf-8")
         for pedaco in ("DADOS_DA_PAGINA.limiteInicio", 'getElementById("confirmar-inicio-distante")', "inicioDigitado !== INICIO_ATUAL", "está mais de 1 ano à frente de hoje", "ev.preventDefault()",
-                       'campoInicioDistante.value = "1"'):
+                       'campo: campoInicioDistante', 'p.campo.value = "1"', "reenviar(form, botao)"):
             self.assertIn(pedaco, js)
 
 

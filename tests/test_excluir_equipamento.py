@@ -390,7 +390,7 @@ class TestNoSistema(unittest.TestCase):
         self.d.plano(e)
         self.d.preco(e)
         html = self._tela(e)
-        self.assertIn(f'<form id="form-excluir-equipamento" method="post" action="/equipamentos/{e}/excluir"><input type="hidden" name="confirmar_exclusao" value="1"></form>', html)
+        self.assertIn(f'<form id="form-excluir-equipamento" method="post" action="/equipamentos/{e}/excluir" data-confirma-acao="Excluir equipamento"><input type="hidden" name="confirmar_exclusao" value="1"></form>', html)
         self.assertRegex(html, r'<button class="btn btn-danger btn-canto-direito" type="submit" form="form-excluir-equipamento" data-confirma="[^"]*">Excluir</button>')
         self.assertNotIn("motivo-nao-excluir", html)
         self.assertLess(html.index(">Cancelar</a>"), html.index('form="form-excluir-equipamento"'), "o Excluir vem depois do Salvar e do Cancelar (fim do formulário, à direita; PAD-05)")

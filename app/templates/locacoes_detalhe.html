@@ -59,7 +59,7 @@
     {% else %}
       {% set confirm_msg = 'Excluir este contrato permanentemente? Essa ação não pode ser desfeita.' %}
     {% endif %}
-    <form method="post" action="/locacoes/{{ locacao.id }}/excluir" data-confirma="{{ confirm_msg }}">
+    <form method="post" action="/locacoes/{{ locacao.id }}/excluir" data-confirma="{{ confirm_msg }}" data-confirma-titulo="Excluir o contrato {{ locacao|numero_do_contrato }}?" data-confirma-acao="Excluir contrato">
       <input type="hidden" name="confirmar_exclusao" value="1">
       <button class="btn btn-danger" type="submit">Excluir</button>
     </form>
@@ -123,7 +123,7 @@
         <td class="actions">
           {% if loop.last and locacao.status_operacional != 'encerrado' %}
           <form method="post" action="/locacoes/{{ locacao.id }}/renovacoes/{{ r.id }}/desfazer"
-                data-confirma="Desfazer esta renovação? O término e a cobrança voltam ao que eram antes.">
+                data-confirma="Desfazer esta renovação? O término e a cobrança voltam ao que eram antes." data-confirma-acao="Desfazer renovação">
             <button class="btn btn-ghost btn-sm" type="submit">Desfazer</button>
           </form>
           {% endif %}

@@ -458,7 +458,7 @@ class TestCamposDeCorrecaoNaLinha(_Base):
         corpo = self._tela("?motivo=" + quote(L.MOTIVO_SEM_DATA))
         linha = self._linha(corpo, pid)
         self.assertRegex(linha, r'<input type="date" name="valor" form="a%d" aria-label="Data do contrato CT-SEM-DATA" required value="">' % pid)
-        self.assertRegex(linha, r'<button class="btn btn-primary btn-sm" type="submit" form="a%d">Salvar a data</button>' % pid)
+        self.assertRegex(linha, r'<button class="btn btn-ghost btn-sm" type="submit" form="a%d">Salvar a data</button>' % pid)
         self.assertIn(f'<form method="post" action="/pendencias/{pid}/corrigir" id="a{pid}">', corpo)
         formulario = re.search(r'<form method="post" action="/pendencias/%d/corrigir" id="a%d">.*?</form>' % (pid, pid), corpo, re.S).group(0)
         self.assertIn('<input type="hidden" name="acao" value="data">', formulario)

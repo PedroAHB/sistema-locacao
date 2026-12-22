@@ -52,10 +52,10 @@
         {% if p.ativo %}<a class="btn btn-ghost btn-sm" href="/manutencao/os/nova?plano_id={{ p.id }}">Abrir OS</a>{% endif %}
         <a class="btn btn-ghost btn-sm" href="/manutencao/planos/{{ p.id }}/editar">Editar</a>
         <form method="post" action="/manutencao/planos/{{ p.id }}/inativar" class="u-inline"
-              data-confirma="Confirma {{ 'inativar' if p.ativo else 'reativar' }} este plano?">
+              data-confirma="Confirma {{ 'inativar' if p.ativo else 'reativar' }} este plano?" data-confirma-titulo="{{ 'Inativar' if p.ativo else 'Reativar' }} o plano {{ p.nome }}?">
           <button class="btn btn-ghost btn-sm" type="submit">{{ 'Inativar' if p.ativo else 'Reativar' }}</button>
         </form>
-        <form method="post" action="/manutencao/planos/{{ p.id }}/excluir" class="u-inline" data-confirma="Excluir este plano? As ordens de serviço já feitas continuam no histórico.">
+        <form method="post" action="/manutencao/planos/{{ p.id }}/excluir" class="u-inline" data-confirma="Excluir este plano? As ordens de serviço já feitas continuam no histórico." data-confirma-titulo="Excluir o plano {{ p.nome }}?" data-confirma-acao="Excluir plano">
           <button class="btn btn-danger btn-sm" type="submit">Excluir</button>
         </form>
       </td>

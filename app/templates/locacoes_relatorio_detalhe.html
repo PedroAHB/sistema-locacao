@@ -18,7 +18,7 @@
     {% else %}
       {% set confirma_exclusao = 'Excluir o relatório ' ~ relatorio.numero ~ '? Essa ação não pode ser desfeita.' %}
     {% endif %}
-    <form method="post" action="/locacoes/{{ locacao.id }}/relatorio/{{ relatorio.id }}/excluir" data-confirma="{{ confirma_exclusao }}">
+    <form method="post" action="/locacoes/{{ locacao.id }}/relatorio/{{ relatorio.id }}/excluir" data-confirma="{{ confirma_exclusao }}" data-confirma-titulo="Excluir o relatório {{ relatorio.numero }}?" data-confirma-acao="Excluir relatório">
       <input type="hidden" name="confirmar_exclusao" value="1">
       <button class="btn btn-danger" type="submit">Excluir</button>
     </form>

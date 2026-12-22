@@ -48,6 +48,9 @@
     <label for="campo-q-receber">Buscar</label>
     <input id="campo-q-receber" type="search" name="q_receber" value="{{ q_receber }}" placeholder="Cliente ou descrição">
   </div>
+  <details class="mais-filtros"{% if periodo_receber or status_receber %} open{% endif %}>
+  <summary class="btn btn-ghost">Mais filtros</summary>
+  <div class="mais-filtros-campos">
   <div class="field">
     <label for="campo-periodo-receber">Período (vencimento)</label>
     <select id="campo-periodo-receber" name="periodo_receber" data-filtro-periodo>
@@ -71,11 +74,14 @@
       {% endfor %}
     </select>
   </div>
+  </div>
+  </details>
   <button class="btn btn-primary" type="submit">Buscar</button>
 </form>
 
-<div class="card so-na-tela">
-  <h2>Nova conta a receber</h2>
+<details class="card so-na-tela nova-conta" id="nova-conta-a-receber"{% if locacao_prefill %} open{% endif %}>
+  <summary class="btn btn-accent">+ Nova conta a receber</summary>
+  <h2 class="u-mt-3">Nova conta a receber</h2>
   <form method="post" action="/financeiro/receber/novo" class="form-grid cols-3" id="form-receber-novo">
     <div class="field">
       <label>Cliente <span class="req">obrigatório</span></label>
@@ -101,9 +107,9 @@
     <div class="field"><label for="campo-forma-pagamento">Forma de pagamento</label>{{ campo_forma_pagamento(id="campo-forma-pagamento") }}</div>
     <div class="field" style="align-self:end;"><button class="btn btn-primary" type="submit">Lançar</button></div>
   </form>
-</div>
+</details>
 <div class="table-wrap">
-<table>
+<table class="tabela-cartao cartao-compacto">
   <thead><tr>
     <th>{{ th_sort(request, 'cliente', 'Cliente', ord_receber, dir_receber, 'ord_receber') }}</th>
     <th>{{ th_sort(request, 'descricao', 'Descrição', ord_receber, dir_receber, 'ord_receber') }}</th>
@@ -115,25 +121,24 @@
   <tbody>
   {% for r in receber %}
     <tr>
-      <td>{{ r.cliente_nome or "—" }}</td>
-      <td>
-        {{ r.descricao or "—" }}
-        {% if r.locacao_id %}
-          <div class="faint">
-            <a href="/locacoes/{{ r.locacao_id }}">contrato {{ r|numero_do_contrato }}</a>
-          </div>
-        {% endif %}
+      <td class="cartao-titulo">{{ r.cliente_nome or "—" }}</td>
+      <td class="cartao-linha">
+        {# "Contrato N" é o texto da conta automática: o número já é o link, então a descrição só entra com o que ela tem a mais ("— saldo") #}
+        {% if r.locacao_id %}{% set numero = r|numero_do_contrato %}{% set prefixo = "Contrato " ~ numero %}{% set so_o_numero = (r.descricao or prefixo).startswith(prefixo) %}
+        {% if not so_o_numero %}<div>{{ r.descricao }}</div>{% endif %}
+        {% if numero == "—" %}<a href="/locacoes/{{ r.locacao_id }}">Contrato sem número</a>{% else %}<span class="u-nowrap">Contrato <a class="plaqueta" href="/locacoes/{{ r.locacao_id }}">{{ numero }}</a></span>{% endif %}{% if so_o_numero %}{{ (r.descricao or "")[prefixo|length:] }}{% endif %}
+        {% if r.automatica %}<div class="faint u-nowrap">Conta automática</div>{% endif %}
+        {% else %}{{ r.descricao or "—" }}{% endif %}
       </td>
-      <td class="num mono">{{ r.valor|moeda }}</td><td>{{ r.vencimento|data }}</td>
-      <td>
+      <td class="num mono cartao-valor">{{ r.valor|moeda }}</td><td data-rotulo="Vencimento">{{ r.vencimento|data }}</td>
+      <td data-rotulo="Situação">
         {% if r.status == 'pago' %}<span class="pill pill-ok">Pago</span>
         {% elif r.status == 'cancelado' %}<span class="pill pill-muted">Cancelado</span>
-        {% elif r.vencimento < now and ((r.valor - r.valor_pago) * 100)|round > 0 %}<span class="pill pill-bad">Vencido{% if r.status == 'parcial' %} — recebido {{ r.valor_pago|moeda }} de {{ r.valor|moeda }}{% endif %}</span>
-        {% elif r.status == 'parcial' %}<span class="pill pill-warn">Parcial — {{ r.valor_pago|moeda }} de {{ r.valor|moeda }}</span>
+        {% elif r.vencimento < now and ((r.valor - r.valor_pago) * 100)|round > 0 %}<span class="pill pill-bad{{ ' pill-quebra' if r.status == 'parcial' }}">Vencido{% if r.status == 'parcial' %} — recebido {{ r.valor_pago|moeda }} de {{ r.valor|moeda }}{% endif %}</span>
+        {% elif r.status == 'parcial' %}<span class="pill pill-warn pill-quebra">Parcial — {{ r.valor_pago|moeda }} de {{ r.valor|moeda }}</span>
         {% else %}<span class="pill pill-info">{{ conta_status_labels.get(r.status, r.status) }}</span>{% endif %}
       </td>
       <td class="actions">
-        {% if r.locacao_id and r.automatica %}<span class="faint">Conta automática</span>{% endif %}
         {% if r.status not in ('pago', 'cancelado') %}
           <a class="btn btn-ghost btn-sm" href="/financeiro/receber/{{ r.id }}/pagamento">Registrar pagamento</a>
         {% endif %}
@@ -158,6 +163,9 @@
     <label for="campo-q-pagar">Buscar</label>
     <input id="campo-q-pagar" type="search" name="q_pagar" value="{{ q_pagar }}" placeholder="Fornecedor, descrição ou categoria">
   </div>
+  <details class="mais-filtros"{% if periodo_pagar or status_pagar %} open{% endif %}>
+  <summary class="btn btn-ghost">Mais filtros</summary>
+  <div class="mais-filtros-campos">
   <div class="field">
     <label for="campo-periodo-pagar">Período (vencimento)</label>
     <select id="campo-periodo-pagar" name="periodo_pagar" data-filtro-periodo>
@@ -181,6 +189,8 @@
       {% endfor %}
     </select>
   </div>
+  </div>
+  </details>
   <button class="btn btn-primary" type="submit">Buscar</button>
 </form>
 
@@ -201,7 +211,7 @@
   </form>
 </div>
 <div class="table-wrap">
-<table>
+<table class="tabela-cartao cartao-compacto">
   <thead><tr>
     <th>{{ th_sort(request, 'fornecedor', 'Fornecedor', ord_pagar, dir_pagar, 'ord_pagar') }}</th>
     <th>{{ th_sort(request, 'descricao', 'Descrição', ord_pagar, dir_pagar, 'ord_pagar') }}</th>
@@ -213,14 +223,14 @@
   <tbody>
   {% for p in pagar %}
     <tr>
-      <td>{{ p.fornecedor_nome or "—" }}</td>
-      <td>{{ p.descricao or "—" }}{% if p.os_id %} <a href="/manutencao/os/{{ p.os_id }}" class="faint">ver OS</a>{% endif %}</td>
-      <td class="num mono">{{ p.valor|moeda }}</td><td>{{ p.vencimento|data }}</td>
-      <td>
+      <td class="{{ 'cartao-titulo' if p.fornecedor_nome else 'celula-vazia' }}">{{ p.fornecedor_nome or "—" }}</td>
+      <td class="{{ 'cartao-linha' if p.fornecedor_nome else 'cartao-titulo' }}">{{ p.descricao or "—" }}{% if p.os_id %} <a href="/manutencao/os/{{ p.os_id }}" class="faint">ver OS</a>{% endif %}</td>
+      <td class="num mono cartao-valor">{{ p.valor|moeda }}</td><td data-rotulo="Vencimento">{{ p.vencimento|data }}</td>
+      <td data-rotulo="Situação">
         {% if p.status == 'pago' %}<span class="pill pill-ok">Pago</span>
         {% elif p.status == 'cancelado' %}<span class="pill pill-muted">Cancelado</span>
-        {% elif p.vencimento < now and ((p.valor - p.valor_pago) * 100)|round > 0 %}<span class="pill pill-bad">Vencido{% if p.status == 'parcial' %} — pago {{ p.valor_pago|moeda }} de {{ p.valor|moeda }}{% endif %}</span>
-        {% elif p.status == 'parcial' %}<span class="pill pill-warn">Parcial — {{ p.valor_pago|moeda }} de {{ p.valor|moeda }}</span>
+        {% elif p.vencimento < now and ((p.valor - p.valor_pago) * 100)|round > 0 %}<span class="pill pill-bad{{ ' pill-quebra' if p.status == 'parcial' }}">Vencido{% if p.status == 'parcial' %} — pago {{ p.valor_pago|moeda }} de {{ p.valor|moeda }}{% endif %}</span>
+        {% elif p.status == 'parcial' %}<span class="pill pill-warn pill-quebra">Parcial — {{ p.valor_pago|moeda }} de {{ p.valor|moeda }}</span>
         {% else %}<span class="pill pill-info">{{ conta_status_labels.get(p.status, p.status) }}</span>{% endif %}
       </td>
       <td class="actions">
@@ -283,13 +293,13 @@
   <tbody>
   {% for rotulo, detalhe, r in resumo_do_caixa %}
     <tr><td style="font-weight:{{ 600 if loop.last else 400 }};">{{ rotulo }}{% if detalhe %}<div class="faint u-normal u-nowrap">{{ detalhe }}</div>{% endif %}</td>
-      <td class="num mono u-nowrap">{{ r.entradas|moeda }}</td><td class="num mono u-nowrap">{{ r.saidas|moeda }}</td><td class="num mono u-nowrap u-negrito">{{ r.saldo|moeda }}</td></tr>
+      <td class="num mono u-nowrap" data-rotulo="Entradas">{{ r.entradas|moeda }}</td><td class="num mono u-nowrap" data-rotulo="Saídas">{{ r.saidas|moeda }}</td><td class="num mono u-nowrap u-negrito" data-rotulo="Saldo">{{ r.saldo|moeda }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
 <div class="table-wrap">
-<table>
+<table class="tabela-cartao cartao-compacto">
   <thead><tr>
     <th>{{ th_sort(request, 'data', 'Data', ord_mov, dir_mov, 'ord_mov') }}</th>
     <th>{{ th_sort(request, 'tipo', 'Tipo', ord_mov, dir_mov, 'ord_mov') }}</th>
@@ -301,11 +311,11 @@
   <tbody>
   {% for m in movimentacoes %}
     <tr>
-      <td>{{ m.data|data }}</td>
-      <td><span class="pill {{ 'pill-ok' if m.tipo=='entrada' else 'pill-bad' }}">{{ 'Entrada' if m.tipo=='entrada' else 'Saída' }}</span></td>
-      <td>{{ m.categoria or "—" }}</td>
-      <td>{{ m.descricao or "—" }}{% if m.vinculo in ('conta_receber', 'conta_pagar') %}<div class="faint">pagamento de conta</div>{% endif %}</td>
-      <td class="num mono">{{ m.valor|moeda }}</td>
+      <td data-rotulo="Data">{{ m.data|data }}</td>
+      <td data-rotulo="Tipo"><span class="pill {{ 'pill-ok' if m.tipo=='entrada' else 'pill-bad' }}">{{ 'Entrada' if m.tipo=='entrada' else 'Saída' }}</span></td>
+      <td{% if not m.descricao %} class="cartao-titulo"{% elif not m.categoria %} class="celula-vazia"{% endif %} data-rotulo="Categoria">{{ m.categoria or "—" }}</td>
+      <td class="{{ 'cartao-titulo' if m.descricao else 'cartao-linha' if m.vinculo in ('conta_receber', 'conta_pagar') else 'celula-vazia' }}">{{ m.descricao or "—" }}{% if m.vinculo in ('conta_receber', 'conta_pagar') %}<div class="faint">pagamento de conta</div>{% endif %}</td>
+      <td class="num mono cartao-valor">{{ m.valor|moeda }}</td>
       <td class="actions">
         {% if m.vinculo == 'relatorio' %}
           {# o "valor pago" do relatório de contrato: se corrige no relatório, não aqui #}

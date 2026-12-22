@@ -36,7 +36,7 @@
 <div class="card">
   <h2>{{ categoria }}</h2>
   <div class="table-wrap">
-  <table class="tabela-equipamentos">
+  <table class="tabela-cartao cartao-compacto tabela-equipamentos">
     <colgroup>
       <col><col class="col-preco"><col class="col-preco"><col class="col-preco"><col class="col-preco">
       <col class="col-qtd"><col class="col-uso"><col class="col-status"><col class="col-acoes">
@@ -45,18 +45,18 @@
     <tbody>
     {% for e in itens %}
       <tr>
-        <td>{{ e.nome }}{% if e.tipo_precificacao=='por_peca_dia' %} <span class="faint">(por peça/dia)</span>{% endif %}</td>
+        <td class="cartao-titulo">{{ e.nome }}{% if e.tipo_precificacao=='por_peca_dia' %} <span class="faint">(por peça/dia)</span>{% endif %}</td>
         {% if e.cortesia %}
         <td colspan="4"><span class="pill pill-muted">Cortesia — não cobrado</span></td>
         {% else %}
-        <td class="num mono">{{ e.preco_diaria|moeda }}</td>
-        <td class="num mono">{{ e.preco_semana|moeda }}</td>
-        <td class="num mono">{{ e.preco_quinzena|moeda }}</td>
-        <td class="num mono">{{ e.preco_mes|moeda }}</td>
+        <td class="num mono cartao-metade" data-rotulo="Diária">{{ e.preco_diaria|moeda }}</td>
+        <td class="num mono cartao-metade" data-rotulo="Semana">{{ e.preco_semana|moeda }}</td>
+        <td class="num mono cartao-metade" data-rotulo="Quinzena">{{ e.preco_quinzena|moeda }}</td>
+        <td class="num mono cartao-metade" data-rotulo="Mês">{{ e.preco_mes|moeda }}</td>
         {% endif %}
-        <td class="num mono">{{ e.unidades_info.total if e.unidades_info.total else '—' }}</td>
-        <td class="num mono">{% if e.em_uso_agora %}<span class="pill pill-info">{{ e.em_uso_agora }}</span>{% else %}—{% endif %}</td>{# sem quantidade total e sem unidades o sistema não sabe quanto sobra: no lugar de "Parcial", a Situação diz quantas peças estão fora e como resolver #}{% set sem_estoque = e.status_efetivo == 'parcial' and e.em_uso_agora and not e.unidades_info.total %}
-        <td>
+        <td class="num mono{{ ' celula-vazia' if not e.unidades_info.total }}" data-rotulo="Quantidade total">{{ e.unidades_info.total if e.unidades_info.total else '—' }}</td>
+        <td class="num mono{{ ' celula-vazia' if not e.em_uso_agora }}" data-rotulo="Em uso agora">{% if e.em_uso_agora %}<span class="pill pill-info">{{ e.em_uso_agora }}</span>{% else %}—{% endif %}</td>{# sem quantidade total e sem unidades o sistema não sabe quanto sobra: no lugar de "Parcial", a Situação diz quantas peças estão fora e como resolver #}{% set sem_estoque = e.status_efetivo == 'parcial' and e.em_uso_agora and not e.unidades_info.total %}
+        <td data-rotulo="Situação">
           {# "Parcial" por causa de peça em manutenção: o próprio texto diz "Parcial (1 em manutenção)" e leva às ordens de serviço (sem a etiqueta separada, que repetiria a frase) #}
           {% if e.status_efetivo == 'parcial' and e.manutencao and e.manutencao.bloqueadas and not sem_estoque %}
           <a class="pill {{ pill.get(e.status_efetivo,'pill-muted') }}" href="/manutencao/os?status=abertas&equipamento_id={{ e.id }}" title="Ordens de serviço em aberto deste equipamento">{{ e.situacao_rotulo }}</a>
@@ -85,15 +85,15 @@
   <h2>Acessórios (preço único)</h2>
   <div class="faint u-mb-3">Ponteiras, talhadeiras, brocas: entram no contrato em "Acessórios", cobradas uma vez, e ficam com o cliente (não voltam em devolução).</div>
   <div class="table-wrap">
-  <table>
+  <table class="tabela-cartao cartao-compacto">
     <thead><tr><th>Item</th><th class="num">Preço unitário</th><th>Situação</th><th></th><th></th></tr></thead>
     <tbody>
     {% for e in venda %}
       <tr>
-        <td>{{ e.nome }}</td>
-        <td class="num mono">{{ e.preco_venda|moeda }}</td>
-        <td><span class="pill {{ pill.get(e.status_efetivo,'pill-muted') }}">{{ equipamento_status_labels.get(e.status_efetivo, e.status_efetivo) }}</span></td>
-        <td>{% if e.preco_venda is none %}<span class="pill pill-warn">preço pendente</span>{% endif %}</td>
+        <td class="cartao-titulo">{{ e.nome }}</td>
+        <td class="num mono cartao-valor">{{ e.preco_venda|moeda }}</td>
+        <td data-rotulo="Situação"><span class="pill {{ pill.get(e.status_efetivo,'pill-muted') }}">{{ equipamento_status_labels.get(e.status_efetivo, e.status_efetivo) }}</span></td>
+        <td{% if e.preco_venda is not none %} class="celula-vazia"{% endif %}>{% if e.preco_venda is none %}<span class="pill pill-warn">preço pendente</span>{% endif %}</td>
         <td class="actions"><a class="btn btn-ghost btn-sm" href="/equipamentos/{{ e.id }}/editar">Editar</a></td>
       </tr>
     {% endfor %}

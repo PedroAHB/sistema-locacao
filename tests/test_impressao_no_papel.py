@@ -70,7 +70,7 @@ class TestAFolhaDeImpressao(unittest.TestCase):
     def test_os_lancamentos_rapidos_das_telas_de_consulta_levam_a_marca_so_na_tela(self):
         """O Financeiro tem três cartões de lançamento (nova conta a receber, nova conta a pagar, novo lançamento avulso no caixa): impressos eram meia página de campos em branco."""
         modelos = {nome: (RAIZ / "app" / "templates" / nome).read_text(encoding="utf-8") for nome in ("financeiro.html", "clientes_detalhe.html", "equipamentos_form.html")}
-        self.assertEqual(len(re.findall(r'<div class="card so-na-tela">\s*(?:<div class="titulo-com-ajuda">\s*)?<h2>Nov[ao] ', modelos["financeiro.html"])), 3)
+        self.assertEqual(len(re.findall(r'<(?:div|details) class="card so-na-tela[^"]*"[^>]*>\s*(?:<summary[^>]*>[^<]*</summary>\s*|<div class="titulo-com-ajuda">\s*)?<h2[^>]*>Nov[ao] ', modelos["financeiro.html"])), 3)
         self.assertIn('class="tel-form tel-form-novo so-na-tela"', modelos["clientes_detalhe.html"])
         self.assertIn('<form id="form-nova-unidade" class="painel-form nova-unidade so-na-tela"', modelos["equipamentos_form.html"])
 

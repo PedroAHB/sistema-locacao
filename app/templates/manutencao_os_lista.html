@@ -15,6 +15,9 @@
 
 <form class="filter-bar" method="get" action="/manutencao/os">
   <div class="field grow"><label for="campo-q">Buscar</label><input id="campo-q" type="search" name="q" value="{{ q }}" placeholder="Nº da OS, equipamento, patrimônio, problema ou responsável"></div>
+  <details class="mais-filtros"{% if status != 'abertas' or tipo or prioridade or equipamento_id %} open{% endif %}>
+  <summary class="btn btn-ghost">Mais filtros</summary>
+  <div class="mais-filtros-campos">
   <div class="field">
     <label for="campo-status">Situação</label>
     <select id="campo-status" name="status" data-envia-ao-mudar>
@@ -46,6 +49,8 @@
       {% for e in equipamentos %}<option value="{{ e.id }}" {{ 'selected' if equipamento_id==e.id }}>{{ e.nome }}</option>{% endfor %}
     </select>
   </div>
+  </div>
+  </details>
   <button class="btn btn-primary" type="submit">Buscar</button>
 </form>
 

@@ -120,14 +120,14 @@ class TestGridsUsamAMesmaRegua(unittest.TestCase):
 
 
 class TestExcecaoDaTabelaDeEquipamentosPreservaDiferenca(unittest.TestCase):
-    """padding lateral menor nas telas estreitas (<=1500px) — se os dois virassem o
+    """padding lateral menor num quadro médio (até 1160 px) — se os dois virassem o
     mesmo token, a régua teria apagado esse ajuste responsivo por acidente."""
 
     def test_padding_lateral_estreito_e_menor_que_o_padrao(self):
         css = CSS_PATH.read_text(encoding="utf-8")
-        base = re.search(r"(?<!\})\.tabela-equipamentos th, \.tabela-equipamentos td\{([^}]*)\}", css)
+        base = re.search(r"\n  \.tabela-cartao th, \.table-wrap \.tabela-cartao tbody td\{([^}]*)\}", css)
         estreito = re.search(
-            r"@media \(max-width:1500px\)\{\.tabela-equipamentos th, \.tabela-equipamentos td\{([^}]*)\}\}",
+            r"\(max-width:1160px\)\{\.table-wrap \.tabela-equipamentos th, \.table-wrap \.tabela-equipamentos tbody td\{([^}]*)\}\}",
             css,
         )
         self.assertIsNotNone(base)

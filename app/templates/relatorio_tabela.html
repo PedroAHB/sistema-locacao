@@ -39,12 +39,26 @@
   <div class="field"><label for="campo-inicio">De</label><input id="campo-inicio" type="date" name="inicio" value="{{ inicio }}"></div>
   <div class="field"><label for="campo-fim">Até</label><input id="campo-fim" type="date" name="fim" value="{{ fim }}"></div>
   {% endif %}
-  {% for c in campos or [] %}
-  <div class="field{% if c.opcoes is not defined %} grow{% endif %}"><label for="campo-{{ c.nome }}">{{ c.rotulo }}</label>
-    {% if c.opcoes is defined %}<select id="campo-{{ c.nome }}" name="{{ c.nome }}">{% for valor, rotulo in c.opcoes %}<option value="{{ valor }}"{% if valor == c.valor %} selected{% endif %}>{{ rotulo }}</option>{% endfor %}</select>
-    {% else %}<input id="campo-{{ c.nome }}" type="text" name="{{ c.nome }}" value="{{ c.valor }}" placeholder="{{ c.dica }}">{% endif %}
+  {% set escolhas = campos|default([])|selectattr("opcoes", "defined")|list %}
+  {% for c in campos or [] if c not in escolhas %}
+  <div class="field grow"><label for="campo-{{ c.nome }}">{{ c.rotulo }}</label>
+    <input id="campo-{{ c.nome }}" type="text" name="{{ c.nome }}" value="{{ c.valor }}" placeholder="{{ c.dica }}">
   </div>
   {% endfor %}
+  {% if escolhas %}
+  {# aberto quando alguma escolha saiu da primeira opção ("Todos") #}
+  {% set ligado = namespace(sim=false) %}{% for c in escolhas if c.valor != c.opcoes[0][0] %}{% set ligado.sim = true %}{% endfor %}
+  <details class="mais-filtros"{% if ligado.sim %} open{% endif %}>
+  <summary class="btn btn-ghost">Mais filtros</summary>
+  <div class="mais-filtros-campos">
+  {% for c in escolhas %}
+  <div class="field"><label for="campo-{{ c.nome }}">{{ c.rotulo }}</label>
+    <select id="campo-{{ c.nome }}" name="{{ c.nome }}">{% for valor, rotulo in c.opcoes %}<option value="{{ valor }}"{% if valor == c.valor %} selected{% endif %}>{{ rotulo }}</option>{% endfor %}</select>
+  </div>
+  {% endfor %}
+  </div>
+  </details>
+  {% endif %}
   <button class="btn btn-primary" type="submit">Filtrar</button>
   {% if limpar %}<a class="btn btn-ghost" href="{{ limpar }}">Limpar filtros</a>{% endif %}
 </form>
@@ -70,7 +84,7 @@
 
 {% macro tabela(colunas, colunas_num, linhas, rodape, vazio) %}
 <div class="table-wrap">
-<table>
+<table class="tabela-relatorio">
   <thead><tr>{% for col in colunas %}<th class="{{ 'num' if col in (colunas_num or []) }}">{{ col }}</th>{% endfor %}</tr></thead>
   <tbody>
   {% for linha in linhas %}

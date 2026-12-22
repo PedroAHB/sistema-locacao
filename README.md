@@ -791,7 +791,7 @@ Em **Contas e caixa**:
   mesma lista em "Pagamentos e devoluções registrados neste contrato", e a devolução de dinheiro ao cliente tem a mesma
   proteção. Cada contrato ganha **uma conta automática**, criada e atualizada
   sozinha (ela é sempre o que ainda não foi separado em outras contas).
-  **Mais de uma conta para o mesmo contrato:** em "Nova conta a receber", escolha o **Contrato** (ou,
+  **Mais de uma conta para o mesmo contrato:** abra "+ Nova conta a receber" e escolha o **Contrato** (ou,
   na tela do contrato, clique em "Lançar outra conta a receber deste contrato"): o valor da nova conta
   sai da conta automática, então o "a receber" do contrato continua igual ao valor dele, só dividido —
   por exemplo R$ 100,00 agora e R$ 220,00 depois. Também dá para **diminuir o valor** da conta
@@ -1706,6 +1706,11 @@ formulário; `tests/test_edicao_simultanea.py` recusa uma rota `.../editar` sem 
   prende. O campo em foco e a mensagem de erro dele nunca param atrás dela. `tests/test_contrato_no_balcao.py` trava.
 - **Ficha do contrato** (22/12/2026): "+ Novo relatório" e "Registrar devolução" ficam no cabeçalho, com o endereço da obra. A coluna "Descrição original" só aparece quando algum item tem descrição
   diferente do nome no catálogo; "Dados originais preservados" só no contrato que veio da planilha; os ajustes manuais da situação ficam em "Ajustar à mão", que já vem aberto se há um ajuste valendo.
+- **Listas em cartões** (22/12/2026): Contratos, Clientes, Contas e caixa e Equipamentos viram cartões quando o quadro da tabela tem menos de 900 px (celular, tablet, janela estreita): nome, valor, situação e botão
+  à vista, sem rolar de lado, e a linha "Ordenar por" no lugar do cabeçalho. No papel e na tela larga continua tabela. Quem escolhe é o CSS (`.tabela-cartao.cartao-compacto`, `@container`), sem script.
+- **Mais filtros** (22/12/2026): em lista com três filtros ou mais, no celular ficam só a busca e o botão; o resto abre em "Mais filtros", já aberto se algum filtro estiver ligado (`.mais-filtros`, um `<details>`; no computador
+  os campos seguem na barra). Em **Contas a receber**, o formulário de lançar fica atrás de "+ Nova conta a receber" e reabre preenchido se o sistema recusar. Nos **relatórios** que rolam de lado, a primeira coluna fica parada.
+  `tests/test_listas_em_cartoes.py` trava tudo isto.
 - **Cor dos botões**: **azul** (`btn-primary`) em todo botão que **grava** um formulário, ao criar ou ao editar (Salvar, Gerar contrato, Salvar relatório, Abrir ordem de serviço, Lançar,
   Confirmar pagamento…), e também em Buscar, Filtrar e Entrar; **cinza claro** (`btn-accent`, texto azul-marinho) só para **abrir ou começar algo novo**: o link "+ Novo cliente", "+ Novo contrato", "+ Nova ordem
   de serviço"… que leva a uma tela de cadastro, e o botão que só acrescenta uma linha num formulário ainda não enviado ("+ Adicionar equipamento novo"); **vermelho** (`btn-danger`) para

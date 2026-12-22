@@ -95,8 +95,8 @@ class TestRegraDeMinWidthPorContexto(unittest.TestCase):
         self.assertIn("min-width:0", m.group(0))
 
     def test_tabela_de_equipamentos_mantem_seu_proprio_piso(self):
-        # tabela grande e de verdade — continua com o próprio min-width (960px), maior que o padrão
-        self.assertIn("min-width:960px", re.search(r"table\.tabela-equipamentos\{[^}]*\}", self.css).group(0))
+        # tabela grande e de verdade — continua com o próprio min-width, maior que o padrão (860 px: num quadro menor que 900 ela vira cartões)
+        self.assertIn("min-width:860px", re.search(r"table\.tabela-equipamentos\{[^}]*\}", self.css).group(0))
 
 
 class _Tabelas(HTMLParser):

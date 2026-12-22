@@ -104,9 +104,9 @@ class TestTelas(BaseComServidor):
 
     def test_a_lista_mostra_o_original_e_o_traco(self):
         corpo = self._pedido("GET", "/locacoes").corpo
-        self.assertIn('<td><span class="plaqueta">Relatórios 94660/94793</span></td>', corpo)      # a plaqueta do visual de 14/12/2026
-        self.assertIn("<td>—</td>", corpo)
-        self.assertNotIn("<td>None</td>", corpo)
+        self.assertIn('<td data-rotulo="Contrato"><span class="plaqueta">Relatórios 94660/94793</span></td>', corpo)      # a plaqueta do visual de 14/12/2026
+        self.assertIn('<td data-rotulo="Contrato">—</td>', corpo)
+        self.assertNotIn(">None</td>", corpo)
 
     def test_a_busca_do_topo_acha_pelo_original_e_mostra_o_traco_sem_numero(self):
         import json

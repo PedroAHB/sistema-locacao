@@ -39,7 +39,7 @@
 </form>
 
 <div class="table-wrap">
-<table>
+<table class="tabela-cartao cartao-compacto">
   <thead><tr>
     <th>{{ th_sort(request, 'nome', 'Nome', ordenar, direcao) }}</th>
     <th>{{ th_sort(request, 'documento', 'Documento', ordenar, direcao) }}</th>
@@ -52,20 +52,20 @@
   <tbody>
   {% for c in rows %}
     <tr>
-      <td>
+      <td class="cartao-titulo">
         <a href="/clientes/{{ c.id }}"><strong>{{ c.nome }}</strong></a>
         {% if c.apelido %}<div class="faint">{{ c.apelido }}</div>{% endif %}
       </td>
-      <td class="mono">{{ c.cpf_cnpj or "—" }}</td>
-      <td>{{ c.cidade or "—" }}</td>
-      <td class="num mono">{{ c.n_locacoes }}</td>
-      <td>
+      <td class="mono{{ ' celula-vazia' if not c.cpf_cnpj }}" data-rotulo="Documento">{{ c.cpf_cnpj or "—" }}</td>
+      <td data-rotulo="Cidade"{% if not c.cidade %} class="celula-vazia"{% endif %}>{{ c.cidade or "—" }}</td>
+      <td class="num mono" data-rotulo="Contratos">{{ c.n_locacoes }}</td>
+      <td data-rotulo="Situação">
         {% if c.restricao %}<span class="pill pill-bad">restrição</span>{% endif %}
         {% if c.status_revisao == 'pendente' %}<span class="pill pill-warn">pendente</span>{% endif %}
         {% if not c.ativo %}<span class="pill pill-muted">inativo</span>{% endif %}
         {% if c.ativo and c.status_revisao != 'pendente' and not c.restricao %}<span class="pill pill-ok">ok</span>{% endif %}
       </td>
-      <td class="num mono">{{ c.a_receber|moeda if c.a_receber else "—" }}</td>
+      <td class="num mono{{ ' celula-vazia' if not c.a_receber }}" data-rotulo="A receber">{{ c.a_receber|moeda if c.a_receber else "—" }}</td>
       <td class="actions"><a class="btn btn-ghost btn-sm" href="/clientes/{{ c.id }}">Abrir</a></td>
     </tr>
   {% else %}

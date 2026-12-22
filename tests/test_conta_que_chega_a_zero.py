@@ -104,7 +104,7 @@ class TestContaQueChegaAZero(BaseComServidor):
         loc, cli = self._contrato_de_item_cobrado_sem_preco_no_periodo()
         self.assertEqual(self._linhas_vencidas(cli), 0)                                                     # nem o filtro lista a conta
         corpo = self._pedido("GET", f"/financeiro?tab=receber&q_receber={self._um('SELECT nome FROM clientes WHERE id=?', cli).replace(' ', '+')}").corpo
-        linha = re.search(r"<tr>(?:(?!</tr>).)*contrato [^<]*</a>(?:(?!</tr>).)*</tr>", corpo, re.S).group(0)
+        linha = re.search(r"<tr>(?:(?!</tr>).)*Contrato <a [^>]*>[^<]*</a>(?:(?!</tr>).)*</tr>", corpo, re.S).group(0)
         self.assertNotIn("Vencido", linha)
         self.assertIn("Pendente", linha)                                                                    # segue visível como pendente: é o aviso de que falta o preço
 
@@ -119,7 +119,7 @@ class TestContaQueChegaAZero(BaseComServidor):
         pagina = self._pedido("GET", "/financeiro?tab=receber&status_receber=vencido").corpo
         self.assertGreaterEqual(no_banco, 1)
         self.assertEqual(len(re.findall(r'href="/financeiro/receber/\d+/editar"', pagina)), no_banco)       # uma linha por conta vencida COM saldo (o zero em aberto não entra)
-        self.assertEqual(len(re.findall(r'class="pill pill-bad">Vencido', pagina)), no_banco)
+        self.assertEqual(len(re.findall(r'class="pill pill-bad[^"]*">Vencido', pagina)), no_banco)
         cartao = self._pedido("GET", "/").corpo
         self.assertRegex(cartao, rf"{no_banco} contas? em atraso")
 

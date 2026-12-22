@@ -14,6 +14,9 @@
     <label for="campo-q">Buscar</label>
     <input id="campo-q" type="search" name="q" value="{{ q }}" placeholder="Cliente, número do contrato/relatório ou equipamento">
   </div>
+  <details class="mais-filtros"{% if obra or periodo or status_operacional or status_financeiro or origem %} open{% endif %}>
+  <summary class="btn btn-ghost">Mais filtros</summary>
+  <div class="mais-filtros-campos">
   <div class="field">
     <label for="campo-obra">Obra/local</label>
     <input id="campo-obra" type="search" name="obra" value="{{ obra }}" placeholder="ex.: Rua das Flores">
@@ -68,13 +71,15 @@
       <option value="migrado" {{ 'selected' if origem=='migrado' }}>Migradas da planilha</option>
     </select>
   </div>
+  </div>
+  </details>
   <button class="btn btn-primary" type="submit">Buscar</button>
 </form>
 
 <script src="/static/js/locacoes-lista.js"></script>
 
 <div class="table-wrap">
-<table>
+<table class="tabela-cartao cartao-compacto">
   <thead><tr>
     <th>{{ th_sort(request, 'data', 'Data', ordenar, direcao) }}</th>
     <th>{{ th_sort(request, 'cliente', 'Cliente', ordenar, direcao) }}</th>
@@ -90,16 +95,16 @@
   {% for l in linhas %}
     {% set row = l.row %}
     <tr>
-      <td>{{ row.data_evento|data }}</td>
-      <td>{% if row.cliente_id %}<a href="/clientes/{{ row.cliente_id }}">{{ row.cliente_nome }}</a>{% else %}<span class="faint">não identificado</span>{% endif %}</td>
-      {% set numero = row|numero_do_contrato %}<td>{% if numero != "—" %}<span class="plaqueta">{{ numero }}</span>{% else %}—{% endif %}</td>
-      <td>{{ row.numeros_relatorios or "—" }}</td>
-      <td class="num mono">{{ row.n_itens }}</td>
-      <td><span class="pill {{ l.status_label[1] }}">{{ l.status_label[0] }}</span>
+      <td data-rotulo="Data">{{ row.data_evento|data }}</td>
+      <td class="cartao-titulo">{% if row.cliente_id %}<a href="/clientes/{{ row.cliente_id }}">{{ row.cliente_nome }}</a>{% else %}<span class="faint">não identificado</span>{% endif %}</td>
+      {% set numero = row|numero_do_contrato %}<td data-rotulo="Contrato">{% if numero != "—" %}<span class="plaqueta">{{ numero }}</span>{% else %}—{% endif %}</td>
+      <td data-rotulo="Relatório"{% if not row.numeros_relatorios %} class="celula-vazia"{% endif %}>{{ row.numeros_relatorios or "—" }}</td>
+      <td class="num mono" data-rotulo="Itens">{{ row.n_itens }}</td>
+      <td data-rotulo="Situação"><span class="pill {{ l.status_label[1] }}">{{ l.status_label[0] }}</span>
           {% if row.com_defeito and row.status_efetivo != 'devolvido_danificado' %}<span class="pill pill-warn">com defeito</span>{% endif %}
           {% if row.status_revisao=='pendente' %}<span class="pill pill-warn">revisão</span>{% endif %}</td>
-      <td><span class="pill {{ financeiro_pill.get(row.status_financeiro, 'pill-muted') }}">{{ financeiro_labels.get(row.status_financeiro, row.status_financeiro) }}</span></td>
-      <td class="num mono">{{ row.valor_total|moeda }}</td>
+      <td data-rotulo="Financeiro"><span class="pill {{ financeiro_pill.get(row.status_financeiro, 'pill-muted') }}">{{ financeiro_labels.get(row.status_financeiro, row.status_financeiro) }}</span></td>
+      <td class="num mono cartao-valor">{{ row.valor_total|moeda }}</td>
       <td class="actions"><a class="btn btn-ghost btn-sm" href="/locacoes/{{ row.id }}">Abrir</a></td>
     </tr>
   {% else %}

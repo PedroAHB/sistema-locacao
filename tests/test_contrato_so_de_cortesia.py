@@ -127,7 +127,7 @@ class TestContaDoContratoDeCortesia(BaseComServidor):
         numero = self._um("SELECT numero_contrato FROM locacoes WHERE id=?", loc)
         self.assertEqual(self._conta(loc)[2], "pago")
         corpo = self._pedido("GET", "/financeiro").corpo
-        linha = corpo.split(f"Contrato {numero}")[1].split("</tr>")[0]
+        linha = corpo.split(f'<a class="plaqueta" href="/locacoes/{loc}">{numero}</a>')[1].split("</tr>")[0]
         self.assertNotIn("Vencido", linha)
         self.assertNotIn("Pendente", linha)                                   # (a conta de zero não fica pendente; o Financeiro chama a conta aberta de "Pendente")
         self.assertIn("Pago", linha)

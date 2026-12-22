@@ -7,6 +7,13 @@
 </div>{% if desde %}<p class="faint u-mb-3">Mostrando só o que aconteceu desde {{ desde|data_hora }}. O registro anterior foi guardado em um arquivo, na pasta data\logs\arquivo.</p>{% endif %}
 
 <form class="filter-bar" id="filtro-da-atividade" method="get" action="/config/atividade">
+  <div class="field grow">
+    <label for="campo-busca-atividade">Procurar no texto</label>
+    <input id="campo-busca-atividade" type="search" name="busca" value="{{ busca }}" placeholder="Número do contrato, nome, valor…" maxlength="100">
+  </div>
+  <details class="mais-filtros"{% if pessoa or periodo %} open{% endif %}>
+  <summary class="btn btn-ghost">Mais filtros</summary>
+  <div class="mais-filtros-campos">
   <div class="field">
     <label for="campo-pessoa">Pessoa</label>
     <select id="campo-pessoa" name="pessoa" data-envia-ao-mudar>
@@ -28,10 +35,8 @@
     <div class="field"><label for="campo-periodo-inicio-atividade">De</label><input id="campo-periodo-inicio-atividade" type="date" name="periodo_inicio" value="{{ periodo_inicio }}" data-envia-ao-mudar></div>
     <div class="field"><label for="campo-periodo-fim-atividade">Até</label><input id="campo-periodo-fim-atividade" type="date" name="periodo_fim" value="{{ periodo_fim }}" data-envia-ao-mudar></div>
   </div>
-  <div class="field">
-    <label for="campo-busca-atividade">Procurar no texto</label>
-    <input id="campo-busca-atividade" type="search" name="busca" value="{{ busca }}" placeholder="Número do contrato, nome, valor…" maxlength="100">
   </div>
+  </details>
   <button class="btn btn-primary" type="submit">Filtrar</button>
   {% if filtrado %}<a class="btn btn-ghost" href="/config/atividade">Limpar filtros</a>{% endif %}
 </form>

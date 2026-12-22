@@ -60,8 +60,8 @@ class TestOsCartoes(unittest.TestCase):
     def test_os_cartoes_sao_so_da_tela_e_dependem_da_largura_do_quadro(self):
         """No papel continua tabela; a largura que conta é a do quadro (com o menu aberto, uma janela de 1024 px deixa uns 650 px)."""
         self.assertIn(".table-wrap:has(> .tabela-cartao){container:quadro-de-cartoes / inline-size;}", CSS)
-        self.assertEqual(CSS.count("@container quadro-de-cartoes"), 2)
-        self.assertRegex(CSS, r"@media screen\{\s*@container quadro-de-cartoes \(max-width:869px\)")
+        self.assertNotIn("@container quadro-de-cartoes", CSS.split("@media print{")[1])
+        self.assertLess(CSS.index("@media screen{"), CSS.index("@container quadro-de-cartoes (max-width:899px)"))
 
     def test_o_nome_da_coluna_acompanha_o_valor_e_o_botao_ocupa_a_largura(self):
         self.assertIn(".tabela-cartao td[data-rotulo]::before{content:attr(data-rotulo);", CSS)

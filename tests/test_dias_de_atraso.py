@@ -63,7 +63,7 @@ class TestAsDuasTelasContamIgual(BaseComServidor):
     def _pilula_da_conta(self, loc):
         """A situação que o Financeiro mostra para a conta a receber do contrato."""
         corpo = self._pedido("GET", f"/financeiro?tab=receber&locacao_id={loc}").corpo
-        return re.search(r'<span class="pill [\w-]+">([^<]+)</span>', corpo.split(f"contrato {self._um('SELECT numero_contrato FROM locacoes WHERE id=?', loc)}")[1]).group(1)
+        return re.search(r'<span class="pill [\w-]+">([^<]+)</span>', corpo.split(f'href="/locacoes/{loc}"')[1]).group(1)
 
     def _dias_no_relatorio(self, numero):
         csv = self._pedido("GET", "/relatorios/devolucoes-vencidas?formato=csv").corpo.lstrip("﻿").splitlines()

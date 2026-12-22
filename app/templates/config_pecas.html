@@ -69,6 +69,7 @@
     A caixinha de marcar e a bolinha de escolha têm 18 px e a cor azul da marca (<code>accent-color</code>): o tamanho vem do <code>style.css</code>, não se escreve na tela.
     Campo ou botão sem rótulo à vista (uma linha de tabela, um botão só com ícone) leva <code>aria-label</code>; o texto de exemplo (<code>placeholder</code>) e o de passar o mouse (<code>title</code>) não valem como nome. Uma explicação que só existe em <code>title</code> também não chega a quem usa o toque ou o teclado: ela vai num <code>?</code> (<code>ajuda</code>); o <code>title</code> fica só como reforço para o mouse, nunca como o único lugar do texto.
     A tela de cadastro novo abre com o cursor no primeiro campo: ele leva <code>data-foco-inicial</code> (um só por tela, e só no computador; no celular o teclado cobriria o formulário).</p>
+  <p class="faint u-mt-3 u-mb-0">Lista com três filtros ou mais: os campos, menos a busca, vão dentro de <code>.mais-filtros</code>. No celular eles ficam recolhidos em "Mais filtros" (já abertos se algum estiver ligado); no computador continuam na barra.</p>
 </div>
 
 <div class="card" id="etiquetas">
@@ -162,6 +163,9 @@
     </table>
   </div>
   <p class="faint u-mt-3 u-mb-3">Com <code>.tabela-cartao</code>, a tabela vira cartões quando a caixa fica estreita (os pendentes de devolução do Dashboard). A coluna que precisa de nome no cartão leva <code>data-rotulo</code>. Duas etiquetas na mesma célula vão dentro de <code>.etiquetas</code>, uma embaixo da outra.</p>
+  <p class="faint u-mt-3 u-mb-3">As listas (Contratos, Clientes, Contas e caixa, Equipamentos) somam <code>.cartao-compacto</code>, um cartão mais baixo. Nele a célula do nome leva <code>.cartao-titulo</code>, a do valor <code>.cartao-valor</code>, um texto que ocupa a
+    linha toda <code>.cartao-linha</code>, dois valores por linha <code>.cartao-metade</code>, a célula sem nada <code>.celula-vazia</code> (não aparece no cartão), e as outras <code>data-rotulo</code>. Os títulos que ordenam a lista viram a linha "Ordenar por".
+    Tabela de relatório usa <code>.tabela-relatorio</code>: quando rola de lado, a primeira coluna fica parada.</p>
   <p class="faint u-mt-3 u-mb-3">A tabela pequena de resumo (<code>.compacta</code>, rótulo e valor ou barras) fica fora da caixa de propósito: precisa encolher, não rolar. É a única exceção, e a lista dela está travada por teste.
     Toda tabela tem cabeçalho para o leitor de tela: a de lista no <code>&lt;thead&gt;</code>; a pequena de rótulo e valor leva <code>&lt;th scope="row"&gt;</code> na primeira célula de cada linha (a aparência é a de uma célula comum).</p>
   <table class="compacta">

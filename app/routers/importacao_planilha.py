@@ -17,7 +17,7 @@ from app.backup import criar_backup
 from app.database import get_connection
 from app.exportacao import XLSX_TIPO
 from app.importacao import LIMITE_DO_ARQUIVO_BYTES, PlanilhaInvalida, conferir, gerar_modelo, importar, ler_planilha
-from app.utils import base_ctx, redirect_msg
+from app.utils import base_ctx, plural, redirect_msg
 
 router = APIRouter(prefix="/config/importar-planilha")
 logger = logging.getLogger("locacao")
@@ -109,8 +109,8 @@ def confirmar(request: Request, codigo: str = Form("")):
     c = resultado.contagens
     logger.warning("[ATIVIDADE] Planilha importada por %s: %d equipamentos, %d clientes, %d contratos e %d itens; %d para a Fila de revisão (backup antes: %s).",
                    _usuario(request), c["equipamentos_novos"], c["clientes_novos"], c["contratos_novos"], c["itens"], c["pendencias"], backup.name)
-    texto = (f"Importação feita: {c['equipamentos_novos']} equipamentos, {c['clientes_novos']} clientes e {c['contratos_novos']} contratos. "
+    texto = (f"Importação feita: {plural(c['equipamentos_novos'], 'equipamento', 'equipamentos')}, {plural(c['clientes_novos'], 'cliente', 'clientes')} e {plural(c['contratos_novos'], 'contrato', 'contratos')}. "
              f"Backup de antes: {backup.name}.")
     if c["pendencias"]:
-        return redirect_msg(VOLTAR, texto + f" {c['pendencias']} itens foram para a Fila de revisão.", "warning")
+        return redirect_msg(VOLTAR, texto + f" {plural(c['pendencias'], 'item foi', 'itens foram')} para a Fila de revisão.", "warning")
     return redirect_msg(VOLTAR, texto)

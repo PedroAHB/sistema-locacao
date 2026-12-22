@@ -600,6 +600,9 @@ class TestNoSistema(unittest.TestCase):
         for ausente in ('name="tipo"', 'name="categoria"', 'name="descricao"'):
             self.assertNotIn(ausente, pagina.corpo)
         self.assertIn("DESFEITO", pagina.corpo)
+        self.assertIn("se o valor mudar, a conta é recalculada. A correção", pagina.corpo)
+        self._sql("UPDATE contas_receber SET locacao_id=? WHERE id=?", self.locacao, self.conta)
+        self.assertIn("se o valor mudar, a conta e o contrato são recalculados. A correção", self._pedido("GET", f"/financeiro/movimentacao/{self.pagamento}/editar").corpo)
 
     def test_o_pagamento_do_relatorio_leva_ao_relatorio(self):
         resp = self._pedido("GET", f"/financeiro/movimentacao/-{self.relatorio}/editar")

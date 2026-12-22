@@ -82,7 +82,7 @@ class TestOPagamentoAMaisAparece(_Base):
         self.assertIn("Pago a mais: R$ 80,00 — devolver ao cliente.", r.corpo)
         self.assertIn(f'action="/locacoes/{loc}/devolucao-ao-cliente"', r.corpo)
         self.assertIn('value="80.00"', r.corpo)                        # o valor já vem preenchido com tudo o que foi pago a mais
-        self.assertIn("Registrar devolução ao cliente", r.corpo)
+        self.assertEqual(r.corpo.count(">Registrar devolução do dinheiro<"), 2)      # o nome diz que é o dinheiro: "Registrar devolução", no alto da ficha, é a do equipamento
 
     def test_o_financeiro_avisa_com_o_total_e_a_lista_de_contratos(self):
         loc = self._contrato_pago()

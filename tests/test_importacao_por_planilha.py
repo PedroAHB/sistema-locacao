@@ -416,7 +416,16 @@ class TestTelasDaImportacao(BaseComServidor):
         self.assertIn("Entra com ressalva", html)
         r = self._pedido("POST", "/config/importar-planilha/confirmar", {"codigo": self._codigo(html)})
         self.assertEqual((r.status, r.tipo), (303, "warning"))
-        self.assertIn("Fila de revisão", r.msg)
+        self.assertIn("Importação feita: 0 equipamentos, 0 clientes e 1 contrato.", r.msg)
+        self.assertIn("2 itens foram para a Fila de revisão.", r.msg)
+
+    def test_com_um_so_de_cada_o_texto_fica_no_singular(self):
+        n = self._n()
+        self._equipamento(nome=f"Já existe {n}")
+        linha = lambda nome: [nome, "Energia", None, None, None, 1, 2, 3, 4, None, None]
+        html = self._enviar(planilha(catalogo=[CATALOGO[0], linha(f"Só um {n}"), linha(f"Já existe {n}")]))[2]
+        self.assertIn('data-confirma="Importar 1 equipamento, 0 clientes e 0 contratos agora?', html)
+        self.assertIn("1 já estava no catálogo", html)
 
     def test_planilha_sem_nada_novo_nao_oferece_o_botao_de_importar(self):
         _status, _local, html = self._enviar(planilha(catalogo=[["Nome", "Categoria"], [None, "Só categoria"]]))

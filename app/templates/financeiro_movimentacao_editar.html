@@ -56,7 +56,7 @@
     </div>
 
     {% if de_conta %}
-      {% set aviso_salvar = 'Salvar esta correção? Este lançamento é o pagamento de uma conta: se o valor mudar, a conta' ~ (' e o contrato' if conta and conta.locacao_id else '') ~ ' são recalculados. A correção muda o saldo do Caixa e fica registrada com o seu nome e o motivo.' %}
+      {% set aviso_salvar = 'Salvar esta correção? Este lançamento é o pagamento de uma conta: se o valor mudar, a conta ' ~ ('e o contrato são recalculados' if conta and conta.locacao_id else 'é recalculada') ~ '. A correção muda o saldo do Caixa e fica registrada com o seu nome e o motivo.' %}
       {% set aviso_excluir = 'Excluir este lançamento de ' ~ (m.valor|moeda) ~ '? O pagamento da conta será DESFEITO: a conta volta a ficar pendente ou parcial' ~ (' e o contrato é recalculado' if conta and conta.locacao_id else '') ~ ', e o dinheiro sai do Caixa. Essa ação não pode ser desfeita.' %}
     {% else %}
       {% set aviso_salvar = 'Salvar esta correção? Ela muda o saldo do Caixa e fica registrada com o seu nome e o motivo.' %}

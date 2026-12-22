@@ -653,7 +653,7 @@ valer só o que foi usado (o "valor realizado"), e o que ele pagou pode ficar **
 contrato mostra, no quadro **Financeiro do contrato**, um aviso amarelo **"Pago a mais: R$ X — devolver ao cliente"**, e a aba
 **Contas a receber** do Financeiro mostra "N contratos com pagamento a mais" com a lista deles.
 
-Quando você devolver o dinheiro ao cliente, abra **Registrar devolução ao cliente** no aviso, confira o valor (já vem tudo o
+Quando você devolver o dinheiro ao cliente, abra **Registrar devolução do dinheiro** no aviso, confira o valor (já vem tudo o
 que foi pago a mais; pode devolver só uma parte), diga quem devolveu e a forma, e confirme. O sistema lança uma **saída no
 Caixa** ("Devolução ao cliente — contrato N"), o "valor pago" do contrato passa a ser o que ele vale e o aviso some. **O
 pagamento que o cliente fez continua no Caixa como entrada**: o Caixa fica com a entrada e a saída, como o dinheiro de verdade.

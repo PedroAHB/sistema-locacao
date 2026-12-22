@@ -359,7 +359,7 @@
       O contrato tem {{ financeiro.valor_pago|moeda }} pagos{% if financeiro.devolvido_ao_cliente %} (já sem o que foi devolvido ao cliente){% endif %} e passou a valer {{ valor_exibicao|moeda }} (o equipamento voltou antes do prazo). Quando devolver a
       diferença, registre aqui: o valor sai do Caixa e este aviso some. O pagamento que o cliente fez não é alterado.
       <details class="u-mt-2">
-        <summary class="u-clicavel u-negrito">Registrar devolução ao cliente</summary>
+        <summary class="u-clicavel u-negrito">Registrar devolução do dinheiro</summary>
         <form method="post" action="/locacoes/{{ locacao.id }}/devolucao-ao-cliente" class="form-grid u-mt-3">
           <input type="hidden" name="versao" value="{{ versao_devolucao }}">
           <div class="field">
@@ -385,7 +385,7 @@
             <input type="datetime-local" name="data_hora" id="devolucao-data">
           </div>
           <div class="field span-2">
-            <button class="btn btn-primary" type="submit">Registrar devolução</button>
+            <button class="btn btn-primary" type="submit">Registrar devolução do dinheiro</button>
           </div>
         </form>
       </details>

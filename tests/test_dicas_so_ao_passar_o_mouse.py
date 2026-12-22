@@ -138,7 +138,7 @@ class TestNaTela(BaseDaFila):
 
 class TestNaFichaDoContrato(BaseComServidor):
     def test_a_devolucao_ao_cliente_tem_os_dois_pontos_de_interrogacao_e_nenhum_campo_com_title(self):
-        """Só um contrato pago a mais (devolvido antes do prazo) mostra o formulário "Registrar devolução ao cliente"."""
+        """Só um contrato pago a mais (devolvido antes do prazo) mostra o formulário "Registrar devolução do dinheiro"."""
         cliente = self._cliente()
         equipamento = self._equipamento(diaria=5.5, semana=2.0, quinzena=1.00, mes=0.62)
         numero = f"A-{self._n()}"
@@ -150,8 +150,8 @@ class TestNaFichaDoContrato(BaseComServidor):
         r = self._relatorio(loc, "devolucao_total", f"{numero}-R1", "2026-09-03T10:00", [(self._itens(loc)[0], 20)])
         self.assertIn(r.tipo, ("success", "warning"), r.msg)
         corpo = self._pedido("GET", f"/locacoes/{loc}").corpo
-        self.assertIn("Registrar devolução ao cliente", corpo)
-        formulario = corpo.split("Registrar devolução ao cliente", 1)[1].split("</form>", 1)[0]
+        self.assertIn("Registrar devolução do dinheiro", corpo)
+        formulario = corpo.split("Registrar devolução do dinheiro", 1)[1].split("</form>", 1)[0]
         for ajuda_id, texto in (("ajuda-valor-devolvido", "Pode ser só uma parte do que foi pago a mais."), ("ajuda-data-da-devolucao", "Em branco vale agora.")):
             self.assertIn(f'id="{ajuda_id}"', formulario)
             self.assertIn(texto, formulario)

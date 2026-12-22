@@ -9,10 +9,10 @@
   <h2>O que vai entrar</h2>
   <table class="compacta">
     <tbody>
-      <tr><th scope="row">Equipamentos novos</th><td class="num">{{ c.equipamentos_novos }}</td><td class="faint">{{ c.equipamentos_existentes }} já estavam no catálogo</td></tr>
-      <tr><th scope="row">Clientes novos</th><td class="num">{{ c.clientes_novos }}</td><td class="faint">{{ c.clientes_existentes }} já estavam cadastrados (mesmo CPF/CNPJ ou, sem documento, mesmo nome)</td></tr>
-      <tr><th scope="row">Contratos novos</th><td class="num">{{ c.contratos_novos }}</td><td class="faint">{{ c.contratos_existentes }} já tinham sido importados</td></tr>
-      <tr><th scope="row">Itens dos contratos</th><td class="num">{{ c.itens }}</td><td class="faint">{{ c.itens_sem_equipamento }} sem equipamento do catálogo (vão para a Fila de revisão)</td></tr>
+      <tr><th scope="row">Equipamentos novos</th><td class="num">{{ c.equipamentos_novos }}</td><td class="faint">{{ c.equipamentos_existentes|plural("já estava", "já estavam") }} no catálogo</td></tr>
+      <tr><th scope="row">Clientes novos</th><td class="num">{{ c.clientes_novos }}</td><td class="faint">{{ c.clientes_existentes|plural("já estava cadastrado", "já estavam cadastrados") }} (mesmo CPF/CNPJ ou, sem documento, mesmo nome)</td></tr>
+      <tr><th scope="row">Contratos novos</th><td class="num">{{ c.contratos_novos }}</td><td class="faint">{{ c.contratos_existentes|plural("já tinha sido importado", "já tinham sido importados") }}</td></tr>
+      <tr><th scope="row">Itens dos contratos</th><td class="num">{{ c.itens }}</td><td class="faint">{{ c.itens_sem_equipamento }} sem equipamento do catálogo ({{ "vai" if c.itens_sem_equipamento == 1 else "vão" }} para a Fila de revisão)</td></tr>
     </tbody>
   </table>
 </div>
@@ -39,7 +39,7 @@
   <h2>Importar</h2>
   <p class="faint u-mt-0 u-mb-3">Antes de gravar, o sistema faz um backup do banco. A importação entra inteira ou não entra nada.</p>
   <div class="page-actions">
-    <form method="post" action="/config/importar-planilha/confirmar" data-confirma="Importar {{ c.equipamentos_novos }} equipamentos, {{ c.clientes_novos }} clientes e {{ c.contratos_novos }} contratos agora? Um backup do banco é feito antes.">
+    <form method="post" action="/config/importar-planilha/confirmar" data-confirma="Importar {{ c.equipamentos_novos|plural('equipamento', 'equipamentos') }}, {{ c.clientes_novos|plural('cliente', 'clientes') }} e {{ c.contratos_novos|plural('contrato', 'contratos') }} agora? Um backup do banco é feito antes.">
       <input type="hidden" name="codigo" value="{{ codigo }}">
       <button class="btn btn-primary" type="submit">Importar agora</button>
     </form>

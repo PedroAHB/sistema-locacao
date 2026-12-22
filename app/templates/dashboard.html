@@ -79,11 +79,6 @@
     <div class="kpi {{ 'accent' if contratos_pendentes_devolucao }}"><div class="v">{{ contratos_pendentes_devolucao|length }}</div><div class="l">contratos pendentes de devolução (prazo vencido)</div></div>
     <div class="kpi"><div class="v">{{ equip_disp }}/{{ total_equip }}</div><div class="l">equipamentos disponíveis{% call ajuda("ajuda-equipamentos-disponiveis", "Equipamentos disponíveis") %}Conta os equipamentos que ainda têm alguma peça livre. Alugar algumas peças não tira o equipamento da conta: ele só sai quando não sobra nenhuma, ou quando está parado para manutenção. As peças de contrato Não devolvido não voltaram, então contam como em uso. Sem a quantidade total cadastrada (tela Equipamentos → Editar), o sistema não sabe quando acabam as peças, e o equipamento continua contando como disponível.{% endcall %}</div></div>
   </div>
-  <p class="kpis-extra">
-    <span><strong>{{ total_clientes|milhar }}</strong> {{ "cliente ativo" if total_clientes == 1 else "clientes ativos" }}</span>
-    <span><strong>{{ total_locacoes|milhar }}</strong> contratos no total ({{ locacoes_sistema|milhar }} lançados no sistema)</span>
-    {% if nao_devolvidos_no_relatorio %}<span id="aviso-nao-devolvidos"><strong>{{ nao_devolvidos_no_relatorio|milhar }}</strong> {{ "contrato marcado como Não devolvido" if nao_devolvidos_no_relatorio == 1 else "contratos marcados como Não devolvidos" }}: fora da contagem de pendentes de devolução, mas na lista do documento <a href="/relatorios/devolucoes-vencidas">Devoluções vencidas</a></span>{% endif %}
-  </p>
 </div>
 
 {% macro linha_agenda(c) %}
@@ -162,7 +157,15 @@
 {% endif %}
 
 <div class="card">
-  <h2>Contratos por mês — últimos 12 meses</h2>
+  <div class="card-cabecalho">
+    <h2>Contratos por mês — últimos 12 meses</h2>
+    <p class="kpis-extra">
+      <span><strong>{{ total_locacoes|milhar }}</strong> contratos no total</span>
+      <span><strong>{{ locacoes_sistema|milhar }}</strong> {{ "lançado no sistema" if locacoes_sistema == 1 else "lançados no sistema" }}</span>
+      <span><strong>{{ total_clientes|milhar }}</strong> {{ "cliente ativo" if total_clientes == 1 else "clientes ativos" }}</span>
+    </p>
+  </div>
+  {% if nao_devolvidos_no_relatorio %}<p class="kpis-extra"><span id="aviso-nao-devolvidos"><strong>{{ nao_devolvidos_no_relatorio|milhar }}</strong> {{ "contrato marcado como Não devolvido" if nao_devolvidos_no_relatorio == 1 else "contratos marcados como Não devolvidos" }}: fora da contagem de pendentes de devolução, mas na lista do documento <a href="/relatorios/devolucoes-vencidas">Devoluções vencidas</a></span></p>{% endif %}
   <div class="trend-chart">
     {% for m in tendencia_mensal %}
     <div class="trend-col{{ ' atual' if loop.last }}">

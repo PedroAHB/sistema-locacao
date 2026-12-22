@@ -2,8 +2,8 @@
 
 - a faixa de 7 indicadores virou uma faixa de 5 essenciais, nesta ordem: a receber em aberto,
   a receber vencido, contratos em aberto, contratos pendentes de devolução, equipamentos disponíveis;
-- "clientes ativos" e "contratos no total" saíram da faixa e ficaram numa linha discreta logo abaixo,
-  sempre visível (sem clique, nada escondido);
+- "clientes ativos" e "contratos no total" saíram da faixa e ficaram numa linha discreta, sempre visível (sem clique,
+  nada escondido); desde 22/12/2026 ela fica no cabeçalho do quadro "Contratos por mês" (escolha do dono entre 5 lugares);
 - nenhum cálculo mudou: cada indicador continua vindo da mesma variável, com o mesmo texto de rótulo,
   e o indicador "a receber vencido" continua sendo o link para o Financeiro;
 - a faixa se ajusta à largura do bloco (não da janela) sem deixar célula vazia: 5 lado a lado,
@@ -97,25 +97,22 @@ class TestLinhaDiscreta(unittest.TestCase):
         self.faixa, self.linha = _faixa_e_linha(html)
         self.html = html
 
-    def test_linha_fica_logo_abaixo_da_faixa_no_mesmo_bloco(self):
-        i_faixa = self.html.index('<div class="kpis kpis-5">')
-        i_linha = self.html.index('<p class="kpis-extra">')
-        i_bloco = self.html.index('<div class="kpis-bloco">')
-        i_cartao = self.html.index("<h2>Contratos por mês")
-        self.assertLess(i_bloco, i_faixa)
-        self.assertLess(i_faixa, i_linha)
-        self.assertLess(i_linha, i_cartao)
+    def test_linha_fica_no_cabecalho_do_quadro_contratos_por_mes(self):
+        self.assertRegex(self.html, r'<div class="card-cabecalho">\s*<h2>Contratos por mês[^<]*</h2>\s*<p class="kpis-extra">')
+        self.assertLess(self.html.index('<p class="kpis-extra">'), self.html.index('<div class="trend-chart">'))
+        self.assertNotIn("kpis-extra", self.html[self.html.index('<div class="kpis-bloco">'):self.html.index("<h2>Contratos por mês")])
 
     def test_mesmos_valores_e_textos_de_antes(self):
         self.assertIn('<strong>{{ total_clientes|milhar }}</strong> {{ "cliente ativo" if total_clientes == 1 else "clientes ativos" }}', self.linha)
         self.assertIn(
-            "<strong>{{ total_locacoes|milhar }}</strong> contratos no total ({{ locacoes_sistema|milhar }} lançados no sistema)",
+            "<strong>{{ total_locacoes|milhar }}</strong> contratos no total",
             self.linha,
         )
+        self.assertIn('<strong>{{ locacoes_sistema|milhar }}</strong> {{ "lançado no sistema" if locacoes_sistema == 1 else "lançados no sistema" }}', self.linha)
 
     def test_linha_sempre_visivel_sem_clique(self):
         for proibido in ("<details", "<summary", "onclick", "hidden", "display:none", "ver mais"):
-            self.assertNotIn(proibido, self.html[self.html.index('<div class="kpis-bloco">'):self.html.index("<h2>Contratos por mês")])
+            self.assertNotIn(proibido, self.html[self.html.index('<div class="kpis-bloco">'):self.html.index('<div class="trend-chart">')])
 
 
 class TestCssDaFaixa(unittest.TestCase):

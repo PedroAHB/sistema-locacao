@@ -365,9 +365,9 @@ a.kpi:hover{background:var(--surface-2);}
    As colunas se ajustam à largura do bloco (não da janela), sem deixar célula vazia:
    5 lado a lado; 3 + 2 em 6 colunas; e no celular 2 + 2 + 1 (o último ocupa a linha). */
 .kpis-bloco{container:kpis-bloco / inline-size; margin-bottom:var(--sp-5);}
-.kpis-bloco .kpis{margin-bottom:var(--sp-2);}
+.kpis-bloco .kpis{margin-bottom:0;}
 .kpis-5{grid-template-columns:repeat(5,1fr);}
-.kpis-extra{display:flex; flex-wrap:wrap; gap:var(--sp-1) var(--sp-5); font-size:var(--fs-sm); color:var(--text-muted);}
+.kpis-extra{display:flex; flex-wrap:wrap; gap:var(--sp-1) var(--sp-5); margin:0; font-size:var(--fs-sm); color:var(--text-muted);}
 .kpis-extra strong{color:var(--text); font-weight:500;}
 @container kpis-bloco (max-width:799px){
   .kpis-5{grid-template-columns:repeat(6,1fr);}

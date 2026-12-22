@@ -121,7 +121,7 @@
       <tr>
         <td>{{ r.equipamento }}</td>
         <td class="num mono">{{ r.quantidade }}</td>
-        <td class="u-nowrap"><a href="/locacoes/{{ r.locacao_id }}">{{ r.contrato }}</a></td>
+        <td><a class="plaqueta" href="/locacoes/{{ r.locacao_id }}">{{ r.contrato }}</a></td>
         <td class="u-nowrap">{{ r.prazo|data if r.prazo else "—" }}{% if r.dias_atraso %} <span class="pill pill-bad">{{ r.dias_atraso|plural("dia de atraso", "dias de atraso") }}</span>{% endif %}</td>
       </tr>
     {% endfor %}
@@ -132,7 +132,7 @@
   {% if com_o_cliente.antigos %}
   <p class="faint u-mt-3">Contratos antigos, da planilha, marcados como equipamento não devolvido (o sistema não tem a peça por peça deles):</p>
   <ul style="margin:0; padding-left:var(--sp-5);">
-    {% for a in com_o_cliente.antigos %}<li><a href="/locacoes/{{ a.contrato_id }}">{{ a.contrato }}</a> — {{ a.itens }}</li>{% endfor %}
+    {% for a in com_o_cliente.antigos %}<li><a class="plaqueta" href="/locacoes/{{ a.contrato_id }}">{{ a.contrato }}</a> — {{ a.itens }}</li>{% endfor %}
   </ul>
   {% endif %}
   {% if not com_o_cliente.linhas and not com_o_cliente.antigos %}

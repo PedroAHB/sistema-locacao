@@ -87,7 +87,7 @@ class TestFichaDoCliente(BaseComServidor):
         pagina = self._ficha(cli)
         linhas = self._linhas_do_quadro(pagina)
         self.assertEqual(sorted(linhas), sorted([("Roçadeira 400L", "2", "CT-QUADRO-1", "20/01/2031"), ("Cavalete fachadeiro", "10", "CT-QUADRO-1", "20/01/2031")]))
-        self.assertIn(f'<a href="/locacoes/{loc}">CT-QUADRO-1</a>', self._quadro(pagina))
+        self.assertIn(f'<a class="plaqueta" href="/locacoes/{loc}">CT-QUADRO-1</a>', self._quadro(pagina))
         self.assertIn("12 peças em 1 contrato", self._quadro(pagina))
 
     def test_a_soma_do_cabecalho_conta_pecas_e_contratos_de_todos_os_contratos(self):
@@ -193,7 +193,7 @@ class TestFichaDoCliente(BaseComServidor):
         quadro = self._quadro(self._ficha(cli))
         self.assertNotIn("Nenhum equipamento com este cliente agora.", quadro)
         self.assertIn("Contratos antigos, da planilha, marcados como equipamento não devolvido", quadro)
-        self.assertIn(f'<a href="/locacoes/{loc}">ANTIGO-77</a>', quadro)
+        self.assertIn(f'<a class="plaqueta" href="/locacoes/{loc}">ANTIGO-77</a>', quadro)
         self.assertIn("6x Cavalete; 1x Roçadeira", quadro)
 
     def test_contrato_antigo_devolvido_nao_aparece_no_quadro(self):

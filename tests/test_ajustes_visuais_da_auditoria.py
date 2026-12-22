@@ -135,7 +135,7 @@ class TestRegrasDeTela(unittest.TestCase):
         self.assertIn('<span class="pill pill-bad pill-quebra">restrição: {{ cliente.restricao_motivo }}</span>', corpo)
 
     def test_rotulos_do_grafico_de_meses_ficam_na_vertical_no_celular(self):
-        self.assertRegex(CSS_SEM_ESPACO, r"@media \(max-width:520px\)\{ \.trend-label\{writing-mode:vertical-rl; transform:rotate\(180deg\);\} \}")
+        self.assertRegex(CSS_SEM_ESPACO, r"@media \(max-width:700px\)\{ \.trend-label\{writing-mode:vertical-rl; transform:rotate\(180deg\);\} \}")
 
     def test_itens_e_status_do_contrato_empilham_ate_1650px(self):
         self.assertIn("@media (max-width:1650px){.grid-itens-status{grid-template-columns:1fr;}}", CSS_SEM_ESPACO)

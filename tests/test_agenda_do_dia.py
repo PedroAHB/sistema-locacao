@@ -332,7 +332,7 @@ class TestOTextoDaAgendaNaoFicaEspremido(unittest.TestCase):
 
     def test_no_celular_a_linha_vira_uma_coluna_e_a_etiqueta_fica_nela(self):
         """Sem o `grid-column:1` a etiqueta pediria uma segunda coluna que o celular não tem e a grade ganharia uma coluna escondida."""
-        celular = re.search(r"@media \(max-width:520px\)\{ \.agenda-lista li\{grid-template-columns:minmax\(0,1fr\);\} (.*?) \}\n", self.css)
+        celular = re.search(r"@media \(max-width:480px\)\{ \.agenda-lista li\{grid-template-columns:minmax\(0,1fr\);\} (.*?) \}\n", self.css)
         self.assertIsNotNone(celular, "a regra da agenda no celular sumiu")
         self.assertIn(".agenda-lista li > .pill, .agenda-lista li > .btn{grid-column:1; justify-self:start;}", celular.group(1))
 

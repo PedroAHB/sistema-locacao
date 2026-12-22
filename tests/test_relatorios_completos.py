@@ -797,7 +797,7 @@ class TestSecaoLongaDosAntigos(Servidor):
         corpo = self._pedido("GET", "/relatorios/inadimplencia").corpo
         self.assertIn("<h2>Contratos antigos com pagamento pendente (105)</h2>", corpo)
         self.assertIn("A tela mostra os 100 primeiros de 105", corpo)
-        self.assertEqual(corpo.count('<a href="/locacoes/'), 100)
+        self.assertEqual(corpo.count('<a class="plaqueta" href="/locacoes/'), 100)
         csv = self._arquivo("/relatorios/inadimplencia", "csv").corpo
         self.assertEqual(csv.count(";Contrato antigo"), 105)
         aba = load_workbook(io.BytesIO(self._arquivo("/relatorios/inadimplencia", "xlsx").bytes))["Contratos antigos pendentes"]

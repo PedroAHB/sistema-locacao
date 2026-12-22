@@ -7,7 +7,7 @@
 - os algarismos seguem de largura fixa em todo o sistema (a Segoe UI já era assim; a Inter só faz isso quando pedido),
   para valores em R$, datas e telefones continuarem alinhando nas colunas;
 - as três páginas com CSS (base, login e erro) pré-carregam o arquivo da fonte, para o texto não "piscar" de fonte;
-- o servidor entrega o .ttf como "font/ttf" mesmo no Windows, que nem sempre conhece a extensão;
+- o servidor entrega o .woff2 como "font/woff2" mesmo no Windows, que nem sempre conhece a extensão;
 - as abas (.tab) não quebram o texto ao meio: a Inter é ~8% mais larga e "Contas a pagar" quebrava no celular.
 
 Só verifica a estrutura, sem tocar em rota, cálculo ou texto de negócio.
@@ -37,11 +37,12 @@ def _regra(seletor):
 
 
 class TestArquivoDaFonte(unittest.TestCase):
-    def test_o_arquivo_da_fonte_esta_no_sistema_e_e_um_ttf(self):
-        arquivo = FONTES / "Inter-Variable.ttf"
+    def test_o_arquivo_da_fonte_esta_no_sistema_e_e_comprimido(self):
+        arquivo = FONTES / "Inter-Variable.woff2"
         self.assertTrue(arquivo.is_file())
-        self.assertEqual(arquivo.read_bytes()[:4], b"\x00\x01\x00\x00")  # assinatura de um arquivo TrueType
-        self.assertGreater(arquivo.stat().st_size, 100_000)
+        self.assertEqual(arquivo.read_bytes()[:4], b"wOF2")  # assinatura de um WOFF2
+        self.assertTrue(100_000 < arquivo.stat().st_size < 450_000)      # o TTF tinha 876 KB; o WOFF2 da mesma letra, sem perda, tem 365 KB
+        self.assertEqual([p.name for p in FONTES.glob("*.ttf")], [])         # e o antigo não fica sobrando no sistema
 
     def test_a_licenca_acompanha_a_fonte(self):
         texto = (FONTES / "OFL-Inter.txt").read_text(encoding="utf-8")
@@ -58,7 +59,7 @@ class TestCssUsaAInter(unittest.TestCase):
         self.assertIsNotNone(m, "falta o @font-face")
         corpo = " ".join(m.group(1).split())
         self.assertIn('font-family:"Inter"', corpo)
-        self.assertIn('src:url("/static/fonts/Inter-Variable.ttf") format("truetype")', corpo)
+        self.assertIn('src:url("/static/fonts/Inter-Variable.woff2") format("woff2")', corpo)
         self.assertIn("font-weight:100 900", corpo)  # variável: todos os pesos no mesmo arquivo
         self.assertIn("font-display:swap", corpo)
 
@@ -98,23 +99,23 @@ class TestCssUsaAInter(unittest.TestCase):
 
 class TestPaginasPreCarregamAFonte(unittest.TestCase):
     def test_base_login_e_erro_pre_carregam_o_arquivo_antes_do_css(self):
-        preload = '<link rel="preload" href="/static/fonts/Inter-Variable.ttf" as="font" type="font/ttf" crossorigin>'
+        preload = '<link rel="preload" href="/static/fonts/Inter-Variable.woff2" as="font" type="font/woff2" crossorigin>'
         for nome in ("base.html", "login.html", "erro.html"):
             html = (APP / "templates" / nome).read_text(encoding="utf-8")
             self.assertEqual(html.count(preload), 1, nome)
             self.assertLess(html.index(preload), html.index('href="/static/css/style.css"'), nome)
 
 
-class TestServidorEntregaOTtfCorreto(unittest.TestCase):
-    def test_ttf_sai_como_font_ttf(self):
+class TestServidorEntregaAFonteComOTipoCerto(unittest.TestCase):
+    def test_woff2_sai_como_font_woff2(self):
         import app.main  # noqa: F401  (registra o tipo ao ser importado)
-        self.assertEqual(mimetypes.guess_type("Inter-Variable.ttf")[0], "font/ttf")
+        self.assertEqual(mimetypes.guess_type("Inter-Variable.woff2")[0], "font/woff2")
 
     def test_a_pasta_static_e_servida_e_tem_a_fonte(self):
         import app.main as main_mod
         montagem = [r for r in main_mod.app.routes if getattr(r, "path", "") == "/static"]
         self.assertEqual(len(montagem), 1)
-        self.assertTrue((Path(montagem[0].app.directory) / "fonts" / "Inter-Variable.ttf").is_file())
+        self.assertTrue((Path(montagem[0].app.directory) / "fonts" / "Inter-Variable.woff2").is_file())
 
     def test_a_fonte_e_publica_como_o_css_o_login_precisa_dela(self):
         fonte = Path(APP / "main.py").read_text(encoding="utf-8")

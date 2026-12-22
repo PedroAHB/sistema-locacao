@@ -21,7 +21,7 @@
   <div class="manut-kpi"><div class="v">{{ ind.n_os }}</div><div class="l">ordens de serviço no período</div></div>
   <div class="manut-kpi"><div class="v">{{ ind.custo_total|moeda }}</div><div class="l">custo total de manutenção</div></div>
   <div class="manut-kpi {{ 'alerta' if ind.a_pagar.vencido }}"><div class="v">{{ ind.a_pagar.saldo|moeda }}</div><div class="l">a pagar de manutenção{% if ind.a_pagar.n %} ({{ ind.a_pagar.n }} conta{{ 's' if ind.a_pagar.n != 1 }}{% if ind.a_pagar.vencido %}, {{ ind.a_pagar.vencido|moeda }} vencido{% endif %}){% endif %} — <a href="/financeiro?tab=pagar&q_pagar=Manuten%C3%A7%C3%A3o">Financeiro</a> · <a href="/fornecedores">Fornecedores</a></div></div>
-  <div class="manut-kpi"><div class="v" style="font-size:var(--fs-lg);">{{ fmt_dias(ind.tempo_medio_dias) }}</div><div class="l">tempo médio em manutenção ({{ ind.n_concluidas|plural("concluída", "concluídas") }})</div></div>
+  <div class="manut-kpi"><div class="v u-fs-lg">{{ fmt_dias(ind.tempo_medio_dias) }}</div><div class="l">tempo médio em manutenção ({{ ind.n_concluidas|plural("concluída", "concluídas") }})</div></div>
   <div class="manut-kpi"><div class="v">{{ ind.horas_entre_media|horas if ind.horas_entre_media is not none else "—" }}</div><div class="l">horas trabalhadas entre manutenções (média)</div></div>
   <div class="manut-kpi {{ 'alerta' if ind.vencidas }}"><div class="v">{{ ind.vencidas|length }}</div><div class="l">equipamentos com manutenção vencida</div></div>
   <div class="manut-kpi {{ 'atencao' if ind.proximas }}"><div class="v">{{ ind.proximas|length }}</div><div class="l">equipamentos próximos da revisão</div></div>
@@ -107,7 +107,7 @@
     <tbody>
     {% for r in ind.por_unidade %}
       <tr>
-        <td>{{ r.nome }}</td><td class="mono">{{ r.patrimonio }}</td>
+        <td>{{ r.nome }}</td><td><span class="plaqueta">{{ r.patrimonio }}</span></td>
         <td class="num mono">{{ r.n_os }}</td><td class="num mono">{{ r.n_corretivas }}</td>
         <td class="num mono">{{ r.custo|moeda }}</td>
         <td class="num mono">{{ r.horas_entre|horas if r.horas_entre is defined else "—" }}</td>

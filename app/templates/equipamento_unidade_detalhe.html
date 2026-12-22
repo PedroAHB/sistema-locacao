@@ -23,9 +23,7 @@
     {% if historico.em_posse_de %}
       <span class="pill pill-warn">Com o cliente</span>
       <div class="u-mt-2">
-        <a href="/locacoes/{{ historico.em_posse_de.locacao_id }}">
-          {{ historico.em_posse_de|numero_do_contrato }}
-        </a>
+        <a class="plaqueta" href="/locacoes/{{ historico.em_posse_de.locacao_id }}">{{ historico.em_posse_de|numero_do_contrato }}</a>
         {% if historico.em_posse_de.cliente_nome %}<div class="faint">{{ historico.em_posse_de.cliente_nome }}</div>{% endif %}
       </div>
     {% elif not bloqueio %}
@@ -41,7 +39,7 @@
   {% if unidade.horimetro_ativo %}
   <div class="card">
     <h2>Horímetro</h2>
-    <div style="font-size:var(--fs-lg); font-weight:600;" class="mono">{{ unidade.horimetro_atual|horas if unidade.horimetro_atual is not none else "sem leitura" }}</div>
+    <div class="mono u-fs-lg u-negrito">{{ unidade.horimetro_atual|horas if unidade.horimetro_atual is not none else "sem leitura" }}</div>
     {% if unidade.horimetro_atualizado_em %}<div class="faint">atualizado {{ unidade.horimetro_atualizado_em|data }}</div>{% endif %}
     <div class="u-mt-3">
       {% if resumo_h.horas_desde_ultima is not none %}
@@ -55,7 +53,7 @@
   {% endif %}
   <div class="card">
     <h2>Uso em campo</h2>
-    <div style="font-size:var(--fs-lg); font-weight:600;" class="mono">{{ uso_campo.total }} {{ 'dia' if uso_campo.total == 1 else 'dias' }}</div>
+    <div class="mono u-fs-lg u-negrito">{{ uso_campo.total }} {{ 'dia' if uso_campo.total == 1 else 'dias' }}</div>
     <div class="faint">com clientes, somando os contratos</div>
     <div class="u-mt-3">
       {% if uso_campo.desde_ultima is not none %}
@@ -68,7 +66,7 @@
   </div>
   <div class="card">
     <h2>Custo de manutenção</h2>
-    <div style="font-size:var(--fs-lg); font-weight:600;" class="mono">{{ custos_manut.total|moeda }}</div>
+    <div class="mono u-fs-lg u-negrito">{{ custos_manut.total|moeda }}</div>
     <div class="faint">{{ custos_manut.n_os|plural("manutenção", "manutenções") }} · {{ os_abertas|plural("OS aberta", "OS abertas") }}</div>
   </div>
   <div class="card">
@@ -211,7 +209,7 @@
     {% for c in historico.contratos %}
       <tr>
         <td>{{ c.data_evento|data }}</td>
-        <td><a href="/locacoes/{{ c.locacao_id }}">{{ c|numero_do_contrato }}</a></td>
+        <td><a class="plaqueta" href="/locacoes/{{ c.locacao_id }}">{{ c|numero_do_contrato }}</a></td>
         <td>{{ c.cliente_nome or "—" }}</td>
         <td class="num mono">{{ c.quantidade }}</td>
         <td><span class="pill {{ 'pill-info' if c.status_operacional=='aberto' else 'pill-ok' }}">{{ "Aberto" if c.status_operacional=='aberto' else "Devolvido" }}</span></td>
@@ -234,7 +232,7 @@
       <tr>
         <td>{{ t.data_hora_devolucao|data_hora }}</td>
         <td><a href="/locacoes/{{ t.locacao_id }}/relatorio/{{ t.relatorio_id }}">{{ t.relatorio_numero }}</a></td>
-        <td><a href="/locacoes/{{ t.locacao_id }}">{{ t|numero_do_contrato }}</a></td>
+        <td><a class="plaqueta" href="/locacoes/{{ t.locacao_id }}">{{ t|numero_do_contrato }}</a></td>
         <td>{{ t.cliente_nome or "—" }}</td>
         <td>
           {% if t.patrimonio_retirado == unidade.patrimonio %}Saiu (retirada){% endif %}

@@ -1605,7 +1605,7 @@ Sistema de Locacao/
 │   ├── static/css/             # style.css = identidade visual de todas as telas; login.css e erro.css = só das telas de login e de erro (nenhuma tela leva <style> dentro dela)
 │   ├── static/js/              # todo o JavaScript do sistema (base.js em todas as telas; um arquivo por tela; calculo.js = a conta do preço)
 │   ├── static/img/             # logo
-│   ├── static/fonts/           # fonte Inter (licença SIL OFL, com o OFL-Inter.txt) — servida pelo próprio sistema, sem internet
+│   ├── static/fonts/           # fonte Inter em WOFF2, comprimida (licença SIL OFL, com o OFL-Inter.txt) — servida pelo próprio sistema, sem internet
 │   ├── importacao.py           # importação por planilha (Configurações → Importar planilha): a planilha modelo, a conferência e a gravação; a tela fica em routers/importacao_planilha.py
 │   └── migration/
 │       └── sanitizar_clientes.py # junta cadastros de clientes duplicados (pode rodar depois de uma importação)
@@ -1689,7 +1689,7 @@ formulário; `tests/test_edicao_simultanea.py` recusa uma rota `.../editar` sem 
   alguma tela usa (precisou de outra, acrescente no CSS). Elas têm `!important` para valer tanto quanto o `style` valia, menos `u-flex` e `u-inline`: o `display` é ligado e desligado por
   script. Continuam escritos na tela o `display:none` que um script liga e desliga, os valores calculados no servidor (largura de barra) e os tamanhos únicos de uma tela só.
   `tests/test_estilos_nos_modelos.py` trava: nenhum modelo ganha `style`, nenhum espaço fora da régua entra, o que já tem peça não se escreve de novo e peça sem uso sai do CSS. (Essa trava é também o
-  COD-03 da análise de 16/11/2026, "travar os estilos escritos nas telas": a conta por modelo só pode descer; hoje são 125 `style` e nenhum fora da régua, contra os 335 e 89 que a análise mediu.)
+  COD-03 da análise de 16/11/2026, "travar os estilos escritos nas telas": a conta por modelo só pode descer; hoje são 109 `style` e nenhum fora da régua, contra os 335 e 89 que a análise mediu.)
 - **Altura de botões e campos**: campo de uma linha (texto, número, busca, senha, data, lista…) e botão normal medem **44 px** (`--h-controle`); o botão pequeno de tabela (`.btn-sm`),
   **36 px** (`--h-controle-sm`), seja link, botão ou `<summary>`. A caixa de texto de várias linhas, o campo de arquivo e as caixas de marcar ficam de fora; o campo de busca do menu lateral
   tem altura própria. `tests/test_alturas_de_campos_e_botoes.py` confere o CSS.
@@ -1711,6 +1711,9 @@ formulário; `tests/test_edicao_simultanea.py` recusa uma rota `.../editar` sem 
 - **Mais filtros** (22/12/2026): em lista com três filtros ou mais, no celular ficam só a busca e o botão; o resto abre em "Mais filtros", já aberto se algum filtro estiver ligado (`.mais-filtros`, um `<details>`; no computador
   os campos seguem na barra). Em **Contas a receber**, o formulário de lançar fica atrás de "+ Nova conta a receber" e reabre preenchido se o sistema recusar. Nos **relatórios** que rolam de lado, a primeira coluna fica parada.
   `tests/test_listas_em_cartoes.py` trava tudo isto.
+- **Plaqueta** (22/12/2026): em lista ou tabela, o número do contrato e o do patrimônio vão sempre na plaqueta (`.plaqueta`, o contorno fino com letra de máquina), também nos relatórios (colunas "Contrato" e "Número"),
+  na Fila de revisão e na busca do menu. Em frase, título e descrição de conta continua texto. `tests/test_plaqueta_nas_listas.py` trava.
+- **Larguras de corte** (22/12/2026): a tela só muda de forma em 480, 700, 900 e 1200 px, com duas exceções medidas (1300 e 1650 px). Regra nova usa uma dessas (`tests/test_estilos_nos_modelos.py`).
 - **Cor dos botões**: **azul** (`btn-primary`) em todo botão que **grava** um formulário, ao criar ou ao editar (Salvar, Gerar contrato, Salvar relatório, Abrir ordem de serviço, Lançar,
   Confirmar pagamento…), e também em Buscar, Filtrar e Entrar; **cinza claro** (`btn-accent`, texto azul-marinho) só para **abrir ou começar algo novo**: o link "+ Novo cliente", "+ Novo contrato", "+ Nova ordem
   de serviço"… que leva a uma tela de cadastro, e o botão que só acrescenta uma linha num formulário ainda não enviado ("+ Adicionar equipamento novo"); **vermelho** (`btn-danger`) para

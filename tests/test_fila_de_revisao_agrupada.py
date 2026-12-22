@@ -118,7 +118,7 @@ class TestOQueCadaLinhaE(_Base):
         contrato, cliente = self._contrato_migrado(self._cliente("José Ferreira"), "CT-2020-077")
         self._pendencia("locacao", contrato, motivo, "A planilha não trazia a data deste contrato.")
         corpo = self._tela("?motivo=" + quote(motivo))
-        self.assertIn(f'<a class="numero-do-contrato" href="/locacoes/{contrato}"><strong>CT-2020-077</strong></a>', corpo)
+        self.assertIn(f'<a class="plaqueta" href="/locacoes/{contrato}">CT-2020-077</a>', corpo)
         self.assertIn(f'<a href="/clientes/{cliente}">José Ferreira</a>', corpo)
 
     def test_item_mostra_a_descricao_o_contrato_e_o_cliente(self):
@@ -128,7 +128,7 @@ class TestOQueCadaLinhaE(_Base):
         self._pendencia("locacao_item", item, motivo, "Cavalete fachadeiro 1,5 m")
         corpo = self._tela("?motivo=" + quote(motivo))
         self.assertIn("<strong>Cavalete fachadeiro 1,5 m</strong>", corpo)
-        self.assertIn(f'no contrato <a class="numero-do-contrato" href="/locacoes/{contrato}">CT-2021-010</a>', corpo)
+        self.assertIn(f'no contrato <a class="plaqueta" href="/locacoes/{contrato}">CT-2021-010</a>', corpo)
         self.assertIn(f'<a href="/clientes/{cliente}">Ana Souza</a>', corpo)
 
     def test_contrato_sem_cliente_so_mostra_o_numero(self):
@@ -136,7 +136,7 @@ class TestOQueCadaLinhaE(_Base):
         contrato = self._sql("INSERT INTO locacoes (origem, status_operacional, numero_contrato, status_revisao) VALUES ('migrado', 'encerrado', 'CT-SEM-CLIENTE', 'pendente') RETURNING id")[0][0]
         self._pendencia("locacao", contrato, motivo)
         corpo = self._tela("?motivo=" + quote(motivo))
-        self.assertIn("<strong>CT-SEM-CLIENTE</strong>", corpo)
+        self.assertIn('">CT-SEM-CLIENTE</a>', corpo)
 
     def test_registro_que_nao_existe_mais_nao_quebra_a_tela(self):
         motivo = self._motivo()

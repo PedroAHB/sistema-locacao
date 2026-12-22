@@ -79,7 +79,7 @@
 
 {% if locacao.origem == 'sistema' %}
 <div class="grid-3">
-  <div class="card"><h2>Início</h2><div class="v" style="font-size:var(--fs-md); font-weight:600;">{{ locacao.data_hora_inicio|data_hora }}</div>{% if locacao.entrega %}<div class="faint u-mt-1">{{ locacao.entrega|modo_de_entrega }}</div>{% endif %}</div>
+  <div class="card"><h2>Início</h2><div class="v u-fs-md u-negrito">{{ locacao.data_hora_inicio|data_hora }}</div>{% if locacao.entrega %}<div class="faint u-mt-1">{{ locacao.entrega|modo_de_entrega }}</div>{% endif %}</div>
   <div class="card">
     <div class="card-cabecalho">
       <h2>Término previsto</h2>
@@ -103,9 +103,9 @@
       </details>
       {% endif %}
     </div>
-    <div class="v" style="font-size:var(--fs-md); font-weight:600;">{{ locacao.data_devolucao_prevista|data_hora }}</div>
+    <div class="v u-fs-md u-negrito">{{ locacao.data_devolucao_prevista|data_hora }}</div>
   </div>
-  <div class="card"><h2>Equipamentos com o cliente</h2><div class="v" style="font-size:var(--fs-md); font-weight:600;">{{ saldo_total_em_posse }}</div></div>
+  <div class="card"><h2>Equipamentos com o cliente</h2><div class="v u-fs-md u-negrito">{{ saldo_total_em_posse }}</div></div>
 </div>{% if locacao.observacoes %}{% include "_observacoes_do_contrato.html" %}{% endif %}
 
 {% if renovacoes %}
@@ -169,7 +169,7 @@
               </select>
             {% elif it.equipamento_nome %}{{ it.equipamento_nome }}{% else %}<span class="pill pill-warn">não mapeado</span>{% endif %}
           </td>
-          <td class="faint">{{ it.numero_controle or "—" }}</td>
+          <td class="faint">{% if it.numero_controle %}<span class="plaqueta plaqueta-livre">{{ it.numero_controle }}</span>{% else %}—{% endif %}</td>
           <td class="num mono">{{ it.quantidade_contratada }}</td>
           <td class="num mono">{{ it.valor_total_item|moeda }}</td>
         </tr>
@@ -517,7 +517,7 @@
     {% for o in os_contrato %}
       <tr>
         <td class="mono"><a href="/manutencao/os/{{ o.id }}">{{ o.numero }}</a></td>
-        <td>{{ o.equipamento_nome }}{% if o.patrimonio %}<div class="faint mono">patrimônio {{ o.patrimonio }}</div>{% endif %}</td>
+        <td>{{ o.equipamento_nome }}{% if o.patrimonio %}<div class="faint">patrimônio <span class="plaqueta">{{ o.patrimonio }}</span></div>{% endif %}</td>
         <td>{{ pill_tipo(o.tipo) }}</td>
         <td>{{ o.problema or "—" }}</td>
         <td>{{ pill_os(o.status) }}</td>
@@ -547,13 +547,13 @@
         {% else %}{% if not (acessorios|selectattr('relatorio_id', 'equalto', r.id)|list) %}sem itens registrados{% endif %}{% endfor %}{% for a in acessorios|selectattr('relatorio_id', 'equalto', r.id) %}{% if loop.first and h.movimentacoes %}, {% endif %}{{ a.quantidade }}x {{ a.descricao }} (acessório){% if not loop.last %}, {% endif %}{% endfor %}
       </div>
       {% if h.valor %}
-      <div style="margin-top:4px; display:flex; align-items:center; gap:8px; font-size:var(--fs-xs);">
+      <div class="u-mt-1 u-flex u-centro u-gap-2 u-fs-xs">
         <span>Valor: <span class="mono">{{ h.valor|moeda }}</span></span>
         <span class="faint">Pago: <span class="mono">{{ (r.valor_pago or 0)|moeda }}</span></span>
         {% if h.status_pagamento %}<span class="pill {{ h.status_pagamento[1] }}">{{ h.status_pagamento[0] }}</span>{% endif %}
       </div>
       {% elif h.valor_zero %}
-      <div style="margin-top:4px; display:flex; align-items:center; gap:8px; font-size:var(--fs-xs);">
+      <div class="u-mt-1 u-flex u-centro u-gap-2 u-fs-xs">
         <span>Valor: <span class="mono">R$ 0,00</span>{% if h.valor_zero == 'cortesia' %} <span class="faint">— cortesia (equipamento sem cobrança)</span>{% endif %}</span>
       </div>
       {% endif %}

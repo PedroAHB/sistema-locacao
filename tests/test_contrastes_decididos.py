@@ -59,8 +59,7 @@ class TestOsNumerosNaoPioram(unittest.TestCase):
         for tema, tokens in (("claro", CLARO), ("escuro", ESCURO)):
             for fundo in ("--bg", "--surface", "--surface-2"):
                 self.assertGreaterEqual(razao(tokens["--navy"], tokens[fundo]), 3.0, (tema, fundo))
-        for azul in ("--brand-navy", "--brand-navy-deep"):
-            self.assertGreaterEqual(razao(CLARO["--secundaria"], CLARO[azul]), 7.0, azul)
+        self.assertGreaterEqual(razao(CLARO["--secundaria"], CLARO["--brand-navy"]), 7.0)
 
     def test_links_do_tema_escuro(self):
         self.assertIn("a{color:var(--navy); text-decoration:none;}", CSS_SEM_ESPACO)

@@ -36,7 +36,7 @@
     <tr>
       <td>
         {% if p.unidade_id %}<a href="/equipamentos/{{ p.equipamento_id }}/unidades/{{ p.unidade_id }}">{{ p.equipamento_nome }}</a>{% else %}<a href="/equipamentos/{{ p.equipamento_id }}/editar">{{ p.equipamento_nome }}</a>{% endif %}
-        {% if p.patrimonio %}<div class="faint mono">patrimônio {{ p.patrimonio }}</div>{% endif %}
+        {% if p.patrimonio %}<div class="faint">patrimônio <span class="plaqueta">{{ p.patrimonio }}</span></div>{% endif %}
       </td>
       <td>{{ p.nome }}<div class="faint">{{ av.mensagem }}</div></td>
       <td class="faint">

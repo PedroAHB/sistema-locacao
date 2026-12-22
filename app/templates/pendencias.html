@@ -33,11 +33,11 @@
         {% if p.entidade_tipo == 'cliente' %}
           <a href="/clientes/{{ p.entidade_id }}"><strong>{{ p.cliente_nome or 'Cadastro sem nome' }}</strong></a>
         {% elif p.entidade_tipo == 'locacao' %}
-          {% if p.locacao_relacionada %}<a class="numero-do-contrato" href="/locacoes/{{ p.locacao_relacionada }}"><strong>{{ p|numero_do_contrato }}</strong></a>{% else %}<strong>Contrato que não existe mais</strong>{% endif %}
+          {% if p.locacao_relacionada %}<a class="plaqueta" href="/locacoes/{{ p.locacao_relacionada }}">{{ p|numero_do_contrato }}</a>{% else %}<strong>Contrato que não existe mais</strong>{% endif %}
           {% if p.cliente_nome %}<div class="faint"><a href="/clientes/{{ p.cliente_id }}">{{ p.cliente_nome }}</a></div>{% endif %}
         {% elif p.entidade_tipo == 'locacao_item' %}
           <strong>{{ p.item_descricao or 'Item sem descrição' }}</strong>
-          {% if p.locacao_relacionada %}<div class="faint">no contrato <a class="numero-do-contrato" href="/locacoes/{{ p.locacao_relacionada }}">{{ p|numero_do_contrato }}</a>{% if p.cliente_nome %} · <a href="/clientes/{{ p.cliente_id }}">{{ p.cliente_nome }}</a>{% endif %}</div>{% endif %}
+          {% if p.locacao_relacionada %}<div class="faint">no contrato <a class="plaqueta" href="/locacoes/{{ p.locacao_relacionada }}">{{ p|numero_do_contrato }}</a>{% if p.cliente_nome %} · <a href="/clientes/{{ p.cliente_id }}">{{ p.cliente_nome }}</a>{% endif %}</div>{% endif %}
         {% else %}
           <span class="pill pill-warn">{{ entidade_tipo_labels.get(p.entidade_tipo, p.entidade_tipo) }}</span>
         {% endif %}
@@ -379,7 +379,7 @@
           {% else %}
           <thead><tr><th>Contrato</th><th>Data</th><th>Cliente</th><th>Itens</th></tr></thead>
           <tbody>{% for c in p.comparar.itens %}
-            <tr><td><a class="numero-do-contrato" href="/locacoes/{{ c.id }}"><strong>{{ c|numero_do_contrato }}</strong></a>{% if c.id == p.comparar.proprio %} <span class="faint">(este item)</span>{% endif %}</td>
+            <tr><td><a class="plaqueta" href="/locacoes/{{ c.id }}">{{ c|numero_do_contrato }}</a>{% if c.id == p.comparar.proprio %} <span class="faint">(este item)</span>{% endif %}</td>
               <td>{{ c.data_evento|data }}</td><td>{{ c.cliente_nome or '—' }}</td><td>{% if c.n_itens %}{{ (c.itens or '')[:80] }}{{ '…' if (c.itens or '')|length > 80 }}{% else %}<span class="faint">sem itens</span>{% endif %}</td></tr>
           {% endfor %}</tbody>
           {% endif %}

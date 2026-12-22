@@ -26,7 +26,7 @@
 <div class="flash warning" role="status">
   <div>
     <strong>{{ avisos|length|plural("lançamento com data inválida ficou", "lançamentos com data inválida ficaram") }} de fora desta conta.</strong> Confira a data de cada um:
-    <ul style="margin:8px 0 0 16px;">{% for a in avisos[:10] %}<li>{{ a }}</li>{% endfor %}</ul>
+    <ul class="lista-recuada">{% for a in avisos[:10] %}<li>{{ a }}</li>{% endfor %}</ul>
     {% if avisos|length > 10 %}<div class="u-mt-1">… e mais {{ avisos|length - 10 }}.</div>{% endif %}
   </div>
 </div>
@@ -71,14 +71,16 @@
 </div>
 {% endif %}
 
-{% macro celula(val) -%}
+{# `codigo`: a coluna é o número do contrato, que vai na plaqueta #}
+{% macro celula(val, codigo=False) -%}
   {%- if val is mapping -%}
     {%- if val.links is defined -%}
       {%- for l in val.links -%}
         <div>{% if l.href %}<a href="{{ l.href }}"{% if l.externo %} target="_blank" rel="noopener"{% endif %}>{{ l.texto }}</a>{% else %}{{ l.texto }}{% endif %}</div>
       {%- else -%}—{%- endfor -%}
-    {%- elif val.href -%}<a href="{{ val.href }}">{{ val.texto }}</a>
+    {%- elif val.href -%}<a{% if codigo and val.texto != "—" %} class="plaqueta"{% endif %} href="{{ val.href }}">{{ val.texto }}</a>
     {%- else -%}{{ val.texto }}{%- endif -%}
+  {%- elif codigo and val and val != "—" -%}<span class="plaqueta">{{ val }}</span>
   {%- else -%}{{ val }}{%- endif -%}
 {%- endmacro %}
 
@@ -88,7 +90,7 @@
   <thead><tr>{% for col in colunas %}<th class="{{ 'num' if col in (colunas_num or []) }}">{{ col }}</th>{% endfor %}</tr></thead>
   <tbody>
   {% for linha in linhas %}
-    <tr>{% for val in linha %}<td class="{{ 'num mono' if (val is number or colunas[loop.index0] in (colunas_num or [])) }}">{{ celula(val) }}</td>{% endfor %}</tr>
+    <tr>{% for val in linha %}<td class="{{ 'num mono' if (val is number or colunas[loop.index0] in (colunas_num or [])) }}">{{ celula(val, colunas[loop.index0] in ("Contrato", "Número")) }}</td>{% endfor %}</tr>
   {% else %}
     <tr><td colspan="{{ colunas|length }}" class="table-empty">{{ vazio or 'Nenhum registro encontrado. Mude os filtros.' }}</td></tr>
   {% endfor %}

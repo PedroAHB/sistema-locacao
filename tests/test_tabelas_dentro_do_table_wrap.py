@@ -164,7 +164,7 @@ class TestTabelaSoltaSoDeResumo(unittest.TestCase):
         css = CSS_PATH.read_text(encoding="utf-8").replace(" ", "")
         self.assertIn(".barra-custo{height:8px;", css)
         self.assertIn("min-width:80px", re.search(r"\.barra-custo\{[^}]*\}", css).group(0))
-        self.assertIn("@media(max-width:400px){.barra-custo{min-width:40px;}}", css)
+        self.assertIn("@media(max-width:480px){.barra-custo{min-width:40px;}}", css)
 
     def test_o_readme_traz_a_regra_das_tabelas(self):
         readme = (CSS_PATH.parent.parent.parent.parent / "README.md").read_text(encoding="utf-8")

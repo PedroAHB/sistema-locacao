@@ -47,7 +47,7 @@
         {% endif %}
         {% if relatorio.tipo in ('troca_parcial', 'troca_total') %}
           <td>{% if m.substituto_nome %}{{ m.quantidade_substituta }}x {{ m.substituto_nome }}{% else %}—{% endif %}</td>
-          <td class="faint mono">{{ m.patrimonio_retirado or "—" }} → {{ m.patrimonio_novo or "—" }}</td>
+          <td class="faint">{% for patrimonio in (m.patrimonio_retirado, m.patrimonio_novo) %}{% if patrimonio %}<span class="plaqueta plaqueta-livre">{{ patrimonio }}</span>{% else %}—{% endif %}{{ " → " if loop.first }}{% endfor %}</td>
         {% endif %}
         <td class="faint">{{ m.motivo or "—" }}</td>
         <td class="num mono">{{ m.valor_calculado|moeda if m.valor_calculado is not none else "—" }}</td>
@@ -88,7 +88,7 @@
     {% for o in os_relatorio %}
       <tr>
         <td class="mono"><a href="/manutencao/os/{{ o.id }}">{{ o.numero }}</a></td>
-        <td>{{ o.equipamento_nome }}{% if o.patrimonio %}<div class="faint mono">patrimônio {{ o.patrimonio }}</div>{% endif %}</td>
+        <td>{{ o.equipamento_nome }}{% if o.patrimonio %}<div class="faint">patrimônio <span class="plaqueta">{{ o.patrimonio }}</span></div>{% endif %}</td>
         <td>{{ pill_tipo(o.tipo) }}</td>
         <td>{{ o.problema or "—" }}</td>
         <td>{{ pill_os(o.status) }}</td>

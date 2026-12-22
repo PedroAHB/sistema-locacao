@@ -20,17 +20,17 @@ CSS = (RAIZ / "app" / "static" / "css" / "style.css").read_text(encoding="utf-8"
 
 # quantos style="..." cada modelo tem HOJE; só pode descer (um modelo que não está aqui não pode ter nenhum)
 LIMITE_POR_MODELO = {
-    "_excecao_estoque.html": 1, "_observacoes_do_contrato.html": 1, "base.html": 1, "calculadora.html": 12, "clientes_detalhe.html": 4, "clientes_lista.html": 1, "config.html": 7,
-    "config_atividade.html": 1, "dashboard.html": 9, "equipamento_unidade_detalhe.html": 12, "equipamentos_form.html": 3, "financeiro.html": 10,
-    "financeiro_pagamento.html": 2, "locacoes_detalhe.html": 13, "locacoes_lista.html": 1, "locacoes_relatorio_novo.html": 14, "manutencao_indicadores.html": 5, "manutencao_os_detalhe.html": 8,
-    "manutencao_os_form.html": 7, "manutencao_painel.html": 1, "manutencao_plano_form.html": 1, "pendencias.html": 7, "relatorio_tabela.html": 3, "relatorios.html": 1,
+    "_excecao_estoque.html": 1, "_observacoes_do_contrato.html": 1, "base.html": 1, "calculadora.html": 12, "clientes_detalhe.html": 4, "clientes_lista.html": 1, "config.html": 6,
+    "config_atividade.html": 1, "dashboard.html": 7, "equipamento_unidade_detalhe.html": 9, "equipamentos_form.html": 3, "financeiro.html": 9,
+    "financeiro_pagamento.html": 2, "locacoes_detalhe.html": 8, "locacoes_lista.html": 1, "locacoes_relatorio_novo.html": 14, "manutencao_indicadores.html": 4, "manutencao_os_detalhe.html": 7,
+    "manutencao_os_form.html": 7, "manutencao_plano_form.html": 1, "pendencias.html": 7, "relatorio_tabela.html": 2, "relatorios.html": 1,
 }
-LIMITE_TOTAL = 125
+LIMITE_TOTAL = 109
 NA_REGUA = {"0", "1px", "-1px", "4px", "-4px", "8px", "12px", "16px", "24px", "32px"}              # os 6 passos da régua (e o -4 px de duas margens negativas) e a linha fina de 1 px
 ESTILO = re.compile(r'style="([^"]*)"')
 # declarações que já têm peça pronta: um style feito só delas (fora o display:none, que o script liga e desliga) tem de usar a peça
 COM_PECA = re.compile(r"^(margin(-top|-bottom)?:(0|4px|8px|12px|16px|24px|var\(--sp-[1-5]\))|display:flex|flex-direction:column|flex-wrap:wrap|align-items:(center|flex-start|flex-end|baseline)"
-                      r"|justify-content:space-between|gap:(8px|12px)|font-weight:(400|600)|white-space:nowrap|cursor:pointer|text-decoration:underline|width:fit-content|display:inline)$")
+                      r"|justify-content:space-between|gap:(8px|12px)|font-size:var\(--fs-(xs|sm|md|lg)\)|font-weight:(400|600)|white-space:nowrap|cursor:pointer|text-decoration:underline|width:fit-content|display:inline)$")
 
 
 def estilos_do(caminho):
@@ -52,6 +52,14 @@ class TestContagemDeStyle(unittest.TestCase):
         folgas = {c.name: (LIMITE_POR_MODELO.get(c.name, 0), len(estilos_do(c))) for c in MODELOS if len(estilos_do(c)) < LIMITE_POR_MODELO.get(c.name, 0)}
         self.assertEqual(folgas, {}, "baixe o número em LIMITE_POR_MODELO (e LIMITE_TOTAL)")
         self.assertEqual(sum(LIMITE_POR_MODELO.values()), LIMITE_TOTAL)
+
+
+class TestLargurasDeCorte(unittest.TestCase):
+    def test_a_tela_muda_de_forma_em_poucas_larguras(self):
+        """UI-21 do plano da interface: eram 14 larguras, várias quase iguais (480, 520 e 600; 1200 e 1300). Regra nova usa uma das quatro: 480, 700, 900 ou 1200 px (e o +1 de quem começa logo depois).
+        Ficaram duas exceções medidas: quatro quadros lado a lado só cabem acima de 1300 px, e Itens ao lado da situação, na ficha do contrato, só acima de 1650 px. (`@container` mede o quadro, não a tela.)"""
+        larguras = {int(n) for media in re.findall(r"@media[^{]*", re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)) for n in re.findall(r"(?:min|max)-width:\s*(\d+)px", media)}
+        self.assertEqual(sorted(larguras - {480, 481, 700, 701, 900, 901, 1200, 1300, 1650}), [])
 
 
 class TestEspacosDosStyleNaRegua(unittest.TestCase):

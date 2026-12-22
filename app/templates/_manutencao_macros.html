@@ -28,7 +28,7 @@
       <td>
         {% if p.unidade_id %}<a href="/equipamentos/{{ p.equipamento_id }}/unidades/{{ p.unidade_id }}">{{ p.equipamento_nome }}</a>
         {% else %}<a href="/equipamentos/{{ p.equipamento_id }}/editar">{{ p.equipamento_nome }}</a>{% endif %}
-        {% if p.patrimonio %}<div class="faint mono">patrimônio {{ p.patrimonio }}</div>{% endif %}
+        {% if p.patrimonio %}<div class="faint">patrimônio <span class="plaqueta">{{ p.patrimonio }}</span></div>{% endif %}
       </td>
       <td>{{ p.nome }}<div class="faint">{{ p.avaliacao.mensagem }}</div></td>
       <td class="num mono">{% if p.avaliacao.horimetro_atual is not none %}{{ p.avaliacao.horimetro_atual|horas }}{% elif p.avaliacao.dias_em_campo is not none %}{{ p.avaliacao.dias_em_campo }} {{ 'dia' if p.avaliacao.dias_em_campo == 1 else 'dias' }} em campo{% else %}—{% endif %}</td>
@@ -59,7 +59,7 @@
         <a href="/manutencao/os/{{ o.id }}">{{ o.numero }}</a>
         {{ pill_tipo(o.tipo) }} {{ pill_os(o.status) }}
         {% if o.tipo == 'corretiva' and o.prioridade in ('alta','urgente') %}{{ pill_prioridade(o.prioridade) }}{% endif %}
-        {% if o.patrimonio %}<span class="faint mono u-normal">patrimônio {{ o.patrimonio }}</span>{% endif %}
+        {% if o.patrimonio %}<span class="faint u-normal">patrimônio <span class="plaqueta">{{ o.patrimonio }}</span></span>{% endif %}
         {% if o.quantidade > 1 and not o.unidade_id %}<span class="faint u-normal">{{ o.quantidade }} peças</span>{% endif %}
       </div>
       <div>{{ o.problema or "—" }}</div>
@@ -84,7 +84,7 @@
     <div>
       <div class="lt-titulo">
         Leitura do horímetro: <span class="mono">{{ l.leitura|horas }}</span>
-        <span class="faint mono u-normal">patrimônio {{ l.patrimonio }}</span>
+        <span class="faint u-normal">patrimônio <span class="plaqueta">{{ l.patrimonio }}</span></span>
         {% if l.origem == 'inicial' %}<span class="pill pill-muted">inicial</span>{% endif %}
       </div>
       {% if l.responsavel or l.observacoes %}

@@ -35,7 +35,7 @@
 <div class="flash warning" id="queda-do-sistema" role="alert">
   <div class="u-cresce">
     <strong>O sistema foi reaberto depois de parar sem aviso.</strong>
-    <ul style="margin:8px 0; padding-left:16px;">{% for q in queda_do_sistema %}<li>{{ q.frase }}</li>{% endfor %}</ul>
+    <ul class="lista-recuada u-mb-2">{% for q in queda_do_sistema %}<li>{{ q.frase }}</li>{% endfor %}</ul>
     Quem estava lançando algo nessa hora deve conferir se o lançamento foi salvo: o sistema nunca guarda um lançamento pela metade (ou foi salvo inteiro, ou não foi salvo),
     mas o último pode ter se perdido. O que já estava salvo não foi afetado.
     <form method="post" action="/queda-do-sistema/entendi" class="u-mt-2"><button class="btn btn-ghost btn-sm" type="submit">Entendi</button></form>
@@ -216,7 +216,7 @@
     <a class="manut-kpi {{ 'bom' if manutencao.liberados }}" href="/manutencao/os?status=concluida"><div class="v">{{ manutencao.liberados }}</div><div class="l">disponíveis após manutenção (30 dias)</div></a>
     <a class="manut-kpi" href="/manutencao/os?status=abertas"><div class="v">{{ manutencao.os_abertas }}</div><div class="l">ordens de serviço abertas</div></a>
   </div>
-  <h2 style="font-size:var(--fs-sm);">{{ icone("alerta", "aviso") }}Manutenções que exigem atenção</h2>
+  <h2 class="u-fs-sm">{{ icone("alerta", "aviso") }}Manutenções que exigem atenção</h2>
   {{ tabela_atencao(manutencao.atencao) }}
 </div>
 {% endif %}

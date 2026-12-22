@@ -65,7 +65,7 @@
     <tbody>
     {% for s in saldo_itens %}
       <tr data-equip="{{ s.equipamento_id or '' }}">
-        <td>{{ s.nome }}{% if s.numero_controle %} <span class="faint mono">{{ s.numero_controle }}</span>{% endif %}</td>
+        <td>{{ s.nome }}{% if s.numero_controle %} <span class="plaqueta plaqueta-livre faint">{{ s.numero_controle }}</span>{% endif %}</td>
         <td class="num mono">{{ s.em_posse }}</td>
         <td class="num">
           <input type="hidden" name="locacao_item_id" value="{{ s.item_id }}">

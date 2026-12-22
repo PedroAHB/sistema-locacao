@@ -44,7 +44,7 @@
     {% for o in resumo.os_recentes %}
       <tr>
         <td class="mono"><a href="/manutencao/os/{{ o.id }}">{{ o.numero }}</a></td>
-        <td>{{ o.equipamento_nome }}{% if o.patrimonio %}<div class="faint mono">patrimônio {{ o.patrimonio }}</div>{% endif %}</td>
+        <td>{{ o.equipamento_nome }}{% if o.patrimonio %}<div class="faint">patrimônio <span class="plaqueta">{{ o.patrimonio }}</span></div>{% endif %}</td>
         <td>{{ pill_tipo(o.tipo) }}</td>
         <td>{{ o.problema or "—" }}</td>
         <td>{{ pill_prioridade(o.prioridade) }}</td>
@@ -66,7 +66,7 @@
 
 <div class="card">
   <h2>Como funciona</h2>
-  <ul class="clean" style="margin:8px 0 0; padding-left:16px;">
+  <ul class="lista-recuada">
     <li>O <strong>horímetro</strong> e os <strong>planos preventivos</strong> ficam na tela de cada unidade (patrimônio) — em <a href="/equipamentos">Equipamentos</a>.</li>
     <li>Equipamento com ordem de serviço aberta ou em manutenção <strong>não pode ser incluído em novos contratos</strong>; ao concluir a OS ele é liberado sozinho.</li>
     <li>Ao conferir uma devolução, dá para abrir a inspeção ou a manutenção direto do contrato ou do relatório.</li>

@@ -32,9 +32,9 @@
     O cliente pagou mais do que o contrato passou a valer (o equipamento voltou antes do prazo). Abra o contrato e registre a devolução do dinheiro: ela sai do Caixa e o aviso some.
     <details class="u-mt-2">
       <summary class="u-clicavel u-negrito">Ver os contratos</summary>
-      <ul style="margin:8px 0 0; padding-left:16px;">
+      <ul class="lista-recuada">
         {% for p in pagamentos_a_mais[:20] %}
-        <li><a href="/locacoes/{{ p.id }}#pago-a-mais">Contrato {{ p.numero }}</a> — {{ p.cliente }}: <strong>{{ p.valor|moeda }}</strong></li>
+        <li>Contrato <a class="plaqueta" href="/locacoes/{{ p.id }}#pago-a-mais">{{ p.numero }}</a> — {{ p.cliente }}: <strong>{{ p.valor|moeda }}</strong></li>
         {% endfor %}
         {% if pagamentos_a_mais|length > 20 %}<li class="faint">e mais {{ (pagamentos_a_mais|length - 20)|plural("contrato menor", "contratos menores") }}.</li>{% endif %}
       </ul>

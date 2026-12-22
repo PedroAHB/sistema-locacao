@@ -121,7 +121,7 @@
           {% if u.em_posse %}
             <span class="pill pill-warn">Com o cliente</span>
             <div class="faint u-mt-1">
-              <a href="/locacoes/{{ u.em_posse.locacao_id }}">{{ u.em_posse|numero_do_contrato }}</a>
+              <a class="plaqueta" href="/locacoes/{{ u.em_posse.locacao_id }}">{{ u.em_posse|numero_do_contrato }}</a>
               {% if u.em_posse.cliente_nome %} — {{ u.em_posse.cliente_nome }}{% endif %}
             </div>
           {% elif not u.manutencao %}
@@ -256,7 +256,7 @@
     {% for pl in planos_manut %}
       <tr>
         <td>{{ pl.nome }}</td>
-        <td class="mono">{% if pl.unidade_id %}<a href="/equipamentos/{{ equip.id }}/unidades/{{ pl.unidade_id }}">{{ pl.patrimonio }}</a>{% else %}—{% endif %}</td>
+        <td>{% if pl.unidade_id %}<a class="plaqueta" href="/equipamentos/{{ equip.id }}/unidades/{{ pl.unidade_id }}">{{ pl.patrimonio }}</a>{% else %}—{% endif %}</td>
         <td>{{ pill_situacao(pl.avaliacao.situacao) }} <span class="faint">{{ pl.avaliacao.mensagem }}</span></td>
       </tr>
     {% endfor %}

@@ -77,7 +77,14 @@
           tipo.textContent = item.tipo;
           var titulo = document.createElement('div');
           titulo.className = 'sidebar-busca-titulo';
-          titulo.textContent = item.titulo;
+          if(item.tipo === 'Contrato' && item.titulo !== '—'){           // o número do contrato vai na plaqueta, como nas listas
+            var numero = document.createElement('span');
+            numero.className = 'plaqueta';
+            numero.textContent = item.titulo;
+            titulo.appendChild(numero);
+          } else {
+            titulo.textContent = item.titulo;
+          }
           a.appendChild(tipo);
           a.appendChild(titulo);
           if(item.subtitulo){

@@ -170,11 +170,11 @@
     <div class="card">
       <h2>Rastreio: do contrato à solução</h2>
       {% if locacao %}
-      <ol class="clean" style="margin:0; padding-left:0; list-style:none; display:flex; flex-direction:column; gap:8px;">
+      <ol class="lista-de-passos">
         {% if locacao.cliente_nome %}<li><span class="faint">Cliente</span> · <a href="/clientes/{{ locacao.cliente_id }}">{{ locacao.cliente_nome }}</a></li>{% endif %}
-        <li><span class="faint">Contrato</span> · <a href="/locacoes/{{ locacao.id }}">{{ locacao.numero }}</a></li>
+        <li><span class="faint">Contrato</span> · <a class="plaqueta" href="/locacoes/{{ locacao.id }}">{{ locacao.numero }}</a></li>
         {% if relatorio %}<li><span class="faint">Relatório</span> · <a href="/locacoes/{{ locacao.id }}/relatorio/{{ relatorio.id }}">{{ relatorio.numero }}</a></li>{% endif %}
-        <li><span class="faint">Equipamento</span> · {{ os.equipamento_nome }}{% if os.patrimonio %} ({{ os.patrimonio }}){% endif %}</li>
+        <li><span class="faint">Equipamento</span> · {{ os.equipamento_nome }}{% if os.patrimonio %} <span class="plaqueta">{{ os.patrimonio }}</span>{% endif %}</li>
         <li><span class="faint">Problema</span> · {{ os.problema or "—" }}</li>
         <li><span class="faint">Manutenção</span> · {{ os.numero }} ({{ manut.STATUS_OS[os.status] }})</li>
         <li><span class="faint">Solução</span> · {{ os.servico_realizado or "ainda não concluída" }}</li>

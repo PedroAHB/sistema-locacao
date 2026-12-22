@@ -133,7 +133,7 @@ class TestLinhaDeItemDoContrato(unittest.TestCase):
         self.assertIn(".calc-line>.field:first-of-type{grid-column:1/-1;}", corpo)
 
     def test_celular_continua_com_2_colunas(self):
-        self.assertIn("@media (max-width:800px){.calc-line{grid-template-columns:1fr 1fr;}}", self.css)
+        self.assertIn("@media (max-width:700px){.calc-line{grid-template-columns:1fr 1fr;}}", self.css)
 
 
 if __name__ == "__main__":

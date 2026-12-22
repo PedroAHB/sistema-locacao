@@ -117,7 +117,7 @@
     {% for c in dados.contratos %}
       <tr class="rl-contrato" data-busca="{{ c.busca }}" data-grupo="{{ c.id }}">
         <td class="rl-marca"><input type="checkbox" name="contrato" value="{{ c.id }}" id="contrato-{{ c.id }}" data-contrato aria-label="Incluir o contrato {{ c.numero }}"></td>
-        <td><label for="contrato-{{ c.id }}"><strong>{{ c.numero }}</strong></label>{% if c.antigo %} <span class="pill pill-muted">antigo</span>{% endif %}{% if c.obra %}<div class="faint rl-obra">{{ c.obra }}</div>{% endif %}</td>
+        <td><label for="contrato-{{ c.id }}"{% if c.numero != "—" %} class="plaqueta"{% endif %}>{{ c.numero }}</label>{% if c.antigo %} <span class="pill pill-muted">antigo</span>{% endif %}{% if c.obra %}<div class="faint rl-obra">{{ c.obra }}</div>{% endif %}</td>
         <td>{{ c.data|data }}</td>
         <td>{{ c.situacao }}</td>
         <td class="faint">{{ c.itens or "—" }}</td>

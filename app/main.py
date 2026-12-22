@@ -35,9 +35,9 @@ from app.validacao import FORMAS_DE_PAGAMENTO, MODOS_DE_ENTREGA, limite_do_campo
 
 BASE_DIR = Path(__file__).resolve().parent
 
-# o Windows nem sempre conhece ".ttf" e o servidor então entrega a fonte como texto puro; declarar o tipo certo
-# faz o arquivo da fonte (static/fonts/) sair como "font/ttf" em qualquer computador
-mimetypes.add_type("font/ttf", ".ttf")
+# o Windows nem sempre conhece ".woff2" e o servidor então entrega a fonte como texto puro; declarar o tipo certo
+# faz o arquivo da fonte (static/fonts/) sair como "font/woff2" em qualquer computador
+mimetypes.add_type("font/woff2", ".woff2")
 # o mesmo vale para o JavaScript (static/js/): um computador com o registro do Windows estragado entregaria ".js" como texto e o navegador não executaria
 mimetypes.add_type("text/javascript", ".js")
 

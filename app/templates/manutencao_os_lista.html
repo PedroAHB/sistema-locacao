@@ -61,7 +61,7 @@
   {% for o in linhas %}
     <tr>
       <td class="mono"><a href="/manutencao/os/{{ o.id }}">{{ o.numero }}</a></td>
-      <td>{{ o.equipamento_nome }}{% if o.patrimonio %}<div class="faint mono">patrimônio {{ o.patrimonio }}</div>{% endif %}</td>
+      <td>{{ o.equipamento_nome }}{% if o.patrimonio %}<div class="faint">patrimônio <span class="plaqueta">{{ o.patrimonio }}</span></div>{% endif %}</td>
       <td>{{ pill_tipo(o.tipo) }}</td>
       <td>{{ o.problema or "—" }}</td>
       <td>{{ pill_prioridade(o.prioridade) }}</td>

@@ -1,4 +1,4 @@
-"""A agenda do Dashboard ("Hoje e amanhã"): o que sai e o que volta hoje e amanhã, o que já está atrasado e as contas que vencem hoje.
+"""A agenda do Dashboard ("Hoje e amanhã"): o que sai e o que volta hoje e amanhã, e as contas que vencem hoje. Os atrasados ficam só na tabela "Contratos pendentes de devolução", logo abaixo (UI-13).
 
 Só lê, e não calcula valor nenhum. Entram os contratos criados no sistema (os migrados da planilha não têm prazo); a situação de cada um vem da mesma
 definição de sempre (`status_efetivo_sql`), para a agenda nunca discordar da lista de Contratos nem do cartão "Contratos pendentes de devolução".
@@ -6,16 +6,14 @@ definição de sempre (`status_efetivo_sql`), para a agenda nunca discordar da l
 from datetime import date, timedelta
 
 from app.dinheiro import centavos, reais
-from app.utils.apresentacao import plural
 from app.utils.contratos import status_efetivo_sql
-from app.validacao import dias_desde
 
 DIAS_DA_AGENDA = 2          # hoje e amanhã
-LIMITE_DE_ATRASADOS = 8     # linhas de atrasados no quadro; a lista inteira está em "Contratos pendentes de devolução" e no documento Devoluções vencidas
 
-# o que o contrato diz sobre como o equipamento chega ao cliente e volta (ver MODOS_DE_ENTREGA em app/validacao.py): a etiqueta e a cor de cada caso
-ETIQUETA_DA_ENTREGA = {"entrega": ("Entregar na obra", "pill-info"), "retirada": ("Cliente vem buscar", "pill-muted"), None: ("Entrega não informada", "pill-muted")}
-ETIQUETA_DA_RETIRADA = {"entrega": ("Recolher na obra", "pill-info"), "retirada": ("Cliente devolve na loja", "pill-muted"), None: ("Entrega não informada", "pill-muted")}
+# o que o contrato diz sobre como o equipamento chega ao cliente e volta (ver MODOS_DE_ENTREGA em app/validacao.py): a etiqueta e a cor de cada caso.
+# Sem essa informação não há etiqueta: "Entrega não informada" se repetia sem dizer o que fazer (UI-13)
+ETIQUETA_DA_ENTREGA = {"entrega": ("Entregar na obra", "pill-info"), "retirada": ("Cliente vem buscar", "pill-muted")}
+ETIQUETA_DA_RETIRADA = {"entrega": ("Recolher na obra", "pill-info"), "retirada": ("Cliente devolve na loja", "pill-muted")}
 
 
 def _contratos(conn, condicao, parametros, ordem):
@@ -39,17 +37,17 @@ def _quando(data_hora, hoje):
     return ("Hoje " if (data_hora or "")[:10] == hoje.isoformat() else "Amanhã ") + (data_hora or "")[11:16]
 
 
-def _linha(contrato, quando, etiquetas):
-    etiqueta, classe = etiquetas.get(contrato["entrega"] or None, etiquetas[None])
-    return dict(contrato, quando=quando, etiqueta=etiqueta, etiqueta_classe=classe,
-                mostrar_endereco=bool(contrato["endereco_evento"]) and contrato["entrega"] != "retirada")
+def com_etiqueta(contrato, etiquetas):
+    """O contrato com a etiqueta de quem leva ou busca (vazia se não foi informado) e se o endereço da obra interessa: quem retira na loja não precisa dele."""
+    etiqueta, classe = etiquetas.get(contrato["entrega"], ("", ""))
+    return dict(contrato, etiqueta=etiqueta, etiqueta_classe=classe, mostrar_endereco=bool(contrato["endereco_evento"]) and contrato["entrega"] != "retirada")
 
 
 def _entregas(conn, hoje, depois_de_amanha):
     """Contratos abertos que começam hoje ou amanhã: o que sai da loja."""
     contratos = _contratos(conn, "l.status_operacional = 'aberto' AND l.data_hora_inicio >= ? AND l.data_hora_inicio < ?",
                            (hoje.isoformat(), depois_de_amanha.isoformat()), "l.data_hora_inicio, l.id")
-    return [_linha(c, _quando(c["data_hora_inicio"], hoje), ETIQUETA_DA_ENTREGA) for c in contratos]
+    return [dict(com_etiqueta(c, ETIQUETA_DA_ENTREGA), quando=_quando(c["data_hora_inicio"], hoje)) for c in contratos]
 
 
 def _retiradas(conn, hoje, depois_de_amanha):
@@ -57,20 +55,7 @@ def _retiradas(conn, hoje, depois_de_amanha):
     contratos = _contratos(
         conn, f"l.status_operacional = 'aberto' AND l.data_devolucao_prevista >= ? AND l.data_devolucao_prevista < ? AND ({status_efetivo_sql('l')}) IN ('andamento', 'pendente', 'devolvido_parcial')",
         (hoje.isoformat(), depois_de_amanha.isoformat()), "l.data_devolucao_prevista, l.id")
-    return [_linha(c, _quando(c["data_devolucao_prevista"], hoje), ETIQUETA_DA_RETIRADA) for c in contratos]
-
-
-def _atrasados(conn, hoje):
-    """Contratos com o prazo vencido ANTES de hoje e equipamento ainda com o cliente (os do dia de hoje estão em Retiradas, para ninguém aparecer duas vezes).
-    Os mais atrasados primeiro, e os dias contam por data, como no Dashboard e nos relatórios. Retorna (as primeiras linhas, quantos são no total)."""
-    contratos = _contratos(
-        conn, f"l.status_operacional = 'aberto' AND ({status_efetivo_sql('l')}) IN ('pendente', 'devolvido_parcial') AND l.data_devolucao_prevista < ?",
-        (hoje.isoformat(),), "l.data_devolucao_prevista, l.id")
-    linhas = []
-    for c in contratos[:LIMITE_DE_ATRASADOS]:
-        dias = dias_desde(c["data_devolucao_prevista"], hoje) or 1       # o prazo é de antes de hoje: pelo menos 1 dia
-        linhas.append(_linha(c, plural(dias, "dia", "dias") + " de atraso", ETIQUETA_DA_RETIRADA))
-    return linhas, len(contratos)
+    return [dict(com_etiqueta(c, ETIQUETA_DA_RETIRADA), quando=_quando(c["data_devolucao_prevista"], hoje)) for c in contratos]
 
 
 def _contas_de_hoje(conn, hoje):
@@ -89,14 +74,9 @@ def _contas_de_hoje(conn, hoje):
 
 
 def agenda_do_dia(conn, hoje=None):
-    """O quadro "Hoje e amanhã" do Dashboard: {"entregas", "retiradas", "atrasados", "atrasados_total", "atrasados_a_mais", "contas", "vazia"}."""
+    """O quadro "Hoje e amanhã" do Dashboard: {"entregas", "retiradas", "contas", "vazia"}."""
     hoje = hoje or date.today()
     depois_de_amanha = hoje + timedelta(days=DIAS_DA_AGENDA)
     entregas, retiradas = _entregas(conn, hoje, depois_de_amanha), _retiradas(conn, hoje, depois_de_amanha)
-    atrasados, atrasados_total = _atrasados(conn, hoje)
     contas = _contas_de_hoje(conn, hoje)
-    return {
-        "entregas": entregas, "retiradas": retiradas, "atrasados": atrasados, "atrasados_total": atrasados_total,
-        "atrasados_a_mais": atrasados_total - len(atrasados), "contas": contas,
-        "vazia": not (entregas or retiradas or atrasados_total or contas),
-    }
+    return {"entregas": entregas, "retiradas": retiradas, "contas": contas, "vazia": not (entregas or retiradas or contas)}

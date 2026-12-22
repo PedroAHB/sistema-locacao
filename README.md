@@ -298,7 +298,7 @@ abertos, quais estão **pendentes de devolução**, quantos
 equipamentos estão disponíveis, o resumo da manutenção, os cartões do mês e os rankings de
 equipamentos mais alugados (por número de contratos: um contrato conta uma vez por equipamento, mesmo com remessa ou troca do mesmo equipamento) e de clientes.
 
-**Hoje e amanhã.** Logo abaixo dos números do topo fica o quadro **Hoje e amanhã**, com o que pede ação: as **Entregas** (contratos que começam hoje ou amanhã, com a hora, o cliente, a obra e os itens), as **Retiradas** (contratos que terminam hoje ou amanhã e ainda têm equipamento com o cliente), os **Atrasados** (prazo vencido antes de hoje, os mais atrasados primeiro; as 8 primeiras linhas, e o link "ver todos" leva ao documento **Devoluções vencidas**) e as **Contas que vencem hoje** (pelo saldo, com o botão **Registrar pagamento**). Ao lado de cada contrato, uma etiqueta diz **Entregar na obra** ou **Cliente vem buscar** (nas entregas) e **Recolher na obra** ou **Cliente devolve na loja** (nas retiradas), conforme o campo **Entrega ou cliente retira?** do contrato (veja 4.4); sem esse campo preenchido, a etiqueta diz **Entrega não informada**. Quem já devolveu tudo não aparece nas retiradas. Só entram contratos feitos no sistema (os migrados da planilha não têm prazo); quando não há nada, o quadro diz isso. O dia e a hora vêm do relógio do computador principal.
+**Hoje e amanhã.** Logo abaixo dos números do topo fica o quadro **Hoje e amanhã**, com o que pede ação: as **Entregas** (contratos que começam hoje ou amanhã, com a hora, o cliente, a obra e os itens), as **Retiradas** (contratos que terminam hoje ou amanhã e ainda têm equipamento com o cliente) e as **Contas que vencem hoje** (pelo saldo, com o botão **Registrar pagamento**). Ao lado de cada contrato, uma etiqueta diz **Entregar na obra** ou **Cliente vem buscar** (nas entregas) e **Recolher na obra** ou **Cliente devolve na loja** (nas retiradas), conforme o campo **Entrega ou cliente retira?** do contrato (veja 4.4); sem esse campo preenchido, não há etiqueta. Quem está com o **prazo vencido** não se repete aqui: aparece só na caixa **Contratos pendentes de devolução**, logo abaixo (o contrato que vence hoje fica nas retiradas e, depois que passa a hora combinada, entra também nessa caixa). Quem já devolveu tudo não aparece nas retiradas. Só entram contratos feitos no sistema (os migrados da planilha não têm prazo); quando não há nada, o quadro diz isso. O dia e a hora vêm do relógio do computador principal.
 
 **Aviso de que o sistema foi encerrado sem aviso.** Se o sistema parou sem avisar (o programa foi fechado à força, o Windows
 o encerrou ou ele parou por um erro) e abriu de novo, o Dashboard mostra uma faixa amarela no topo: "O sistema foi reaberto
@@ -314,7 +314,8 @@ manda a seção 7.
 Contratos que aparecem na caixa **"Contratos pendentes de devolução"** são os que já
 passaram do prazo combinado e ainda têm equipamento com o cliente — tanto os que não devolveram
 nada (Pendente de devolução) quanto os que devolveram só uma parte (Devolvido parcial; a coluna
-Situação diz qual é qual) — é a primeira coisa a olhar todo dia. É a mesma lista do documento
+Situação diz qual é qual) — é a primeira coisa a olhar todo dia. Cada linha traz o cliente e o endereço da obra, os equipamentos do contrato com as quantidades, quem busca (**Recolher na obra** ou
+**Cliente devolve na loja**), os dias de atraso e o botão **Conferir devolução**; no celular e em janela estreita, cada contrato vira um cartão. É a mesma lista do documento
 **Devoluções vencidas**, só sem os contratos marcados como não devolvidos: o documento traz esses também, por isso o total dele é maior que o número do cartão. Quando há algum, o Dashboard diz quantos são, na linha abaixo dos cartões ("2 contratos marcados como Não devolvidos: fora da contagem de pendentes de devolução, mas na lista do documento Devoluções vencidas", com o link). Os **dias de atraso** contam
 **por data** nas duas telas (e na cobrança): um prazo de ontem às 20 h, visto hoje às 10 h, já é **1 dia**
 de atraso; a hora do dia não conta. No **dia do prazo** o contrato já fica "Pendente de devolução" assim que passa
@@ -1582,7 +1583,7 @@ Sistema de Locacao/
 │   │   ├── guia_da_revisao.py  #   o guia da Fila de revisão; semelhanca.py = textos parecidos; uniao_de_clientes.py = união de cadastros repetidos
 │   │   └── contas_do_contrato.py #  o dinheiro do contrato: contas a receber, recebimentos e parcelas
 │   ├── caixa.py                # editar e excluir lançamentos do Caixa
-│   ├── agenda.py               # o quadro "Hoje e amanhã" do Dashboard (entregas, retiradas, atrasos e contas do dia)
+│   ├── agenda.py               # o quadro "Hoje e amanhã" do Dashboard (entregas, retiradas e contas do dia)
 │   ├── resumo_locacao.py       # o Resumo de Locação de um cliente; documento_word.py e documento_saidas.py geram o Word, a prévia e o PDF
 │   ├── erros_do_banco.py       # a frase em português de cada erro do banco; queda_do_sistema.py = o aviso de que o sistema parou sem aviso
 │   ├── faturamento.py          # faturamento por mês e por equipamento (relatórios)

@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import app.database as database_mod
-from app.agenda import LIMITE_DE_ATRASADOS, agenda_do_dia
+from app.agenda import agenda_do_dia
 from app.edicao_simultanea import versao_do_registro
 from app.validacao import MODOS_DE_ENTREGA, rotulo_do_modo_de_entrega, validar_modo_de_entrega
 from tests.ajuda_servidor import BaseComServidor
@@ -214,7 +214,7 @@ class TestAAgenda(_AjudaDaAgenda):
         por_numero = {l["numero_contrato"]: l["etiqueta"] for l in self._agenda()["entregas"]}
         self.assertEqual(por_numero[entrega], "Entregar na obra")
         self.assertEqual(por_numero[retira], "Cliente vem buscar")
-        self.assertEqual(por_numero[sem], "Entrega não informada")
+        self.assertEqual(por_numero[sem], "")                                   # sem a informação não há etiqueta (UI-13)
 
     def test_cliente_que_retira_nao_mostra_o_endereco_da_obra(self):
         _, entrega = self._novo(_dia(0), _dia(7), entrega="entrega")
@@ -244,14 +244,12 @@ class TestAAgenda(_AjudaDaAgenda):
         self.assertEqual(por_numero[entrega], "Recolher na obra")
         self.assertEqual(por_numero[retira], "Cliente devolve na loja")
 
-    def test_quem_ja_devolveu_tudo_nao_aparece_nas_retiradas_nem_nos_atrasados(self):
+    def test_quem_ja_devolveu_tudo_nao_aparece_nas_retiradas(self):
         loc, numero = self._novo(_dia(-6), _dia(1))
         itens = self._itens(loc)
         r = self._relatorio(loc, "devolucao_total", f"R-{self._n()}", _dia(-1, "09:00"), mov=[(itens[0], 20, "semana")])
         self.assertEqual(r.tipo, "success", r.msg)
-        agenda = self._agenda()
-        self.assertNotIn(numero, self._numeros(agenda["retiradas"]))
-        self.assertNotIn(numero, self._numeros(agenda["atrasados"]))
+        self.assertNotIn(numero, self._numeros(self._agenda()["retiradas"]))
 
     def test_devolucao_parcial_continua_nas_retiradas(self):
         loc, numero = self._novo(_dia(-6), _dia(1))
@@ -260,19 +258,13 @@ class TestAAgenda(_AjudaDaAgenda):
         self.assertEqual(r.tipo, "success", r.msg)
         self.assertIn(numero, self._numeros(self._agenda()["retiradas"]))
 
-    def test_atrasados_sao_os_de_antes_de_hoje_e_nunca_repetem_as_retiradas_de_hoje(self):
+    def test_atrasado_nao_entra_na_agenda_e_o_que_vence_hoje_continua_nas_retiradas(self):
+        """UI-13: o atrasado aparecia na agenda e, de novo, na tabela logo abaixo; agora só na tabela. O que vence hoje é trabalho de hoje: fica nas retiradas mesmo depois da hora."""
         _, atrasado = self._novo(_dia(-10), _dia(-3))
         _, venceu_hoje = self._novo(_dia(-10), _dia(0, "00:01"))
         agenda = self._agenda()
-        self.assertIn(atrasado, self._numeros(agenda["atrasados"]) | {l["numero_contrato"] for l in agenda["atrasados"]})
-        self.assertNotIn(venceu_hoje, self._numeros(agenda["atrasados"]))
+        self.assertNotIn(atrasado, self._numeros(agenda["entregas"] + agenda["retiradas"]))
         self.assertIn(venceu_hoje, self._numeros(agenda["retiradas"]))
-        self.assertTrue(self._numeros(agenda["atrasados"]).isdisjoint(self._numeros(agenda["retiradas"])))
-
-    def test_os_dias_de_atraso_contam_por_data(self):
-        _, numero = self._novo(_dia(-10), _dia(-1, "20:00"))
-        linha = next(l for l in self._agenda()["atrasados"] if l["numero_contrato"] == numero)
-        self.assertEqual(linha["quando"], "1 dia de atraso")
 
     def test_contrato_encerrado_a_mao_ou_migrado_nao_entra(self):
         loc, numero = self._novo(_dia(0), _dia(7))
@@ -281,7 +273,7 @@ class TestAAgenda(_AjudaDaAgenda):
             "INSERT INTO locacoes (cliente_id, numero_original, tipo_documento, data_evento, data_hora_inicio, data_devolucao_prevista, status_operacional, origem) "
             "VALUES (?, ?, 'relatorio', ?, ?, ?, 'aberto', 'migrado') RETURNING id", self._cliente(), f"M-{self._n()}", HOJE.isoformat(), f"{HOJE.isoformat()} 08:00", f"{HOJE.isoformat()} 18:00")[0][0]
         agenda = self._agenda()
-        todos = agenda["entregas"] + agenda["retiradas"] + agenda["atrasados"]
+        todos = agenda["entregas"] + agenda["retiradas"]
         self.assertNotIn(numero, self._numeros(todos))
         self.assertNotIn(migrado, [l["id"] for l in todos])
 
@@ -306,13 +298,14 @@ class TestAAgenda(_AjudaDaAgenda):
         agenda = agenda_do_dia(conn, HOJE)
         conn.close()
         self.assertTrue(agenda["vazia"])
-        self.assertEqual((agenda["entregas"], agenda["retiradas"], agenda["atrasados"], agenda["contas"], agenda["atrasados_total"]), ([], [], [], [], 0))
+        self.assertEqual((agenda["entregas"], agenda["retiradas"], agenda["contas"]), ([], [], []))
 
-    def test_o_dashboard_mostra_o_quadro_com_as_quatro_listas(self):
+    def test_o_dashboard_mostra_o_quadro_com_as_tres_listas(self):
         _, numero = self._novo(_dia(0, "09:00"), _dia(7))
         corpo = self._pedido("GET", "/").corpo
-        for titulo in ("Hoje e amanhã", "Entregas", "Retiradas", "Atrasados", "Contas que vencem hoje"):
+        for titulo in ("Hoje e amanhã", "Entregas", "Retiradas", "Contas que vencem hoje"):
             self.assertIn(titulo, corpo, titulo)
+        self.assertNotIn("agenda-atrasados", corpo)
         self.assertIn(numero, corpo)
         self.assertIn("Hoje 09:00", corpo)
         self.assertIn("Entregar na obra", corpo)
@@ -321,32 +314,18 @@ class TestAAgenda(_AjudaDaAgenda):
         self.assertLess(corpo.index('id="agenda-do-dia"'), corpo.index("<h2>Contratos por mês"))
 
 
-class TestOLimiteDeAtrasados(_AjudaDaAgenda):
-    """Um banco só dele: a lista de atrasados mostra as 8 primeiras linhas, e os outros testes precisam achar o seu contrato nela."""
-
-    def test_os_mais_atrasados_vem_primeiro_e_a_lista_tem_limite(self):
-        for dias in range(LIMITE_DE_ATRASADOS + 3):
-            self._novo(_dia(-40), _dia(-20 + dias))
-        agenda = self._agenda()
-        self.assertEqual(len(agenda["atrasados"]), LIMITE_DE_ATRASADOS)
-        self.assertEqual(agenda["atrasados_a_mais"], agenda["atrasados_total"] - LIMITE_DE_ATRASADOS)
-        self.assertGreater(agenda["atrasados_a_mais"], 0)
-        prazos = [l["data_devolucao_prevista"] for l in agenda["atrasados"]]
-        self.assertEqual(prazos, sorted(prazos))
-
-
 class TestOTextoDaAgendaNaoFicaEspremido(unittest.TestCase):
     """DEF-01 da análise do frontend de 16/11/2026: cada linha da agenda era uma grade de TRÊS colunas (hora, texto, etiqueta ou botão); a etiqueta "Entrega não informada" ocupa 156 px
     e a hora 120 px, e sobrava para o nome do cliente e o endereço **41 px** numa janela de 1456, 68 px a 1536 e 66 px a 1920: o nome quebrava a cada 4 letras e a linha passava de 300 px
     de altura. Agora a grade tem DUAS colunas (hora e texto) e a etiqueta (ou o botão "Registrar pagamento") desce para a linha de baixo, na coluna do texto. Como o menor bloco da agenda
-    tem 340 px, o texto nunca fica com menos de 200 px (acima de 520 px de janela; abaixo disso a linha vira uma coluna só)."""
+    tem 316 px (e a hora, 104 px), o texto nunca fica com menos de 200 px (acima de 520 px de janela; abaixo disso a linha vira uma coluna só)."""
 
     @classmethod
     def setUpClass(cls):
         cls.css = (Path(__file__).resolve().parent.parent / "app" / "static" / "css" / "style.css").read_text(encoding="utf-8")        # read_text já troca CRLF por LF
 
     def test_a_linha_tem_so_duas_colunas(self):
-        self.assertRegex(self.css, r"\.agenda-lista li\{display:grid; grid-template-columns:7\.5em minmax\(0,1fr\);")
+        self.assertRegex(self.css, r"\.agenda-lista li\{display:grid; grid-template-columns:6\.5em minmax\(0,1fr\);")
 
     def test_etiqueta_e_botao_descem_para_a_coluna_do_texto(self):
         self.assertRegex(self.css, r"\.agenda-lista li > \.pill, \.agenda-lista li > \.btn\{grid-column:2; justify-self:start;\}")
@@ -366,7 +345,7 @@ class TestOTextoDaAgendaNaoFicaEspremido(unittest.TestCase):
     def test_no_modelo_a_etiqueta_e_o_botao_sao_filhos_diretos_da_linha(self):
         """A regra do CSS só alcança o que é filho direto de `li`."""
         modelo = (Path(__file__).resolve().parent.parent / "app" / "templates" / "dashboard.html").read_text(encoding="utf-8")
-        self.assertIn('</span>\n  <span class="pill {{ c.etiqueta_classe }}">{{ c.etiqueta }}</span>\n</li>', modelo.replace("\r\n", "\n"))
+        self.assertIn('</span>\n  {% if c.etiqueta %}<span class="pill {{ c.etiqueta_classe }}">{{ c.etiqueta }}</span>{% endif %}\n</li>', modelo.replace("\r\n", "\n"))
         self.assertIn('</span>\n          <a class="btn btn-ghost btn-sm" href="/financeiro/receber/{{ c.id }}/pagamento">Registrar pagamento</a>\n        </li>', modelo.replace("\r\n", "\n"))
 
 

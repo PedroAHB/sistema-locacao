@@ -57,7 +57,7 @@ class TestAsDuasTelasContamIgual(BaseComServidor):
 
     def _dias_no_dashboard(self, loc):
         """O número da coluna Atraso do Dashboard ("hoje" no dia do prazo vale 0)."""
-        texto = re.search(r'<td class="num mono u-cor-erro">(.*?)</td>', self._linha_do_dashboard(loc), re.S).group(1).strip()
+        texto = re.search(r'<td class="num mono u-cor-erro"[^>]*>(.*?)</td>', self._linha_do_dashboard(loc), re.S).group(1).strip()
         return 0 if texto == "hoje" else int(re.fullmatch(r"(\d+) dias?", texto).group(1))
 
     def _pilula_da_conta(self, loc):

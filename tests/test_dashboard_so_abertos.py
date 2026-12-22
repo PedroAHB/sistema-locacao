@@ -2,7 +2,7 @@
 contratos já encerrados. A 20 mil contratos isso era 250 ms por consulta (35 ms depois) e o Dashboard crescia em linha reta com o histórico.
 
 O que se trava aqui:
-- o RESULTADO é exatamente o de antes (a fórmula antiga, sem o filtro, é reescrita no teste e comparada): cartão "pendentes de devolução" e "Retiradas" e "Atrasados" da agenda;
+- o RESULTADO é exatamente o de antes (a fórmula antiga, sem o filtro, é reescrita no teste e comparada): cartão "pendentes de devolução" e "Retiradas" da agenda;
 - o TRABALHO das consultas: o SQLite executa bem menos instruções do que na fórmula antiga (medida que não oscila com o computador);
 
 Sobe o sistema inteiro num banco temporário (tests/ajuda_servidor.py); nunca toca o banco real.
@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import app.database as database_mod
-from app.agenda import _atrasados, _retiradas, agenda_do_dia
+from app.agenda import agenda_do_dia
 from app.routers.dashboard import _pendencias_do_painel
 from app.utils import status_efetivo_sql
 from tests.ajuda_servidor import BaseComServidor
@@ -90,20 +90,16 @@ class TestSoOsAbertos(BaseComServidor):
         self.assertEqual(novo, antigo)
         self.assertEqual(set(novo), {ids["pendente"], ids["parcial"]})
 
-    def test_agenda_atrasados_e_retiradas_iguais_a_formula_antiga(self):
+    def test_agenda_retiradas_iguais_a_formula_antiga(self):
         ids = self._cenario()
         conn = self._banco()
         hoje, amanha2 = HOJE.isoformat(), (HOJE + timedelta(days=2)).isoformat()
-        atrasados_antigo = [r[0] for r in conn.execute(
-            f"SELECT l.id FROM locacoes l WHERE l.origem='sistema' AND ({ST}) IN ('pendente', 'devolvido_parcial') AND l.data_devolucao_prevista < ? ORDER BY l.data_devolucao_prevista, l.id", (hoje,))]
         retiradas_antigo = [r[0] for r in conn.execute(
             f"SELECT l.id FROM locacoes l WHERE l.origem='sistema' AND l.data_devolucao_prevista >= ? AND l.data_devolucao_prevista < ? AND ({ST}) IN ('andamento', 'pendente', 'devolvido_parcial') "
             "ORDER BY l.data_devolucao_prevista, l.id", (hoje, amanha2))]
         agenda = agenda_do_dia(conn, HOJE)
         conn.close()
-        self.assertEqual([c["id"] for c in agenda["atrasados"]], atrasados_antigo)
         self.assertEqual([c["id"] for c in agenda["retiradas"]], retiradas_antigo)
-        self.assertEqual(set(atrasados_antigo), {ids["pendente"], ids["parcial"]})
         self.assertEqual(retiradas_antigo, [ids["hoje"]])
 
     # ------------------------------------------------------------------ o trabalho do SQLite (instruções executadas: não depende do relógio nem da máquina)
@@ -134,19 +130,6 @@ class TestSoOsAbertos(BaseComServidor):
                                       "AND l.data_devolucao_prevista < strftime('%Y-%m-%d %H:%M','now','localtime')").fetchall()
         self._pelo_menos_o_dobro_mais_rapido(conn, lambda: _pendencias_do_painel(conn, HOJE), antiga, "cartão pendentes de devolução")
         conn.close()
-
-    def test_agenda_faz_bem_menos_trabalho_que_a_formula_antiga(self):
-        self._cenario()
-        conn = self._banco()
-        hoje, depois = HOJE.isoformat(), (HOJE + timedelta(days=2)).isoformat()
-
-        def antiga():
-            conn.execute(f"SELECT l.id FROM locacoes l WHERE l.origem='sistema' AND ({ST}) IN ('pendente', 'devolvido_parcial') AND l.data_devolucao_prevista < ?", (hoje,)).fetchall()
-            conn.execute(f"SELECT l.id FROM locacoes l WHERE l.origem='sistema' AND l.data_devolucao_prevista >= ? AND l.data_devolucao_prevista < ? "
-                         f"AND ({ST}) IN ('andamento', 'pendente', 'devolvido_parcial')", (hoje, depois)).fetchall()
-        self._pelo_menos_o_dobro_mais_rapido(conn, lambda: (_atrasados(conn, HOJE), _retiradas(conn, HOJE, HOJE + timedelta(days=2))), antiga, "atrasados e retiradas da agenda", limite=0.75)       # a agenda ainda monta o resumo dos itens de cada linha devolvida
-        conn.close()
-
 
 
 if __name__ == "__main__":

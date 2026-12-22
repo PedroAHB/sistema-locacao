@@ -94,16 +94,16 @@
     {% if c.mostrar_endereco %}<span class="faint agenda-detalhe">{{ c.endereco_evento }}</span>{% endif %}
     {% if c.itens %}<span class="faint agenda-detalhe">{{ c.itens }}</span>{% endif %}
   </span>
-  <span class="pill {{ c.etiqueta_classe }}">{{ c.etiqueta }}</span>
+  {% if c.etiqueta %}<span class="pill {{ c.etiqueta_classe }}">{{ c.etiqueta }}</span>{% endif %}
 </li>
 {% endmacro %}
 <div class="card" id="agenda-do-dia">
   <div class="titulo-com-ajuda">
     <h2>Hoje e amanhã</h2>
-    {% call ajuda("ajuda-agenda-do-dia", "Hoje e amanhã") %}O que pede ação: as entregas (contratos que começam hoje ou amanhã), as retiradas (contratos que terminam hoje ou amanhã e ainda têm equipamento com o cliente), os atrasados (prazo vencido antes de hoje; a lista completa está em Contratos pendentes de devolução) e as contas a receber que vencem hoje. A etiqueta de cada contrato vem do campo "Entrega ou cliente retira?" do contrato. Só entram contratos feitos no sistema.{% endcall %}
+    {% call ajuda("ajuda-agenda-do-dia", "Hoje e amanhã") %}O que pede ação: as entregas (contratos que começam hoje ou amanhã), as retiradas (contratos que terminam hoje ou amanhã e ainda têm equipamento com o cliente) e as contas a receber que vencem hoje. Quem está com o prazo vencido fica logo abaixo, em Contratos pendentes de devolução. A etiqueta de cada contrato vem do campo "Entrega ou cliente retira?" do contrato. Só entram contratos feitos no sistema.{% endcall %}
   </div>
   {% if agenda.vazia %}
-  <p class="faint">Nada marcado para hoje nem para amanhã. Entregas, retiradas, atrasos e contas que vencem hoje aparecem aqui a partir dos contratos feitos no sistema.</p>
+  <p class="faint">Nada marcado para hoje nem para amanhã. Entregas, retiradas e contas que vencem hoje aparecem aqui a partir dos contratos feitos no sistema.</p>
   {% else %}
   <div class="agenda-blocos">
     <section class="agenda-bloco" aria-labelledby="agenda-entregas">
@@ -115,12 +115,6 @@
       <h3 id="agenda-retiradas">Retiradas <span class="faint">({{ agenda.retiradas|length }})</span></h3>
       {% if agenda.retiradas %}<ul class="agenda-lista">{% for c in agenda.retiradas %}{{ linha_agenda(c) }}{% endfor %}</ul>
       {% else %}<p class="faint">Nenhuma retirada hoje nem amanhã.</p>{% endif %}
-    </section>
-    <section class="agenda-bloco" aria-labelledby="agenda-atrasados">
-      <h3 id="agenda-atrasados">Atrasados <span class="faint">({{ agenda.atrasados_total|milhar }})</span></h3>
-      {% if agenda.atrasados %}<ul class="agenda-lista">{% for c in agenda.atrasados %}{{ linha_agenda(c) }}{% endfor %}</ul>
-      {% if agenda.atrasados_a_mais %}<a class="ver-todos" href="/relatorios/devolucoes-vencidas">e mais {{ agenda.atrasados_a_mais|milhar }} — ver todos</a>{% endif %}
-      {% else %}<p class="faint">Nenhum contrato atrasado.</p>{% endif %}
     </section>
     <section class="agenda-bloco" aria-labelledby="agenda-contas">
       <h3 id="agenda-contas">Contas que vencem hoje <span class="faint">({{ agenda.contas|length }})</span></h3>
@@ -146,18 +140,17 @@
     {% call ajuda("ajuda-pendentes-de-devolucao", "Contratos pendentes de devolução") %}O prazo contratado terminou e ainda há equipamento com o cliente. Entram os contratos em que nada voltou ainda (Pendente de devolução) e os que já devolveram só uma parte (Devolvido parcial). A lista completa, com o que falta voltar, está em Documentos → Devoluções vencidas. Esse documento mostra também os contratos marcados como Não devolvido (o equipamento ficou com o cliente e o contrato foi encerrado à mão), que não entram nesta tabela; por isso o total de lá pode ser maior.{% endcall %}
   </div>
   <div class="table-wrap">
-  <table>
-    <thead><tr><th>Contrato</th><th>Relatório</th><th>Cliente</th><th>Situação</th><th>Equipamento(s)</th><th>Término previsto</th><th class="num">Atraso</th><th></th></tr></thead>
+  <table class="tabela-cartao">
+    <thead><tr><th>Contrato</th><th>Situação</th><th>Cliente e obra</th><th>Equipamentos do contrato</th><th>Término previsto</th><th class="num">Atraso</th><th></th></tr></thead>
     <tbody>
     {% for p in contratos_pendentes_devolucao %}
       <tr>
-        <td><a class="plaqueta" href="/locacoes/{{ p.id }}">{{ p|numero_do_contrato }}</a></td>{# a ficha do contrato continua a um clique: o botão da direita vai direto para o formulário da devolução #}
-        <td>{{ p.numero_relatorio or "—" }}</td>
-        <td>{{ p.cliente_nome or "—" }}</td>
-        <td><span class="pill {{ p.status_label[1] }}">{{ p.status_label[0] }}</span></td>
+        <td><a class="plaqueta" href="/locacoes/{{ p.id }}">{{ p|numero_do_contrato }}</a>{% if p.numero_relatorio %}<span class="faint agenda-detalhe">relatório {{ p.numero_relatorio }}</span>{% endif %}</td>{# a ficha do contrato continua a um clique: o botão da direita vai direto para o formulário da devolução #}
+        <td><div class="etiquetas"><span class="pill {{ p.status_label[1] }}">{{ p.status_label[0] }}</span>{% if p.etiqueta %} <span class="pill {{ p.etiqueta_classe }}">{{ p.etiqueta }}</span>{% endif %}</div></td>
+        <td>{{ p.cliente_nome or "—" }}{% if p.mostrar_endereco %}<span class="faint agenda-detalhe">{{ p.endereco_evento }}</span>{% endif %}</td>
         <td class="faint">{{ p.itens or "—" }}</td>
-        <td>{{ p.data_devolucao_prevista|data_hora }}</td>
-        <td class="num mono u-cor-erro">{% if p.dias_atraso %}{{ p.dias_atraso|plural("dia", "dias") }}{% else %}hoje{% endif %}</td>
+        <td data-rotulo="Término previsto">{{ p.data_devolucao_prevista|data_hora }}</td>
+        <td class="num mono u-cor-erro" data-rotulo="Atraso">{% if p.dias_atraso %}{{ p.dias_atraso|plural("dia", "dias") }}{% else %}hoje{% endif %}</td>
         {# abre o Novo relatório já em Devolução total e com o que ainda está com o cliente preenchido (MEL-03): o formulário comum sempre começa em Remessa, e quem esquecia de trocar lançava uma remessa no lugar da devolução #}
         <td class="actions"><a class="btn btn-ghost btn-sm" href="/locacoes/{{ p.id }}/relatorio/novo?tipo=devolucao_total">Conferir devolução</a></td>
       </tr>

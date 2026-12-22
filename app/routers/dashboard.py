@@ -239,8 +239,8 @@ def _pendencias_do_painel(conn, hoje):
     contratos_pendentes_devolucao = conn.execute(
         f"""SELECT l.id, l.numero_contrato, l.numero_original, l.numero_sistema,
                   (SELECT numero FROM relatorios_devolucao WHERE locacao_id=l.id ORDER BY id DESC LIMIT 1) AS numero_relatorio,
-                  c.nome AS cliente_nome, l.data_devolucao_prevista, ({status_expr}) AS situacao,
-                  (SELECT GROUP_CONCAT(descricao_original, ', ') FROM locacao_itens WHERE locacao_id=l.id) AS itens
+                  c.nome AS cliente_nome, l.entrega, l.endereco_evento, l.data_devolucao_prevista, ({status_expr}) AS situacao,
+                  (SELECT GROUP_CONCAT(quantidade || ' × ' || descricao_original, ', ') FROM locacao_itens WHERE locacao_id=l.id AND quantidade > 0) AS itens
            FROM locacoes l
            LEFT JOIN clientes c ON c.id = l.cliente_id
            WHERE l.origem='sistema' AND l.status_operacional='aberto' AND ({status_expr}) IN ('pendente', 'devolvido_parcial')
@@ -248,7 +248,7 @@ def _pendencias_do_painel(conn, hoje):
            ORDER BY l.data_devolucao_prevista"""
     ).fetchall()
     # os dias de atraso contam por DATA (dias_desde), como no relatório Devoluções vencidas e na cobrança: prazo de ontem às 20 h, visto hoje às 10 h, é 1 dia (antes eram 24 horas cheias: 0)
-    contratos_pendentes_devolucao = [dict(c, status_label=STATUS_LABELS[c["situacao"]], dias_atraso=dias_desde(c["data_devolucao_prevista"], hoje) or 0) for c in contratos_pendentes_devolucao]
+    contratos_pendentes_devolucao = [dict(agenda.com_etiqueta(c, agenda.ETIQUETA_DA_RETIRADA), status_label=STATUS_LABELS[c["situacao"]], dias_atraso=dias_desde(c["data_devolucao_prevista"], hoje) or 0) for c in contratos_pendentes_devolucao]
     return {"ultimas_pendencias": ultimas_pendencias, "contratos_pendentes_devolucao": contratos_pendentes_devolucao}
 
 

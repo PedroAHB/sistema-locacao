@@ -14,13 +14,13 @@ import re
 import sqlite3
 import sys
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import app.database as database_mod
-from app.agenda import agenda_do_dia
+from app.routers.dashboard import _pendencias_do_painel
 from app.database import get_connection
 from app.relatorios_dados import devolucoes_vencidas, equipamentos_em_campo
 from app.utils import STATUS_LABELS, calcular_saldo_locacao, status_efetivo_sql
@@ -219,12 +219,12 @@ class TestSituacaoNaoAplicavel(Servidor):
         conn = get_connection()
         try:
             def avisos():
-                return {"vencidas": any(l["locacao_id"] == loc for l in devolucoes_vencidas(conn)), "agenda": any(l["id"] == loc for l in agenda_do_dia(conn)["atrasados"])}
-            self.assertEqual(avisos(), {"vencidas": True, "agenda": True})
+                return {"vencidas": any(l["locacao_id"] == loc for l in devolucoes_vencidas(conn)), "painel": any(l["id"] == loc for l in _pendencias_do_painel(conn, date.today())["contratos_pendentes_devolucao"])}
+            self.assertEqual(avisos(), {"vencidas": True, "painel": True})
             self._ajustar(loc, "nao_aplicavel")
-            self.assertEqual(avisos(), {"vencidas": False, "agenda": False})
+            self.assertEqual(avisos(), {"vencidas": False, "painel": False})
             self._ajustar(loc, "automatico")
-            self.assertEqual(avisos(), {"vencidas": True, "agenda": True})
+            self.assertEqual(avisos(), {"vencidas": True, "painel": True})
         finally:
             conn.close()
 

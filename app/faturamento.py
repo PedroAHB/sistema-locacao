@@ -6,8 +6,9 @@ que elas foram lançadas (um contrato de agosto devolvido em setembro entra em s
 ou "não aplicável" não têm nada a cobrar e ficam de fora. Contratos migrados da planilha não têm valor.
 
 Tudo é calculado na hora, em centavos (app/dinheiro.py); nada é guardado."""
-from app.dinheiro import centavos, reais, somar
+from app.dinheiro import centavos, centavos_sql, reais, somar
 from app.utils import TIPOS_COBRADOS, calcular_valores_devolucoes, cobranca_do_nao_devolvido, fmt_moeda, movimentacao_que_leva_os_extras, valor_relatorio
+from app.utils.cobranca import contratos_em_lote, linhas_do_contrato
 from app.validacao import data_do_banco
 
 MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro",
@@ -53,10 +54,11 @@ def _acessorios_do_contrato(conn, locacao_id, total):
     linhas = [
         {"equipamento_id": r["equipamento_id"], "nome": r["nome"] or r["descricao"] or "Acessório", "categoria": "Acessórios",
          "quantidade": r["quantidade"] or 0, "valor": r["valor_total"] or 0}
-        for r in conn.execute(
-            """SELECT la.equipamento_id, la.descricao, la.quantidade, la.valor_total, e.nome
+        for r in linhas_do_contrato(
+            conn, "acessorios",
+            """SELECT la.locacao_id, la.equipamento_id, la.descricao, la.quantidade, la.valor_total, e.nome
                FROM locacao_acessorios la LEFT JOIN equipamentos e ON e.id = la.equipamento_id
-               WHERE la.locacao_id = ? ORDER BY la.id""", (locacao_id,)).fetchall()
+               WHERE {onde} ORDER BY la.id""", "la.locacao_id", locacao_id)
     ]
     resto = centavos(total) - sum(centavos(l["valor"]) for l in linhas)
     if resto != 0:
@@ -71,12 +73,12 @@ def _extras_do_contrato(conn, locacao_id, cache):
     da conta. Fica em `cache`, porque um contrato com várias devoluções pergunta mais de uma vez."""
     if locacao_id in cache:
         return cache[locacao_id]
-    c = conn.execute("SELECT frete, acrescimo, desconto, acessorios FROM locacoes WHERE id = ?", (locacao_id,)).fetchone()
+    c = next(iter(linhas_do_contrato(conn, "extras", "SELECT id AS locacao_id, frete, acrescimo, desconto, acessorios FROM locacoes WHERE {onde}", "id", locacao_id)), None)
     basicos = reais(centavos(c["frete"] or 0) + centavos(c["acrescimo"] or 0) - centavos(c["desconto"] or 0)) if c else 0.0
     total_acessorios = (c["acessorios"] or 0) if c else 0.0
     extras = {"basicos": basicos, "acessorios": [], "aplicados": {}, "repassado": {}, "troca": {}}
     tem_extras = centavos(basicos) != 0 or centavos(total_acessorios) != 0
-    tem_troca = conn.execute("SELECT 1 FROM locacao_itens WHERE locacao_id = ? AND troca_relatorio_id IS NOT NULL LIMIT 1", (locacao_id,)).fetchone() is not None
+    tem_troca = bool(linhas_do_contrato(conn, "trocas", "SELECT DISTINCT locacao_id FROM locacao_itens WHERE {onde} AND troca_relatorio_id IS NOT NULL", "locacao_id", locacao_id))
     # desconto maior que frete + acréscimo: pode ter sobrado desconto que a devolução que o leva não comportou e foi abater outra (COR-12); só a conta completa sabe
     pode_sobrar_desconto = centavos(basicos) < 0
     if tem_troca or pode_sobrar_desconto:
@@ -164,8 +166,8 @@ def _devolucoes_cobradas(conn, inicio="", fim="", com_extras=True):
     """Devoluções (parciais e totais) de contratos do sistema com cobrança, na janela de datas, cada uma com o valor final (respeita o valor manual do relatório, quando houver) e as
     movimentações, cada uma com o valor só da máquina (valor_maquina) — o frete/acréscimo/desconto, os acessórios, os dias das peças trocadas por outro equipamento e o ajuste do valor
     digitado à mão vêm à parte, em `frete`, `acessorios`, `troca` e `ajuste`. Lista de dicts: relatorio_id, numero, locacao_id, data, valor, frete, acessorios, troca, ajuste, movimentos.
-    `com_extras=False` pula essa separação (quem só precisa do valor da devolução, como o faturamento por mês, não a paga): `frete`, `acessorios`, `troca` e `ajuste` voltam vazios e
-    `valor_maquina` das movimentações não existe."""
+    `com_extras=False` pula essa separação e as movimentações (quem só precisa do valor da devolução, como o faturamento por mês, não as paga): `frete`, `acessorios`, `troca`, `ajuste` e
+    `movimentos` voltam vazios."""
     where = [f"r.tipo IN ({','.join('?' * len(TIPOS_COBRADOS))})", "l.origem = 'sistema'",
              "l.status_financeiro NOT IN ('cortesia', 'nao_aplicavel')"]
     params = list(TIPOS_COBRADOS)
@@ -184,6 +186,14 @@ def _devolucoes_cobradas(conn, inicio="", fim="", com_extras=True):
     ).fetchall()
     if not relatorios:
         return _nao_devolvidos_cobrados(conn, inicio, fim, com_extras)
+    if not com_extras:       # só o valor de cada devolução: a soma das movimentações já sai pronta do banco (a mesma conta de valor_relatorio)
+        somas = dict(conn.execute(
+            f"""SELECT rm.relatorio_id, SUM({centavos_sql("rm.valor_calculado")}) FROM relatorios_devolucao r JOIN locacoes l ON l.id = r.locacao_id
+                JOIN relatorio_movimentacoes rm ON rm.relatorio_id = r.id JOIN locacao_itens li ON li.id = rm.locacao_item_id
+                WHERE {' AND '.join(where)} GROUP BY rm.relatorio_id""", params).fetchall())
+        return [{"relatorio_id": r["id"], "numero": r["numero"], "locacao_id": r["locacao_id"], "data": (r["data_hora_devolucao"] or "")[:10],
+                 "valor": r["valor_manual"] if r["valor_manual"] is not None else reais(somas.get(r["id"]) or 0),
+                 "frete": 0.0, "acessorios": [], "troca": 0.0, "ajuste": 0.0, "movimentos": []} for r in relatorios] + _nao_devolvidos_cobrados(conn, inicio, fim, com_extras)
     # as movimentações vêm pela mesma junção e pelos mesmos filtros, e não por uma lista de ids: com 5 anos de contratos a lista passava dos 32.766 valores que o SQLite aceita
     movs_por_relatorio = {}
     for m in conn.execute(
@@ -198,15 +208,13 @@ def _devolucoes_cobradas(conn, inicio="", fim="", com_extras=True):
     ).fetchall():
         movs_por_relatorio.setdefault(m["relatorio_id"], []).append(dict(m))
     resultado, cache = [], {}
-    for r in relatorios:
-        movs = movs_por_relatorio.get(r["id"], [])
-        valor = valor_relatorio(r, movs)
-        if com_extras:
+    with contratos_em_lote(conn, len(relatorios)):
+        for r in relatorios:
+            movs = movs_por_relatorio.get(r["id"], [])
+            valor = valor_relatorio(r, movs)
             frete, acessorios, ajuste, troca = _separar_os_extras(conn, r, movs, valor, cache)
-        else:
-            frete, acessorios, ajuste, troca = 0.0, [], 0.0, 0.0
-        resultado.append({"relatorio_id": r["id"], "numero": r["numero"], "locacao_id": r["locacao_id"], "data": (r["data_hora_devolucao"] or "")[:10],
-                          "valor": valor, "frete": frete, "acessorios": acessorios, "troca": troca, "ajuste": ajuste, "movimentos": movs})
+            resultado.append({"relatorio_id": r["id"], "numero": r["numero"], "locacao_id": r["locacao_id"], "data": (r["data_hora_devolucao"] or "")[:10],
+                              "valor": valor, "frete": frete, "acessorios": acessorios, "troca": troca, "ajuste": ajuste, "movimentos": movs})
     return resultado + _nao_devolvidos_cobrados(conn, inicio, fim, com_extras)
 
 

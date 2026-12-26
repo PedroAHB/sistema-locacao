@@ -16,7 +16,8 @@ from app.utils import (
     base_ctx, status_efetivo_sql, STATUS_LABELS, FINANCEIRO_LABELS, valores_de_exibicao, fmt_data, fmt_moeda, plural, telefones_do_cliente, pagina_valida,
     numero_do_contrato, numero_do_contrato_sql, celula_de_csv, partes_telefone, formatar_telefone, redirect_msg,
 )
-from app.utils.cadastros import digitos_da_busca, sem_pontuacao_sql
+from app.utils.cadastros import digitos_da_busca, sem_pontuacao_sql, telefones_cadastrados
+from app.utils.contratos import SQL_SALDOS
 
 logger = logging.getLogger("locacao")
 router = APIRouter(prefix="/relatorios")
@@ -173,9 +174,9 @@ def clientes(request: Request, formato: str = "html", pagina: int = 1, situacao:
     conn = get_connection()
     rows = conn.execute(
         f"""SELECT c.id, c.nome, c.apelido, c.nome_original, c.tipo_pessoa, c.cpf_cnpj, c.cidade, c.ativo, c.restricao, c.restricao_motivo,
-                  (SELECT MAX(l.data_evento) FROM locacoes l WHERE l.cliente_id = c.id) ultimo_contrato,
-                  (SELECT COUNT(*) FROM locacoes l WHERE l.cliente_id = c.id) n_locacoes
-           FROM clientes c WHERE {onde} ORDER BY c.nome""").fetchall()
+                  l.ultimo_contrato, COALESCE(l.n_locacoes, 0) n_locacoes
+           FROM clientes c LEFT JOIN (SELECT cliente_id, MAX(data_evento) ultimo_contrato, COUNT(*) n_locacoes FROM locacoes GROUP BY cliente_id) l ON l.cliente_id = c.id
+           WHERE {onde} ORDER BY c.nome""").fetchall()
     telefones = {}
     for t in conn.execute("SELECT cliente_id, telefone FROM cliente_telefones ORDER BY id").fetchall():
         telefones.setdefault(t["cliente_id"], []).append(t["telefone"])
@@ -254,9 +255,12 @@ def linhas_locacoes_periodo(conn, inicio="", fim="", limite=None, deslocamento=0
     if limite is not None:
         corte = " LIMIT ? OFFSET ?"
         params = params + [limite, deslocamento]
+    # com período, poucos contratos: a situação é calculada em cada um; sem ele é o histórico inteiro, e as somas de todos saem de uma vez (SQL_SALDOS)
+    saldos, juncao, situacao_sql = ("", "", status_efetivo_sql("l")) if inicio or fim else (f"WITH {SQL_SALDOS}", "LEFT JOIN saldos s ON s.locacao_id = l.id", status_efetivo_sql("l", saldos="s"))
     rows = conn.execute(
-        f"""SELECT l.*, c.nome AS cliente_nome, ({status_efetivo_sql("l")}) AS status_efetivo
-            FROM locacoes l LEFT JOIN clientes c ON c.id = l.cliente_id
+        f"""{saldos} SELECT l.id, l.data_evento, l.numero_contrato, l.numero_original, l.numero_sistema, l.origem, l.status_operacional, l.encerramento_automatico, l.status_financeiro,
+                   l.valor_total, c.nome AS cliente_nome, ({situacao_sql}) AS status_efetivo
+            FROM locacoes l LEFT JOIN clientes c ON c.id = l.cliente_id {juncao}
             WHERE {where} ORDER BY l.data_evento DESC NULLS LAST, l.id DESC{corte}""",
         params,
     ).fetchall()
@@ -419,7 +423,7 @@ def linhas_inadimplencia(conn, hoje=None, avisos=None):
     Uma conta com vencimento que não existe (dado ruim de antes da validação) não derruba o relatório: fica de fora e
     é descrita em `avisos` (uma lista, quando quem chama passa uma)."""
     hoje = hoje or date.today().isoformat()
-    linhas, telefones = [], {}
+    linhas, telefones, cadastrados = [], {}, telefones_cadastrados(conn)
     for c in conn.execute(
         f"""SELECT cr.id, cr.cliente_id, cr.descricao, cr.valor, cr.valor_pago, cr.vencimento, cr.locacao_id,
                   cl.nome AS cliente, {numero_do_contrato_sql("l")} AS contrato
@@ -436,7 +440,7 @@ def linhas_inadimplencia(conn, hoje=None, avisos=None):
                 avisos.append(f'Conta a receber de {c["cliente"]} ({fmt_moeda(saldo)}), vencimento "{c["vencimento"]}"')
             continue
         if c["cliente_id"] not in telefones:
-            telefones[c["cliente_id"]] = telefones_do_cliente(conn, c["cliente_id"])
+            telefones[c["cliente_id"]] = telefones_do_cliente(conn, c["cliente_id"], cadastrados)
         linhas.append({
             "cliente_id": c["cliente_id"], "cliente": c["cliente"], "contrato_id": c["locacao_id"], "contrato": c["contrato"],
             "descricao": c["descricao"], "saldo": saldo, "vencimento": c["vencimento"],

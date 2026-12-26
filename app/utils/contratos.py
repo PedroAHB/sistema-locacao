@@ -5,11 +5,12 @@ devolvido), cronologia dos relatórios, saldo de equipamentos em campo, devoluç
 import json
 from datetime import date, datetime
 
+from app.database import lembrar
 from app.dinheiro import centavos, reais
 from app.validacao import TETO_FRETE_E_ACRESCIMO, TETO_VALOR
 from app.utils.apresentacao import fmt_data_hora, fmt_moeda
 from app.utils.guia_da_revisao import MOTIVO_ANO_DESTOA, MOTIVO_SEM_DATA, MOTIVO_SEM_NUMERO
-from app.utils.cobranca import _TIPOS_CONSUMO
+from app.utils.cobranca import _TIPOS_CONSUMO, linhas_do_contrato
 
 
 FINANCEIRO_MOTIVO_RESTRICAO = {
@@ -438,11 +439,30 @@ def sql_em_posse(alias="l"):
                       AND r.tipo IN ('devolucao_parcial','devolucao_total','troca_parcial','troca_total')), 0))"""
 
 
+# Quanto de UM item (linha `li` de locacao_itens) está com o cliente, a conta de calcular_saldo_locacao em SQL. O "?" é o relatório a ignorar (None = nenhum).
+SQL_EM_POSSE_DO_ITEM = """(li.quantidade + COALESCE((SELECT SUM(CASE WHEN r.tipo = 'remessa' THEN rm.quantidade
+        WHEN r.tipo IN ('devolucao_parcial','devolucao_total','troca_parcial','troca_total') THEN -rm.quantidade END)
+    FROM relatorio_movimentacoes rm JOIN relatorios_devolucao r ON r.id = rm.relatorio_id WHERE rm.locacao_item_id = li.id AND r.id IS NOT ?), 0))"""
+
+
 def sql_devolvido(alias="l"):
     """Expressão SQL: quantos equipamentos já foram devolvidos (devolução parcial ou total) no contrato."""
     return f"""COALESCE((SELECT SUM(rm.quantidade) FROM relatorio_movimentacoes rm
                          JOIN relatorios_devolucao r ON r.id = rm.relatorio_id
                          WHERE r.locacao_id={alias}.id AND r.tipo IN ('devolucao_parcial','devolucao_total')), 0)"""
+
+
+# As mesmas contas de sql_em_posse, sql_devolvido e sql_com_defeito, para TODOS os contratos de uma vez: um SELECT que lista o histórico inteiro as repetia contrato a contrato. Entra como
+# `WITH {SQL_SALDOS} SELECT ... FROM locacoes l LEFT JOIN saldos s ON s.locacao_id = l.id` e a situação sai de status_efetivo_sql("l", saldos="s").
+SQL_SALDOS = """contratados AS MATERIALIZED (SELECT locacao_id, SUM(quantidade) AS q FROM locacao_itens GROUP BY locacao_id),
+    movidos AS MATERIALIZED (SELECT r.locacao_id, 1 AS tem_relatorio, MAX(r.com_defeito = 1) AS com_defeito,
+            COALESCE(SUM(CASE WHEN r.tipo = 'remessa' THEN rm.quantidade END), 0) AS remessas,
+            COALESCE(SUM(CASE WHEN r.tipo IN ('devolucao_parcial','devolucao_total','troca_parcial','troca_total') THEN rm.quantidade END), 0) AS saidas,
+            COALESCE(SUM(CASE WHEN r.tipo IN ('devolucao_parcial','devolucao_total') THEN rm.quantidade END), 0) AS devolvidos
+        FROM relatorios_devolucao r LEFT JOIN relatorio_movimentacoes rm ON rm.relatorio_id = r.id GROUP BY r.locacao_id),
+    saldos AS MATERIALIZED (SELECT x.id AS locacao_id, COALESCE(c.q, 0) + COALESCE(m.remessas, 0) - COALESCE(m.saidas, 0) AS em_posse, COALESCE(m.devolvidos, 0) AS devolvidos,
+            COALESCE(m.com_defeito, 0) AS com_defeito, COALESCE(m.tem_relatorio, 0) AS tem_relatorio
+        FROM locacoes x LEFT JOIN contratados c ON c.locacao_id = x.id LEFT JOIN movidos m ON m.locacao_id = x.id WHERE x.origem = 'sistema')"""
 
 
 def sql_com_defeito(alias="l"):
@@ -451,7 +471,7 @@ def sql_com_defeito(alias="l"):
     return f"EXISTS (SELECT 1 FROM relatorios_devolucao rd_d WHERE rd_d.locacao_id = {alias}.id AND rd_d.com_defeito = 1)"
 
 
-def status_efetivo_sql(alias="l"):
+def status_efetivo_sql(alias="l", saldos=None):
     """A ÚNICA definição da situação de um contrato, em SQL — usada por todas as telas (lista de
     Locações, Dashboard, ficha do cliente e tela do contrato) e nunca reimplementada em outro lugar,
     para que todas mostrem sempre a mesma coisa. Valores:
@@ -472,10 +492,16 @@ def status_efetivo_sql(alias="l"):
 
     Regra de negócio: o prazo vencer NUNCA encerra o contrato. Para contratos criados no sistema, o que
     decide é o saldo real (relatórios); locações migradas da planilha não têm relatórios, então usam o
-    campo dedicado `equipamento_nao_devolvido`."""
-    em_posse = sql_em_posse(alias)
+    campo dedicado `equipamento_nao_devolvido`.
+
+    `saldos` é o apelido da tabela de SQL_SALDOS na consulta, quando ela está lá (listas do histórico inteiro): a definição é esta mesma, só as somas já vêm prontas."""
+    if saldos:
+        em_posse, devolvido, com_defeito, tem_relatorio = f"{saldos}.em_posse", f"{saldos}.devolvidos", f"{saldos}.com_defeito", f"{saldos}.tem_relatorio"
+    else:
+        em_posse, devolvido, com_defeito = sql_em_posse(alias), sql_devolvido(alias), sql_com_defeito(alias)
+        tem_relatorio = f"EXISTS (SELECT 1 FROM relatorios_devolucao rd WHERE rd.locacao_id = {alias}.id)"
     agora = "strftime('%Y-%m-%d %H:%M','now','localtime')"
-    tudo_voltou = f"(CASE WHEN {sql_com_defeito(alias)} THEN 'devolvido_danificado' ELSE 'encerrado' END)"       # contrato do sistema sem nada mais com o cliente
+    tudo_voltou = f"(CASE WHEN {com_defeito} THEN 'devolvido_danificado' ELSE 'encerrado' END)"       # contrato do sistema sem nada mais com o cliente
     return f"""CASE
         WHEN {alias}.situacao_manual = 'nao_aplicavel' THEN 'nao_aplicavel'
         WHEN {alias}.origem != 'sistema' THEN (
@@ -485,8 +511,8 @@ def status_efetivo_sql(alias="l"):
                  ELSE 'andamento' END)
         WHEN {alias}.status_operacional = 'encerrado' THEN
             (CASE WHEN {em_posse} > 0 THEN 'nao_devolvido' ELSE {tudo_voltou} END)
-        WHEN {sql_devolvido(alias)} > 0 AND {em_posse} > 0 THEN 'devolvido_parcial'
-        WHEN {em_posse} <= 0 AND EXISTS (SELECT 1 FROM relatorios_devolucao rd WHERE rd.locacao_id = {alias}.id)
+        WHEN {devolvido} > 0 AND {em_posse} > 0 THEN 'devolvido_parcial'
+        WHEN {em_posse} <= 0 AND {tem_relatorio}
             THEN {tudo_voltou}
         WHEN {alias}.data_devolucao_prevista < {agora} THEN 'pendente'
         ELSE 'andamento' END"""
@@ -511,9 +537,10 @@ def ids_dos_contratos_nao_devolvidos(conn):
     versao = conn.total_changes
     if memoria is not None and memoria.get("nao_devolvidos", (None,))[0] == versao:
         return list(memoria["nao_devolvidos"][1])
-    ids = [r["id"] for r in conn.execute(
-        f"SELECT l.id FROM locacoes l WHERE l.origem = 'sistema' AND l.status_operacional = 'encerrado' AND ({status_efetivo_sql('l')}) = 'nao_devolvido' ORDER BY l.id"
-    ).fetchall()]
+    ids = lembrar(conn, "nao_devolvidos", lambda: [r["id"] for r in conn.execute(
+        f"""WITH {SQL_SALDOS} SELECT l.id FROM locacoes l JOIN saldos s ON s.locacao_id = l.id
+            WHERE l.origem = 'sistema' AND l.status_operacional = 'encerrado' AND ({status_efetivo_sql('l', saldos='s')}) = 'nao_devolvido' ORDER BY l.id"""
+    ).fetchall()])
     if memoria is not None:
         memoria["nao_devolvidos"] = (versao, ids)
     return list(ids)
@@ -651,8 +678,9 @@ def calcular_saldo_locacao(conn, locacao_id, excluir_relatorio_id=None):
     `excluir_relatorio_id`, quando informado, ignora as movimentações desse
     relatório no cálculo — usado para mostrar/validar "o saldo como se este
     relatório não existisse", ao editar ou excluir um relatório já registrado."""
-    linhas = conn.execute(
-        """SELECT li.id AS item_id, li.equipamento_id, li.descricao_original, li.quantidade AS contratado_inicial,
+    linhas = linhas_do_contrato(
+        conn, "saldos" if excluir_relatorio_id is None else None,
+        """SELECT li.locacao_id, li.id AS item_id, li.equipamento_id, li.descricao_original, li.quantidade AS contratado_inicial,
                   e.nome AS equipamento_nome,
                   COALESCE(SUM(CASE WHEN r.tipo='remessa' THEN rm.quantidade END), 0) AS remessa_extra,
                   COALESCE(SUM(CASE WHEN r.tipo IN ('devolucao_parcial','devolucao_total') THEN rm.quantidade END), 0) AS devolvido,
@@ -662,11 +690,9 @@ def calcular_saldo_locacao(conn, locacao_id, excluir_relatorio_id=None):
            LEFT JOIN relatorio_movimentacoes rm ON rm.locacao_item_id = li.id
                   AND rm.relatorio_id IS NOT ?
            LEFT JOIN relatorios_devolucao r ON r.id = rm.relatorio_id
-           WHERE li.locacao_id = ?
+           WHERE {onde}
            GROUP BY li.id
-           ORDER BY li.id""",
-        (excluir_relatorio_id, locacao_id),
-    ).fetchall()
+           ORDER BY li.id""", "li.locacao_id", locacao_id, (excluir_relatorio_id,))
 
     itens = []
     total_em_posse = 0

@@ -87,7 +87,7 @@ def versao_do_pagamento(conn, tabela, ident):
 def versao_da_devolucao(conn, locacao_id):
     """O código da situação do pagamento a mais do contrato: quanto falta devolver e cada devolução já lançada."""
     saidas = [tuple(r) for r in conn.execute(
-        "SELECT id, valor FROM movimentacoes WHERE locacao_id=? AND tipo='saida' ORDER BY id", (locacao_id,)).fetchall()]
+        "SELECT id, valor FROM movimentacoes WHERE likelihood(locacao_id=?, 0.0001) AND tipo='saida' ORDER BY id", (locacao_id,)).fetchall()]
     return hashlib.sha1(repr((pago_a_mais_do_contrato(conn, locacao_id), devolvido_ao_cliente(conn, locacao_id), saidas)).encode("utf-8")).hexdigest()[:16]
 
 

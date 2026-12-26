@@ -35,7 +35,7 @@ from app.utils.cadastros import (
     _com_numero, _lista_em_texto, vinculos_do_equipamento, motivo_para_nao_excluir_equipamento, aviso_de_exclusao_do_equipamento,
     excluir_equipamento, _RE_TELEFONE_NOME, _RE_TELEFONE_DDD, _RE_EMAIL, validar_documento, LIMITE_INSCRICAO_IDENTIDADE,
     validar_inscricao_identidade, validar_cep, formatar_cep, formatar_documento, SO_NUMEROS_E_SINAIS, MINIMO_DE_DIGITOS, sem_pontuacao_sql, digitos_da_busca,
-    validar_email, partes_telefone, formatar_telefone, link_whatsapp, telefones_do_cliente,
+    validar_email, partes_telefone, formatar_telefone, link_whatsapp, telefones_do_cliente, telefones_cadastrados,
     salvar_telefone, linhas_dos_telefones, ultimos_digitos_do_telefone, digitos_verificadores_conferem,
 )  # noqa: F401
 from app.utils.cobranca import (
@@ -43,14 +43,14 @@ from app.utils.cobranca import (
     _para_datetime, dias_cobrados, _add_meses, _meses_e_sobra, valor_por_dias, snapshot_precos, _precos_gravados, _lotes_do_substituto,
     calcular_valores_devolucoes, recalcular_valores_devolucoes, valor_relatorio, valor_do_contrato_com,
     calcular_renovacao, dia_de_ancora_da_renovacao, novo_termino_da_renovacao, valor_da_renovacao,
-    contar_devolucoes_cobradas, movimentacao_que_leva_os_extras,
+    contar_devolucoes_cobradas, movimentacao_que_leva_os_extras, MINIMO_PARA_O_LOTE, contratos_em_lote, linhas_do_contrato,
 )  # noqa: F401
 from app.utils.contratos import (
     FINANCEIRO_MOTIVO_RESTRICAO, aplicar_restricao_por_financeiro, DESCONTO_ALTO_PERCENTUAL, validar_valores_do_contrato, PENDENCIA_DATA,
     LIMITE_QUANTIDADE_ACESSORIO, acessorios_do_contrato, acessorios_para_a_calculadora, ler_acessorios_do_formulario, gravar_acessorios, gravar_acessorios_da_remessa,
     PENDENCIA_CLIENTE, PENDENCIA_PREFIXO, EM_BRANCO, valor_do_original, detalhe_da_pendencia_da_locacao, validar_data_do_contrato_antigo,
     resolver_pendencia_da_locacao, atualizar_revisao_da_locacao, atualizar_revisao_do_cliente, atualizar_revisao_depois_de_resolver,
-    MOTIVO_MINIMO_EXCECAO, verificar_restricao_do_cliente, sql_em_posse, sql_devolvido, sql_com_defeito, status_efetivo_sql, status_do_contrato, TIPOS_RELATORIO, AJUDA_DOS_TIPOS_RELATORIO,
+    MOTIVO_MINIMO_EXCECAO, verificar_restricao_do_cliente, SQL_SALDOS, SQL_EM_POSSE_DO_ITEM, sql_em_posse, sql_devolvido, sql_com_defeito, status_efetivo_sql, status_do_contrato, TIPOS_RELATORIO, AJUDA_DOS_TIPOS_RELATORIO,
     violacoes_de_cronologia, validar_cronologia_dos_relatorios, calcular_saldo_locacao, contrato_totalmente_devolvido, rebaixar_total_sem_cobertura,
     sincronizar_encerramento, locacao_com_cliente, ids_dos_contratos_nao_devolvidos, quantos_nao_devolvidos_vencidos,
     resolver_pendencias_do_contrato, itens_abertos_sem_equipamento, gravar_data_do_contrato_migrado, gravar_numero_do_contrato_migrado, ligar_itens_ao_equipamento, marcar_pendencias_resolvidas,
@@ -66,7 +66,7 @@ from app.utils.estoque import (
     permanencias_da_unidade, dias_em_campo,
 )  # noqa: F401
 from app.utils.contas_do_contrato import (
-    STATUS_FINANCEIRO_MANUAIS, pagamento_registrado_no_contrato, excluir_locacao, recalcular_cobranca_do_contrato, valor_realizado_do_contrato,
+    DO_CONTRATO_NO_CAIXA, STATUS_FINANCEIRO_MANUAIS, pagamento_registrado_no_contrato, excluir_locacao, recalcular_cobranca_do_contrato, valor_realizado_do_contrato,
     calcular_financeiro_locacao, valor_pago_no_contrato, valor_disponivel_para_pagamento, composicao_valor_contrato, valor_exibicao_locacao, valores_de_exibicao, MINIMO_PARA_CALCULAR_EM_LOTE,
     parcelas_lancadas_a_mao, recusa_parcelas_acima_do_contrato, aviso_de_parcelas_acima_do_contrato, recalcular_valor_total_contrato,
     total_em_aberto, total_vencido, saldo_receber_por_cliente, acompanhar_vencimento, recebido_na_conta, valor_livre_do_contrato,

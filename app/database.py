@@ -147,6 +147,7 @@ class ConexaoDoSistema(sqlite3.Connection):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.memoria = {}
+        self.guardado = {}
 
     def close(self):
         """Fecha. A conexão que gravou passa antes o diário (-wal) para o arquivo do banco: era o que o SQLite fazia sozinho quando a última conexão fechava, e com a reserva
@@ -180,6 +181,19 @@ class ConexaoEmprestada:
         self.memoria = {}
         self.execute = real.execute            # direto, sem intermediário: é o que mais se chama
 
+    def lembrar(self, chave, conta):
+        """O resultado de `conta()`, guardado na conexão de verdade enquanto NINGUÉM grava no banco (ver lembrar, abaixo)."""
+        real = self._real
+        if real.in_transaction or real.total_changes != self._mudancas:       # este próprio pedido gravou: nada de guardar
+            return conta()
+        versao = real.execute("PRAGMA data_version").fetchone()[0]            # muda quando outra conexão grava; lida ANTES da conta: gravação no meio dela já invalida o que se guardou
+        if real.guardado.get("versao") != versao:
+            real.guardado = {"versao": versao}
+        guardado = real.guardado                # este dicionário, e não o que uma conta de dentro possa ter posto no lugar: o resultado fica na versão em que começou
+        if chave not in guardado:
+            guardado[chave] = conta()
+        return guardado[chave]
+
     def __getattr__(self, nome):               # o resto (commit, rollback, in_transaction, create_function...) é o da conexão de verdade
         real = self.__dict__.get("_real")
         return getattr(real, nome) if real is not None else _sem_conexao()
@@ -198,6 +212,14 @@ class ConexaoEmprestada:
         if self._geracao != _estado_da_reserva["geracao"]:      # a reserva foi esvaziada neste instante
             esvaziar_reserva()
         _ligar_vigia_da_reserva()
+
+
+def lembrar(conn, chave, conta):
+    """As contas que passam pelo histórico INTEIRO (o realizado de cada contrato, quem não devolveu, os mais alugados) só mudam quando alguém grava: numa conexão da reserva o resultado
+    fica guardado até a próxima gravação, de quem for (o SQLite avisa pelo data_version). Em qualquer outra conexão, e no pedido que grava, a conta é feita na hora, como sempre.
+    `chave` leva tudo de que a conta depende além do banco (o mês, por exemplo). Quem usa o resultado não pode alterá-lo."""
+    guardar = getattr(conn, "lembrar", None)
+    return guardar(chave, conta) if guardar else conta()
 
 
 def esvaziar_reserva():
@@ -665,6 +687,7 @@ def _valores_dos_contratos(conn):
         # traz o valor_total de contratos já existentes para o novo modelo (valor_original +
         # remessas + renovações), caso já tenham alguma remessa registrada de antes desta mudança
         from app.utils import recalcular_valor_total_contrato, recalcular_valores_devolucoes
+        from app.utils.cobranca import contratos_em_lote
         # versão 1 da regra de cobrança: os dias da devolução passaram a ser contados pela DATA, sem olhar
         # a hora. Versão 3: frete, acréscimo e desconto do contrato passaram a entrar junto com o 1º item do
         # contrato (na primeira devolução cobrada que o traz, Total ou Parcial), não só na Devolução total. A
@@ -679,8 +702,10 @@ def _valores_dos_contratos(conn):
         # segundos a cada abertura do sistema (8 s com 20 mil contratos). Sem Git (versão desconhecida) confere sempre, como antes.
         versao = _codigo_da_versao()
         if not (versao and _conferencia_dos_contratos_ja_feita(conn, versao)):
-            for row in conn.execute("SELECT id FROM locacoes WHERE origem='sistema'").fetchall():
-                recalcular_valor_total_contrato(conn, row["id"], registrar_atualizacao=False)
+            contratos = conn.execute("SELECT id FROM locacoes WHERE origem='sistema'").fetchall()
+            with contratos_em_lote(conn, len(contratos)):
+                for row in contratos:
+                    recalcular_valor_total_contrato(conn, row["id"], registrar_atualizacao=False)
             if versao and _table_exists(conn, "config"):
                 conn.execute("INSERT INTO config (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
                              (CHAVE_CONFERENCIA_DOS_CONTRATOS, versao))

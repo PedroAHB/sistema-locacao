@@ -60,6 +60,12 @@ def centavos(valor):
     return centavos_pelo_decimal(valor)
 
 
+def centavos_sql(coluna):
+    """centavos() dentro do SQL, para somar no banco sem trazer linha por linha. Vale para as colunas de dinheiro das tabelas, que guardam no máximo duas casas
+    (ver COLUNAS_DINHEIRO em app/database.py, conferidas a cada abertura)."""
+    return f"CAST(ROUND({coluna} * 100) AS INTEGER)"
+
+
 def reais(cent):
     """Inteiro em centavos -> valor em reais (com 2 casas)."""
     return cent / 100

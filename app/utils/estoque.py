@@ -2,21 +2,21 @@
 permanência de cada unidade.
 """
 
+import json
 import logging
 from datetime import date
 
 from app.utils.cobranca import _TIPOS_CONSUMO, equipamento_em_cortesia
-from app.utils.contratos import MOTIVO_MINIMO_EXCECAO, calcular_saldo_locacao, ids_dos_contratos_nao_devolvidos
+from app.utils.contratos import MOTIVO_MINIMO_EXCECAO, SQL_EM_POSSE_DO_ITEM, ids_dos_contratos_nao_devolvidos
 from app.utils.apresentacao import SEM_NUMERO, numero_do_contrato_sql, json_para_tela
 
 
 def calcular_uso_equipamentos(conn, excluir_locacao_id=None):
     """Quanto de cada equipamento do catálogo está de fato em posse de algum
     cliente agora — somado em TODOS os contratos do sistema ainda abertos, não só
-    1 contrato de cada vez (diferente de calcular_saldo_locacao). Reaproveita essa
-    mesma função (já testada) por contrato e soma em Python, em vez de escrever
-    uma consulta nova que juntasse todos de uma vez — evita o risco de "fan-out"
-    de JOIN (contar a mesma linha várias vezes) que existe nesse tipo de consulta.
+    1 contrato de cada vez (diferente de calcular_saldo_locacao). A conta de cada item
+    é a mesma (SQL_EM_POSSE_DO_ITEM), feita num SELECT só: o saldo de cada item sai de uma
+    subconsulta própria, sem juntar tabelas — não há como contar a mesma linha duas vezes.
     As peças de contrato marcado como "Não devolvido" também contam: elas não voltaram
     (decisão do dono em 12/10/2026), e o relatório "Equipamentos em campo" já as mostra.
 
@@ -27,16 +27,11 @@ def calcular_uso_equipamentos(conn, excluir_locacao_id=None):
     É o que torna o status do equipamento (disponível/alugado) e o indicador do
     Dashboard reais, em vez de um campo manual que nunca muda sozinho.
     Retorna {equipamento_id: quantidade_em_posse_agora}."""
-    uso = {}
     contratos = [c["id"] for c in conn.execute("SELECT id FROM locacoes WHERE origem='sistema' AND status_operacional='aberto'").fetchall()]
-    for contrato_id in contratos + ids_dos_contratos_nao_devolvidos(conn):
-        if excluir_locacao_id is not None and contrato_id == excluir_locacao_id:
-            continue
-        itens, _ = calcular_saldo_locacao(conn, contrato_id)
-        for item in itens:
-            if item["equipamento_id"] is not None and item["em_posse"]:
-                uso[item["equipamento_id"]] = uso.get(item["equipamento_id"], 0) + item["em_posse"]
-    return uso
+    contratos = set(contratos + ids_dos_contratos_nao_devolvidos(conn)) - {excluir_locacao_id}
+    return {r["equipamento_id"]: r["em_posse"] for r in conn.execute(
+        f"""SELECT li.equipamento_id, SUM({SQL_EM_POSSE_DO_ITEM}) AS em_posse FROM json_each(?) c JOIN locacao_itens li ON li.locacao_id = c.value
+            WHERE li.equipamento_id IS NOT NULL GROUP BY li.equipamento_id HAVING em_posse <> 0""", (None, json.dumps(sorted(contratos)))).fetchall()}
 
 
 def equip_json_com_uso(conn, equipamentos, excluir_locacao_id=None):
@@ -162,19 +157,14 @@ def mapa_patrimonios_em_posse(conn, excluir_locacao_id=None, excluir_relatorio_i
     por_locacao = {}
     abertos = [c["id"] for c in conn.execute("SELECT id FROM locacoes WHERE status_operacional = 'aberto' ORDER BY id").fetchall()]
     # o contrato "Não devolvido" também tem a unidade com o cliente (ver ids_dos_contratos_nao_devolvidos): vale o mais recente, como entre os abertos
-    for contrato_id in sorted(set(abertos) | set(ids_dos_contratos_nao_devolvidos(conn))):
-        if excluir_locacao_id is not None and contrato_id == excluir_locacao_id:
-            continue
-        itens, _ = calcular_saldo_locacao(conn, contrato_id, excluir_relatorio_id=excluir_relatorio_id)
-        com_saldo = {i["item_id"] for i in itens if i["em_posse"] > 0}
-        if not com_saldo:
-            continue
-        for linha in conn.execute(
-            "SELECT id, numero_controle FROM locacao_itens WHERE locacao_id = ? AND numero_controle IS NOT NULL AND numero_controle <> ''",
-            (contrato_id,),
-        ).fetchall():
-            if linha["id"] in com_saldo:
-                por_locacao[linha["numero_controle"]] = contrato_id
+    contratos = (set(abertos) | set(ids_dos_contratos_nao_devolvidos(conn))) - {excluir_locacao_id}
+    # o saldo de cada item é a conta de calcular_saldo_locacao, só dos itens com patrimônio e de todos os contratos de uma vez
+    for linha in conn.execute(
+        f"""SELECT li.locacao_id, li.numero_controle FROM json_each(?) c JOIN locacao_itens li ON li.locacao_id = c.value
+           WHERE li.numero_controle IS NOT NULL AND li.numero_controle <> ''
+             AND {SQL_EM_POSSE_DO_ITEM} > 0
+           ORDER BY li.locacao_id, li.id""", (json.dumps(sorted(contratos)), excluir_relatorio_id)).fetchall():
+        por_locacao[linha["numero_controle"]] = linha["locacao_id"]
     for troca in _unidades_trocadas_em_posse(conn, excluir_relatorio_id):
         if excluir_locacao_id is None or troca["locacao_id"] != excluir_locacao_id:
             por_locacao[troca["patrimonio"]] = troca["locacao_id"]

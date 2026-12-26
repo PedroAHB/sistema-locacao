@@ -4,6 +4,7 @@ gravado no contrato e valores de uma renovação.
 
 import calendar
 import json
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from fractions import Fraction
 from functools import lru_cache
@@ -108,9 +109,9 @@ def _meses_e_sobra(data_inicio, data_fim):
     cheio. Base de valor_por_dias para a faixa "mês", que ao contrário de semana/quinzena não é um
     número fixo de dias (28 a 31, dependendo do mês)."""
     inicio, fim = _para_datetime(data_inicio).date(), _para_datetime(data_fim).date()
-    meses = 0
-    while _add_meses(inicio, meses + 1) <= fim:
-        meses += 1
+    meses = max((fim.year - inicio.year) * 12 + fim.month - inicio.month, 0)
+    if meses and _add_meses(inicio, meses) > fim:
+        meses -= 1
     return meses, (fim - _add_meses(inicio, meses)).days
 
 
@@ -134,9 +135,14 @@ def valor_por_dias(precos, quantidade, dias, data_inicio=None, data_fim=None, re
     21/09 (31 dias corridos, porque agosto tem 31 dias) paga exatamente 1 mês, nunca "1 mês + 1
     dia" só porque aquele mês em especial teve mais dias. Sem as datas, cai no bloco fixo de 30
     dias (compatível com quem só tem a contagem de dias, não as datas)."""
-    dias = max(int(dias), 1)
-    meses_calendario = _meses_e_sobra(data_inicio, data_fim) if (data_inicio and data_fim) else None
-    melhor = None
+    resultado = _melhor_faixa(tuple(precos.items()), quantidade, max(int(dias), 1), _meses_e_sobra(data_inicio, data_fim) if (data_inicio and data_fim) else None)
+    return resultado if retornar_periodo else resultado[:2]
+
+
+@lru_cache(maxsize=65536, typed=True)     # a mesma máquina pelos mesmos dias volta a cada relatório e a cada tela, e a conta exata em frações é cara
+def _melhor_faixa(precos, quantidade, dias, meses_calendario):
+    """A conta de valor_por_dias: (valor, explicação, período). `precos` = os pares do dicionário de preços; `meses_calendario` = (meses, sobra) ou None."""
+    precos, melhor = dict(precos), None
     for periodo, tamanho in PERIODO_DIAS.items():
         preco_faixa = calcular_valor_item(precos, quantidade, periodo)  # a faixa cheia, já com a quantidade
         if not preco_faixa:
@@ -161,9 +167,8 @@ def valor_por_dias(precos, quantidade, dias, data_inicio=None, data_fim=None, re
     if melhor is None:
         # os quatro preços em 0 é cortesia de propósito (não falta preço): a explicação diz isso
         texto = "cortesia (equipamento sem cobrança)" if _quatro_precos_em_zero(precos) else "sem preço cadastrado"
-        return (0.0, texto, None) if retornar_periodo else (0.0, texto)
-    resultado = (arredondar(melhor[0]), melhor[1])
-    return resultado + (melhor[2],) if retornar_periodo else resultado
+        return 0.0, texto, None
+    return arredondar(melhor[0]), melhor[1], melhor[2]
 
 
 def snapshot_precos(equip):
@@ -172,12 +177,17 @@ def snapshot_precos(equip):
     return json.dumps({c: equip.get(c) for c in _CHAVES_PRECO})
 
 
+@lru_cache(maxsize=4096)
+def _precos_da_foto(precos_json):       # o mesmo texto volta em milhares de itens; quem recebe só lê
+    return json.loads(precos_json)
+
+
 def _precos_gravados(precos_json, item, periodo_combinado=None, valor_combinado=None):
     """Preços gravados no item/remessa. Sem foto dos preços (registros antigos), usa o catálogo
     de hoje — mas mantendo o preço combinado da faixa contratada, que está gravado no item."""
     if precos_json:
         try:
-            return json.loads(precos_json)
+            return _precos_da_foto(precos_json)
         except ValueError:
             pass
     precos = {c: item.get(c) for c in _CHAVES_PRECO}
@@ -246,18 +256,48 @@ def _lotes_do_substituto(substituto, item_original, consumidos, data_da_troca, p
     return lotes, saidas
 
 
+MINIMO_PARA_O_LOTE = 200       # abaixo disso, perguntar contrato a contrato sai mais barato que ler o histórico inteiro
+
+
+@contextmanager
+def contratos_em_lote(conn, quantos):
+    """Dentro do bloco, as linhas de que a cobrança e o saldo de cada contrato precisam (linhas_do_contrato) são lidas UMA vez para todos os contratos, e não uma vez por contrato: a conta
+    é a mesma, só as consultas é que não se repetem. Para quem vai percorrer muitos (`quantos`) SEM gravar itens nem relatórios no meio."""
+    memoria = getattr(conn, "memoria", None)
+    if memoria is None or quantos < MINIMO_PARA_O_LOTE or "lote" in memoria:
+        yield
+        return
+    memoria["lote"] = {}
+    try:
+        yield
+    finally:
+        del memoria["lote"]
+
+
+def linhas_do_contrato(conn, nome, sql, coluna, locacao_id, antes=()):
+    """As linhas de UM contrato: `sql` com `{onde}` no lugar do filtro pela `coluna` do contrato (e com locacao_id entre as colunas). Num contratos_em_lote elas saem da leitura única,
+    guardada com o `nome` (None = nunca, para a consulta que ignora um relatório). `antes` = os valores dos "?" que vêm antes do contrato."""
+    lote = getattr(conn, "memoria", {}).get("lote") if nome else None
+    if lote is None:
+        return conn.execute(sql.replace("{onde}", f"{coluna} = ?"), (*antes, locacao_id)).fetchall()
+    if nome not in lote:
+        por_contrato = lote[nome] = {}
+        for linha in conn.execute(sql.replace("{onde}", "1 = 1"), antes).fetchall():
+            por_contrato.setdefault(linha["locacao_id"], []).append(linha)
+    return lote[nome].get(locacao_id, [])
+
+
 def _carregar_itens(conn, locacao_id):
     """Os itens do contrato (com os preços do catálogo, para os registros antigos sem foto dos preços) e os preços gravados em cada um.
     Devolve (itens por id, preços originais por id)."""
     itens = {
         r["id"]: dict(r)
-        for r in conn.execute(
-            """SELECT li.id, li.equipamento_id, li.quantidade, li.periodo, li.valor_unitario, li.precos_json,
+        for r in linhas_do_contrato(
+            conn, "itens",
+            """SELECT li.locacao_id, li.id, li.equipamento_id, li.quantidade, li.periodo, li.valor_unitario, li.precos_json,
                       e.tipo_precificacao, e.preco_diaria, e.preco_semana, e.preco_quinzena, e.preco_mes
                FROM locacao_itens li LEFT JOIN equipamentos e ON e.id = li.equipamento_id
-               WHERE li.locacao_id=?""",
-        (locacao_id,),
-        ).fetchall()
+               WHERE {onde} ORDER BY li.id""", "li.locacao_id", locacao_id)
     }
     precos_originais = {
         iid: _precos_gravados(item["precos_json"], item, item["periodo"], item["valor_unitario"])
@@ -271,13 +311,12 @@ def _eventos_do_contrato(conn, locacao_id, extra, excluir_relatorio_id):
     na mesma hora, a entrega (remessa) vem antes da devolução."""
     eventos = [
         dict(r, chave=r["mov_id"])
-        for r in conn.execute(
-            """SELECT rm.id AS mov_id, rm.locacao_item_id AS item_id, rm.quantidade, rm.periodo, rm.precos_json,
+        for r in linhas_do_contrato(
+            conn, "eventos" if excluir_relatorio_id is None else None,
+            """SELECT r.locacao_id, rm.id AS mov_id, rm.locacao_item_id AS item_id, rm.quantidade, rm.periodo, rm.precos_json,
                       r.id AS relatorio_id, r.tipo, r.data_hora_devolucao AS data_hora
                FROM relatorio_movimentacoes rm JOIN relatorios_devolucao r ON r.id = rm.relatorio_id
-               WHERE r.locacao_id=? AND r.id IS NOT ?""",
-            (locacao_id, excluir_relatorio_id),
-        ).fetchall()
+               WHERE r.id IS NOT ? AND {onde}""", "r.locacao_id", locacao_id, (excluir_relatorio_id,))
     ]
     for i, mov in enumerate(extra["movimentos"] if extra else []):
         eventos.append({
@@ -293,11 +332,10 @@ def _eventos_do_contrato(conn, locacao_id, extra, excluir_relatorio_id):
 def _substitutos_da_troca(conn, locacao_id):
     """Os itens criados por uma Troca: (relatório da troca, item que saiu) -> os itens que entraram no lugar."""
     substitutos = {}
-    for s in conn.execute(
-        """SELECT id, equipamento_id, quantidade, troca_relatorio_id, troca_item_original_id FROM locacao_itens
-           WHERE locacao_id=? AND troca_relatorio_id IS NOT NULL AND troca_item_original_id IS NOT NULL ORDER BY id""",
-        (locacao_id,),
-    ).fetchall():
+    for s in linhas_do_contrato(
+        conn, "substitutos",
+        """SELECT locacao_id, id, equipamento_id, quantidade, troca_relatorio_id, troca_item_original_id FROM locacao_itens
+           WHERE {onde} AND troca_relatorio_id IS NOT NULL AND troca_item_original_id IS NOT NULL ORDER BY id""", "locacao_id", locacao_id):
         substitutos.setdefault((s["troca_relatorio_id"], s["troca_item_original_id"]), []).append(dict(s))
     return substitutos
 

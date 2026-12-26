@@ -4,7 +4,8 @@ como não devolvido e exclusão de contrato ou de conta a receber.
 
 from datetime import date, datetime
 
-from app.dinheiro import arredondar, centavos, excede, quitado, reais, somar
+from app.database import lembrar
+from app.dinheiro import arredondar, centavos, centavos_sql, excede, quitado, reais, somar
 from app.utils.apresentacao import FINANCEIRO_LABELS, fmt_moeda, numero_do_contrato
 from app.utils.cobranca import calcular_valores_devolucoes, recalcular_valores_devolucoes, valor_do_contrato_com, valor_relatorio, contar_devolucoes_cobradas, item_em_cortesia
 from app.utils.contratos import (
@@ -31,9 +32,14 @@ def lancar_entrada_no_caixa(conn, valor, data, descricao, forma_pagamento, respo
     )
 
 
+# Quase nenhuma linha do Caixa tem contrato (só a devolução ao cliente), e por isso as estatísticas do SQLite dizem que o índice não separa nada: ele lia o Caixa INTEIRO a cada
+# contrato. A dica (likelihood: "quase nenhuma linha passa") não muda o resultado, só faz ele usar o índice.
+DO_CONTRATO_NO_CAIXA = "likelihood({0}locacao_id = ?, 0.0001)"
+
+
 def devolvido_ao_cliente(conn, locacao_id):
     """O dinheiro que o contrato já devolveu ao cliente: as saídas do Caixa ligadas a ele (ver registrar_devolucao_ao_cliente)."""
-    return somar(r["valor"] for r in conn.execute("SELECT valor FROM movimentacoes WHERE locacao_id=? AND tipo='saida'", (locacao_id,)).fetchall())
+    return somar(r["valor"] for r in conn.execute(f"SELECT valor FROM movimentacoes WHERE {DO_CONTRATO_NO_CAIXA.format('')} AND tipo='saida'", (locacao_id,)).fetchall())
 
 
 def pagamento_registrado_no_contrato(conn, locacao_id):
@@ -203,11 +209,11 @@ def lancamentos_do_contrato(conn, locacao_id, limite=15):
     conferir se ele entrou antes de lançar de novo. O pagamento de um relatório traz a forma e quem pagou que foram informados nele (COR-05); se foi dividido ("parte em dinheiro,
     parte em PIX"), vira duas linhas: a fatia paga na outra forma e o resto na primeira — as duas somam o valor pago do relatório."""
     linhas = conn.execute(
-        """SELECT m.data AS data, 'entrada' AS tipo, m.valor AS valor, 'Financeiro' AS origem, m.forma_pagamento AS forma, m.responsavel AS quem, m.id AS ordem, 0 AS fatia
+        f"""SELECT m.data AS data, 'entrada' AS tipo, m.valor AS valor, 'Financeiro' AS origem, m.forma_pagamento AS forma, m.responsavel AS quem, m.id AS ordem, 0 AS fatia
            FROM movimentacoes m JOIN contas_receber c ON c.id = m.conta_receber_id WHERE c.locacao_id = ? AND m.tipo = 'entrada'
            UNION ALL
            SELECT m.data, 'saida', m.valor, 'Devolução ao cliente', m.forma_pagamento, m.responsavel, m.id, 0
-           FROM movimentacoes m WHERE m.locacao_id = ? AND m.tipo = 'saida'
+           FROM movimentacoes m WHERE {DO_CONTRATO_NO_CAIXA.format("m.")} AND m.tipo = 'saida'
            UNION ALL
            SELECT COALESCE(r.data_hora_devolucao, r.criado_em), 'entrada', ROUND(r.valor_pago - COALESCE(r.parte_outra_forma, 0), 2), 'No relatório ' || r.numero,
                   r.forma_pagamento, r.quem_pagou, -r.id, 0
@@ -224,18 +230,23 @@ def lancamentos_do_contrato(conn, locacao_id, limite=15):
 def contratos_com_pagamento_a_mais(conn):
     """Os contratos que têm pagamento a mais para devolver ao cliente (ver pago_a_mais_do_contrato), do maior valor para o menor: lista de
     {"id", "numero", "cliente", "valor"}. Uma consulta separa os candidatos — o pago (sem o que já voltou ao cliente) passa de tudo o que o contrato tem em conta a
-    receber, ou o contrato foi todo dividido em contas à mão e tem pago — e só neles a conta exata é refeita: contrato sem pagamento a mais custa só a consulta."""
+    receber, ou o contrato foi todo dividido em contas à mão e tem pago — e só neles a conta exata é refeita: contrato sem pagamento a mais custa só a consulta.
+    Cada soma é feita uma vez para todos os contratos (e não uma vez por contrato): o tempo cresce com o histórico, e não com o quadrado dele."""
     candidatos = conn.execute(
-        """SELECT l.id, l.numero_contrato, l.numero_original, l.numero_sistema, cl.nome AS cliente,
-                  COALESCE((SELECT SUM(r.valor_pago) FROM relatorios_devolucao r WHERE r.locacao_id = l.id), 0)
-                  + COALESCE((SELECT SUM(m.valor) FROM movimentacoes m JOIN contas_receber c ON c.id = m.conta_receber_id
-                              WHERE c.locacao_id = l.id AND m.tipo = 'entrada'), 0)
-                  - COALESCE((SELECT SUM(m.valor) FROM movimentacoes m WHERE m.locacao_id = l.id AND m.tipo = 'saida'), 0) AS pago,
-                  COALESCE((SELECT SUM(c.valor) FROM contas_receber c WHERE c.locacao_id = l.id AND c.status <> 'cancelado'), 0) AS em_contas,
-                  EXISTS (SELECT 1 FROM contas_receber c WHERE c.locacao_id = l.id AND c.automatica = 1 AND c.status <> 'cancelado' AND c.valor > 0) AS tem_conta_automatica
-           FROM locacoes l LEFT JOIN clientes cl ON cl.id = l.cliente_id
-           WHERE l.origem = 'sistema' AND l.status_financeiro NOT IN ('cortesia', 'nao_aplicavel')
-           AND (pago > em_contas + 0.004 OR (pago > 0.004 AND NOT tem_conta_automatica))"""
+        """WITH nos_relatorios AS MATERIALIZED (SELECT locacao_id, SUM(valor_pago) AS v FROM relatorios_devolucao GROUP BY locacao_id),
+                no_financeiro AS MATERIALIZED (SELECT c.locacao_id, SUM(m.valor) AS v FROM movimentacoes m JOIN contas_receber c ON c.id = m.conta_receber_id
+                                               WHERE m.tipo = 'entrada' AND c.locacao_id IS NOT NULL GROUP BY c.locacao_id),
+                devolvido AS MATERIALIZED (SELECT locacao_id, SUM(valor) AS v FROM movimentacoes WHERE tipo = 'saida' AND locacao_id IS NOT NULL GROUP BY locacao_id),
+                contas AS MATERIALIZED (SELECT locacao_id, SUM(valor) AS v, MAX(automatica = 1 AND valor > 0) AS tem_automatica
+                                        FROM contas_receber WHERE status <> 'cancelado' AND locacao_id IS NOT NULL GROUP BY locacao_id),
+                pagos AS MATERIALIZED (SELECT l.id, l.numero_contrato, l.numero_original, l.numero_sistema, l.cliente_id,
+                                              COALESCE(r.v, 0) + COALESCE(f.v, 0) - COALESCE(d.v, 0) AS pago
+                                       FROM locacoes l LEFT JOIN nos_relatorios r ON r.locacao_id = l.id LEFT JOIN no_financeiro f ON f.locacao_id = l.id
+                                       LEFT JOIN devolvido d ON d.locacao_id = l.id
+                                       WHERE l.origem = 'sistema' AND l.status_financeiro NOT IN ('cortesia', 'nao_aplicavel'))
+           SELECT p.id, p.numero_contrato, p.numero_original, p.numero_sistema, cl.nome AS cliente
+           FROM pagos p LEFT JOIN contas c ON c.locacao_id = p.id LEFT JOIN clientes cl ON cl.id = p.cliente_id
+           WHERE p.pago > 0.004 AND (p.pago > COALESCE(c.v, 0) + 0.004 OR NOT COALESCE(c.tem_automatica, 0))"""
     ).fetchall()
     achados = []
     for c in candidatos:
@@ -339,14 +350,13 @@ MINIMO_PARA_CALCULAR_EM_LOTE = 200       # abaixo disso, contrato a contrato sai
 
 def valores_de_exibicao(conn, locacoes):
     """{id: valor_exibicao_locacao(conn, locacao)} para uma lista de linhas de `locacoes` (com id, origem, status_operacional e valor_total). O mesmo valor, contrato a contrato,
-    só que sem a bateria de consultas de cada um: a lista inteira de contratos do sistema (uma tela de Dashboard, um relatório de cinco anos) levava segundos. Os relatórios e as
-    movimentações de TODOS os contratos vêm de uma vez, e o valor de cada contrato sai das mesmas funções (valor_relatorio e somar) — o saldo em posse, de quem tem Devolução total
-    sem estar encerrado (poucos), continua contrato a contrato."""
+    só que sem a bateria de consultas de cada um: a lista inteira de contratos do sistema (uma tela de Dashboard, um relatório de cinco anos) levava segundos. O realizado de TODOS os
+    contratos é somado de uma vez no banco (_realizado_dos_relatorios); o saldo em posse, de quem tem Devolução total sem estar encerrado (poucos), continua contrato a contrato."""
     locacoes = list(locacoes)
     sistema = [l for l in locacoes if l["origem"] == "sistema"]
     if len(sistema) < MINIMO_PARA_CALCULAR_EM_LOTE:
         return {l["id"]: valor_exibicao_locacao(conn, l) for l in locacoes}
-    com_total = {r[0] for r in conn.execute("SELECT DISTINCT locacao_id FROM relatorios_devolucao WHERE tipo='devolucao_total'").fetchall()}
+    com_total = lembrar(conn, "contratos_com_devolucao_total", lambda: {r[0] for r in conn.execute("SELECT DISTINCT locacao_id FROM relatorios_devolucao WHERE tipo='devolucao_total'").fetchall()})
     resolvidos = set()
     for l in sistema:
         if l["status_operacional"] == "encerrado":
@@ -355,23 +365,25 @@ def valores_de_exibicao(conn, locacoes):
             itens, _ = calcular_saldo_locacao(conn, l["id"])
             if not any(i["em_posse"] > 0 for i in itens):
                 resolvidos.add(l["id"])
-    movs_por_relatorio = {}
-    for m in conn.execute("SELECT relatorio_id, valor_calculado FROM relatorio_movimentacoes").fetchall():
-        movs_por_relatorio.setdefault(m["relatorio_id"], []).append(m)
-    valores_por_contrato = {}
-    for r in conn.execute("SELECT id, locacao_id, tipo, valor_manual FROM relatorios_devolucao").fetchall():
-        if r["locacao_id"] in resolvidos:
-            valores_por_contrato.setdefault(r["locacao_id"], []).append(valor_relatorio(r, movs_por_relatorio.get(r["id"], [])))
+    realizados = lembrar(conn, "realizado_dos_contratos", lambda: _realizado_dos_relatorios(conn))
     valores = {}
     for l in locacoes:
-        if l["origem"] == "sistema" and l["id"] in resolvidos:
-            realizado = somar(valores_por_contrato.get(l["id"], []))
+        if l["id"] in resolvidos:
+            centavos_do_contrato = realizados.get(l["id"], 0)
             if _encerrado_a_mao(l):         # "Não devolvido": o que não voltou também é cobrado (poucos contratos: a conta é feita um a um)
-                realizado = somar([realizado, cobranca_do_nao_devolvido(conn, l["id"])["total"]])
-            valores[l["id"]] = realizado
+                centavos_do_contrato += lembrar(conn, ("nao_devolvido", l["id"]), lambda: centavos(cobranca_do_nao_devolvido(conn, l["id"])["total"]))
+            valores[l["id"]] = reais(centavos_do_contrato)
         else:
             valores[l["id"]] = l["valor_total"]
     return valores
+
+
+def _realizado_dos_relatorios(conn):
+    """{contrato: centavos} do que os relatórios de cada contrato somam: a mesma conta de somar(valor_relatorio(...)), feita no banco para todos de uma vez."""
+    return dict(conn.execute(
+        f"""SELECT r.locacao_id, SUM(CASE WHEN r.tipo = 'remessa' THEN 0 WHEN r.valor_manual IS NOT NULL THEN {centavos_sql("r.valor_manual")} ELSE COALESCE(m.total, 0) END)
+            FROM relatorios_devolucao r LEFT JOIN (SELECT relatorio_id, SUM({centavos_sql("valor_calculado")}) AS total FROM relatorio_movimentacoes GROUP BY relatorio_id) m
+                 ON m.relatorio_id = r.id GROUP BY r.locacao_id""").fetchall())
 
 
 def _encerrado_a_mao(locacao):

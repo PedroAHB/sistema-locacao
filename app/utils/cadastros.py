@@ -407,13 +407,23 @@ def ultimos_digitos_do_telefone(texto):
     return numero[-8:] if len(numero) >= 8 else None
 
 
-def telefones_do_cliente(conn, cliente_id):
+def telefones_cadastrados(conn):
+    """{cliente: [telefone, ...]} de todos, na ordem do cadastro: para uma lista com muitos clientes não perguntar um por um (ver telefones_do_cliente)."""
+    todos = {}
+    for r in conn.execute("SELECT cliente_id, telefone FROM cliente_telefones ORDER BY id").fetchall():
+        todos.setdefault(r["cliente_id"], []).append(r["telefone"])
+    return todos
+
+
+def telefones_do_cliente(conn, cliente_id, cadastrados=None):
     """Telefones de um cliente, na ordem em que foram cadastrados: [{"texto", "whatsapp"}] — `whatsapp` é o
-    link wa.me quando o número é um celular com DDD (o mesmo link da ficha do cliente), senão None."""
+    link wa.me quando o número é um celular com DDD (o mesmo link da ficha do cliente), senão None. `cadastrados` = telefones_cadastrados(conn), quando quem chama vai perguntar por muitos."""
     telefones = []
-    for r in conn.execute("SELECT telefone FROM cliente_telefones WHERE cliente_id=? ORDER BY id", (cliente_id,)).fetchall():
-        chave, ddd, _local_fmt, _nota = partes_telefone(r["telefone"])
-        telefones.append({"texto": r["telefone"], "whatsapp": link_whatsapp(ddd, chave)})
+    textos = ([r["telefone"] for r in conn.execute("SELECT telefone FROM cliente_telefones WHERE cliente_id=? ORDER BY id", (cliente_id,)).fetchall()]
+              if cadastrados is None else cadastrados.get(cliente_id, ()))
+    for texto in textos:
+        chave, ddd, _local_fmt, _nota = partes_telefone(texto)
+        telefones.append({"texto": texto, "whatsapp": link_whatsapp(ddd, chave)})
     return telefones
 
 

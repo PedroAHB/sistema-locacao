@@ -131,7 +131,7 @@ def _contratos_com_valor_livre(conn):
         f"""SELECT l.id, {numero_do_contrato_sql("l", SEM_NUMERO)} AS numero, l.cliente_id, cl.nome AS cliente_nome,
                   l.status_financeiro, cr.valor AS conta_valor, cr.valor_pago AS conta_valor_pago
            FROM contas_receber cr JOIN locacoes l ON l.id = cr.locacao_id LEFT JOIN clientes cl ON cl.id = l.cliente_id
-           WHERE cr.automatica = 1 AND cr.status <> 'cancelado' ORDER BY l.id DESC"""
+           WHERE cr.automatica = 1 AND cr.status <> 'cancelado' AND cr.valor > cr.valor_pago ORDER BY l.id DESC"""
     ).fetchall():
         # a mesma conta de valor_livre_do_contrato (o que falta receber na conta automática), com a conta já lida aqui: sem uma consulta por contrato
         livre = reais(max(centavos(c["conta_valor"]) - centavos(c["conta_valor_pago"]), 0))
@@ -182,12 +182,12 @@ def index(
     receber = conn.execute(
         f"""SELECT cr.*, c.nome AS cliente_nome,
                    l.numero_contrato, l.numero_original, l.numero_sistema
-            FROM contas_receber cr
+            FROM (SELECT cr.id FROM contas_receber cr LEFT JOIN clientes c ON c.id = cr.cliente_id LEFT JOIN locacoes l ON l.id = cr.locacao_id
+                  WHERE {where_receber_sql} ORDER BY {order_receber} NULLS LAST, cr.id LIMIT ? OFFSET ?) pagina
+            JOIN contas_receber cr ON cr.id = pagina.id        -- primeiro escolhe a página, só pelos números das contas; as linhas inteiras são lidas só para ela
             LEFT JOIN clientes c ON c.id = cr.cliente_id
             LEFT JOIN locacoes l ON l.id = cr.locacao_id
-            WHERE {where_receber_sql}
-            ORDER BY {order_receber} NULLS LAST, cr.id
-            LIMIT ? OFFSET ?""",
+            ORDER BY {order_receber} NULLS LAST, cr.id""",
         [*params_receber, PAGE_SIZE, deslocamento],
     ).fetchall() if tab == "receber" else []
     pagar = conn.execute(

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request, Form, Depends
 from fastapi.responses import HTMLResponse
 
 from app.confirmacao import exigir_confirmacao
-from app.database import get_connection
+from app.database import ate_alguem_gravar, get_connection, lembrar
 from app.edicao_simultanea import (
     alterado_por_outra_pessoa, mudou_desde_a_tela, recusa_de_edicao_simultanea, recusa_de_pagamento_repetido, versao_do_pagamento, versao_do_registro,
 )
@@ -124,6 +124,7 @@ def _movimentacoes_do_caixa(conn, order_mov, limite, deslocamento, inicio=None, 
     return movimentacoes
 
 
+@ate_alguem_gravar
 def _contratos_com_valor_livre(conn):
     """Os contratos que ainda têm valor sem conta própria: o formulário de nova conta pode ligar a conta a um deles."""
     contratos_livres = []
@@ -176,7 +177,8 @@ def index(
     else:
         inicio_mov, fim_mov = intervalo_periodo(periodo_mov, periodo_inicio_mov, periodo_fim_mov)
         onde_mov, parametros_mov = _filtro_do_caixa(inicio_mov, fim_mov)
-        total_da_lista = conn.execute(f"SELECT COUNT(*) FROM v_fluxo_caixa WHERE {onde_mov}", parametros_mov).fetchone()[0]
+        total_da_lista = lembrar(conn, ("lancamentos_do_caixa", onde_mov, *parametros_mov),
+                                 lambda: conn.execute(f"SELECT COUNT(*) FROM v_fluxo_caixa WHERE {onde_mov}", parametros_mov).fetchone()[0])
     pagina = pagina_valida(pagina, total_da_lista, PAGE_SIZE)
     deslocamento = (pagina - 1) * PAGE_SIZE
     receber = conn.execute(

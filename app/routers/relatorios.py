@@ -1,14 +1,14 @@
 import csv
 import io
 import logging
-from datetime import date
+from datetime import date, datetime
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 
 from app import exportacao, relatorios_dados
-from app.database import get_connection
+from app.database import ate_alguem_gravar, get_connection, lembrar
 from app.dinheiro import centavos, reais, somar
 from app.faturamento import faturamento_por_equipamento, faturamento_por_mes
 from app.validacao import data_do_banco
@@ -161,6 +161,15 @@ COLUNAS_DOS_CLIENTES = [("Nome", "texto"), ("Tipo", "texto"), ("CPF/CNPJ", "text
                         ("Motivo da restrição", "texto"), ("Telefone(s)", "texto"), ("Último contrato", "data"), ("Contratos", "inteiro")]
 
 
+@ate_alguem_gravar
+def _clientes_do_relatorio(conn, onde):
+    return conn.execute(
+        f"""SELECT c.id, c.nome, c.apelido, c.nome_original, c.tipo_pessoa, c.cpf_cnpj, c.cidade, c.ativo, c.restricao, c.restricao_motivo,
+                  l.ultimo_contrato, COALESCE(l.n_locacoes, 0) n_locacoes
+           FROM clientes c LEFT JOIN (SELECT cliente_id, MAX(data_evento) ultimo_contrato, COUNT(*) n_locacoes FROM locacoes GROUP BY cliente_id) l ON l.cliente_id = c.id
+           WHERE {onde} ORDER BY c.nome""").fetchall()
+
+
 @router.get("/clientes")
 def clientes(request: Request, formato: str = "html", pagina: int = 1, situacao: str = "todos", restricao: str = "todos", busca: str = ""):
     situacao, restricao = _escolha(situacao, SITUACOES_DO_CLIENTE, "todos"), _escolha(restricao, RESTRICOES_DO_CLIENTE, "todos")
@@ -172,14 +181,8 @@ def clientes(request: Request, formato: str = "html", pagina: int = 1, situacao:
         onde.append("c.restricao = " + ("1" if restricao == "com" else "0"))
     onde = " AND ".join(onde)
     conn = get_connection()
-    rows = conn.execute(
-        f"""SELECT c.id, c.nome, c.apelido, c.nome_original, c.tipo_pessoa, c.cpf_cnpj, c.cidade, c.ativo, c.restricao, c.restricao_motivo,
-                  l.ultimo_contrato, COALESCE(l.n_locacoes, 0) n_locacoes
-           FROM clientes c LEFT JOIN (SELECT cliente_id, MAX(data_evento) ultimo_contrato, COUNT(*) n_locacoes FROM locacoes GROUP BY cliente_id) l ON l.cliente_id = c.id
-           WHERE {onde} ORDER BY c.nome""").fetchall()
-    telefones = {}
-    for t in conn.execute("SELECT cliente_id, telefone FROM cliente_telefones ORDER BY id").fetchall():
-        telefones.setdefault(t["cliente_id"], []).append(t["telefone"])
+    rows = _clientes_do_relatorio(conn, onde)
+    telefones = telefones_cadastrados(conn)
     conn.close()
     if busca:        # a busca olha todas as colunas (ver relatorios_dados.cliente_combina_com_a_busca); a lista é pequena (alguns milhares), então o filtro é feito aqui
         rows = [r for r in rows if relatorios_dados.cliente_combina_com_a_busca({**dict(r), "telefones": " / ".join(telefones.get(r["id"], []))}, busca)]
@@ -249,7 +252,19 @@ def linhas_locacoes_periodo(conn, inicio="", fim="", limite=None, deslocamento=0
     valor_exibicao_locacao). Assim a tela, o CSV e a lista sempre batem. Retorna [(data, cliente, número,
     situação, financeiro, valor)], com o valor ainda numérico (None nas locações antigas, sem valor).
     `limite` e `deslocamento` cortam uma página (a tela); sem `limite` vem tudo (o arquivo). `data_crua` devolve a data como está no banco (AAAA-MM-DD), para o Excel.
-    `cliente`, `situacao` e `pagamento` filtram (ver _filtro_dos_contratos)."""
+    `cliente`, `situacao` e `pagamento` filtram (ver _filtro_dos_contratos).
+    A última lista pedida fica guardada (só ela, que pode ter milhares de linhas) enquanto ninguém grava e o minuto não muda, porque a situação depende da hora: é a mesma lista a cada página
+    e no arquivo. Quem recebe só lê."""
+    ultima = lembrar(conn, "ultima_lista_de_contratos", dict)
+    pedido = (datetime.now().strftime("%Y-%m-%d %H:%M"), inicio, fim, limite, deslocamento, data_crua, cliente, situacao, pagamento)
+    if pedido not in ultima:
+        linhas = _ler_linhas_locacoes_periodo(conn, inicio, fim, limite, deslocamento, data_crua, cliente, situacao, pagamento)
+        ultima.clear()
+        ultima[pedido] = linhas
+    return ultima[pedido]
+
+
+def _ler_linhas_locacoes_periodo(conn, inicio, fim, limite, deslocamento, data_crua, cliente, situacao, pagamento):
     where, params = _filtro_dos_contratos(inicio, fim, cliente, situacao, pagamento)
     corte = ""
     if limite is not None:
@@ -359,6 +374,7 @@ SEM_EQUIPAMENTO = "(sem equipamento no catálogo)"
 MINIMO_PARA_LINHA_PROPRIA = 10      # uma descrição sem equipamento com tantas ocorrências (ou mais) ganha a própria linha; as raras somam em "Outros"
 
 
+@ate_alguem_gravar
 def itens_mais_alugados(conn):
     """O ranking de "Equipamentos mais alugados": [(nome, categoria, vezes)], do mais alugado para o menos. `vezes` é o número de CONTRATOS que levaram o equipamento: um contrato
     conta uma vez, mesmo que o equipamento esteja em mais de uma linha dele (remessa, troca do mesmo equipamento). Os itens migrados da planilha que

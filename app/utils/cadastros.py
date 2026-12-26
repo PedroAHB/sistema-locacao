@@ -5,6 +5,7 @@ repetido, telefones do cliente e a exclusão de um equipamento (com o que o impe
 import re
 import unicodedata
 
+from app.database import ate_alguem_gravar
 from app.utils.apresentacao import plural
 
 
@@ -407,6 +408,7 @@ def ultimos_digitos_do_telefone(texto):
     return numero[-8:] if len(numero) >= 8 else None
 
 
+@ate_alguem_gravar
 def telefones_cadastrados(conn):
     """{cliente: [telefone, ...]} de todos, na ordem do cadastro: para uma lista com muitos clientes não perguntar um por um (ver telefones_do_cliente)."""
     todos = {}

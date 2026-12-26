@@ -7,7 +7,7 @@ from app import agenda, queda_do_sistema
 
 from app import manutencao as manut
 from app.backup import backup_atrasado, backups_com_data_do_futuro, copia_externa_atrasada, ultima_copia_externa, ultimo_backup, AVISAR_BACKUP_VELHO_HORAS, DIAS_COPIA_EXTERNA
-from app.database import get_connection
+from app.database import ate_alguem_gravar, get_connection
 from app.validacao import dias_desde
 from app.utils import (
     base_ctx, endereco_rede_local, contar_equipamentos_disponiveis, status_efetivo_sql, total_em_aberto, total_vencido,
@@ -85,6 +85,7 @@ def _numeros_do_painel(conn):
     }
 
 
+@ate_alguem_gravar
 def _rankings_de_volume(conn):
     """Os equipamentos mais alugados e os clientes com mais contratos (os 6 primeiros de cada)."""
     top_equip = conn.execute(
@@ -149,6 +150,7 @@ def _pizza_previstos(conn, mes_inicio_iso, proximo_mes_inicio_iso):
     })
 
 
+@ate_alguem_gravar
 def _pizza_devolvidos(conn, mes_inicio_iso, proximo_mes_inicio_iso):
     """Card 3 — "Devolvidos em <mês>": DATA REAL do relatório de devolução total no mês (não o prazo
     previsto), separando os que voltaram no prazo dos que voltaram depois dele."""
@@ -171,6 +173,7 @@ def _pizza_devolvidos(conn, mes_inicio_iso, proximo_mes_inicio_iso):
     return pizza, (_fatias_pizza(pizza) if pizza else None), sum(i["valor"] for i in pizza)
 
 
+@ate_alguem_gravar
 def _pizza_equipamentos(conn, mes_inicio_iso, proximo_mes_inicio_iso):
     """Card 4 — "Peças em contratos iniciados em <mês>": mesmo critério do card 1 (data de início no
     mês), somando as peças, por equipamento
@@ -252,6 +255,7 @@ def _pendencias_do_painel(conn, hoje):
     return {"ultimas_pendencias": ultimas_pendencias, "contratos_pendentes_devolucao": contratos_pendentes_devolucao}
 
 
+@ate_alguem_gravar
 def _tendencia_mensal(conn, hoje):
     """Tendência de locações por mês (últimos 12) — por número de contratos, não por
     faturamento: praticamente todo o histórico é migrado da planilha e nunca teve
@@ -271,6 +275,7 @@ def _tendencia_mensal(conn, hoje):
     return {"tendencia_mensal": tendencia_mensal, "max_tendencia": max_tendencia}
 
 
+@ate_alguem_gravar
 def _top_faturamento(conn):
     """Ranking de faturamento por cliente — complementa "maior volume" (que ordena por
     quantidade de locações). Só contratos criados no sistema têm valor monetário

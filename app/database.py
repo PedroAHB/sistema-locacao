@@ -1,4 +1,5 @@
 import atexit
+import functools
 import contextvars
 import logging
 import os
@@ -164,6 +165,7 @@ class ConexaoDoSistema(sqlite3.Connection):
 # tempo de uma tela comum. Os pedidos que só leem agora emprestam uma conexão já aberta e a devolvem no close(). Quem grava continua com uma conexão nova, só dela.
 MAXIMO_NA_RESERVA = 4
 DESCANSO_DA_RESERVA_SEGUNDOS = 60      # sem pedido nenhum por este tempo, a reserva fecha tudo e o arquivo do banco fica livre, como antes
+MAXIMO_DE_CONTAS_GUARDADAS = 60
 _reserva = []                          # [(caminho do banco, conexão)]; append e pop de lista são atômicos
 _estado_da_reserva = {"geracao": 0, "ultimo_uso": 0.0, "vigia": None}
 
@@ -188,6 +190,8 @@ class ConexaoEmprestada:
             return conta()
         versao = real.execute("PRAGMA data_version").fetchone()[0]            # muda quando outra conexão grava; lida ANTES da conta: gravação no meio dela já invalida o que se guardou
         if real.guardado.get("versao") != versao:
+            real.guardado = {"versao": versao}
+        elif len(real.guardado) > MAXIMO_DE_CONTAS_GUARDADAS:                 # muitos filtros diferentes sem ninguém gravar: recomeça, para a memória não crescer sem fim
             real.guardado = {"versao": versao}
         guardado = real.guardado                # este dicionário, e não o que uma conta de dentro possa ter posto no lugar: o resultado fica na versão em que começou
         if chave not in guardado:
@@ -220,6 +224,14 @@ def lembrar(conn, chave, conta):
     `chave` leva tudo de que a conta depende além do banco (o mês, por exemplo). Quem usa o resultado não pode alterá-lo."""
     guardar = getattr(conn, "lembrar", None)
     return guardar(chave, conta) if guardar else conta()
+
+
+def ate_alguem_gravar(conta):
+    """Decorador: `conta(conn, ...)` passa a ser guardada por lembrar, uma resposta para cada conjunto de argumentos. Só para conta que depende do banco e dos argumentos, nunca da hora."""
+    @functools.wraps(conta)
+    def da_memoria(conn, *args, **kwargs):
+        return lembrar(conn, (conta.__module__, conta.__name__, args, tuple(sorted(kwargs.items()))), lambda: conta(conn, *args, **kwargs))
+    return da_memoria
 
 
 def esvaziar_reserva():

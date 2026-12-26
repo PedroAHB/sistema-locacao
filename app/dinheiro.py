@@ -43,20 +43,15 @@ def centavos(valor):
     """Valor em reais -> inteiro em centavos, com meio centavo subindo. None vale zero.
 
     Dois atalhos que dão exatamente o mesmo número que centavos_pelo_decimal, só sem a conta de Decimal (é a conta mais repetida do sistema: uma tela de relatório a faz
-    centenas de milhares de vezes): o inteiro, e o float cuja forma mais curta (repr) já tem no máximo duas casas e não usa notação científica — aí os centavos são os próprios
-    dígitos. O que tem mais casas (0,30000000000000004), vem como texto, Decimal, Fraction ou não é número continua pela conta de Decimal, que sabe arredondar."""
+    centenas de milhares de vezes): o inteiro, e o float que já tem no máximo duas casas — o que, dividido de volta por 100, dá exatamente ele mesmo. O que tem mais casas (0,30000000000000004), vem como texto, Decimal, Fraction ou não é número continua pela conta de Decimal, que sabe arredondar."""
     tipo = type(valor)
     if tipo is int and -10**15 < valor < 10**15:       # fora disso a conta de Decimal (28 dígitos) recusa, e continua recusando
         return valor * 100
     if tipo is float:
-        texto = repr(valor)
-        negativo = texto[0] == "-"
-        if negativo:
-            texto = texto[1:]
-        inteira, ponto, fracao = texto.partition(".")
-        if ponto and len(fracao) <= 2 and inteira.isdecimal() and fracao.isdecimal():
-            c = int(inteira) * 100 + int(fracao.ljust(2, "0"))
-            return -c if negativo else c
+        if -10**12 < valor < 10**12:                    # até aqui cada valor de duas casas tem o seu próprio float; nan e infinito não passam
+            c = round(valor * 100)
+            if c / 100 == valor:
+                return c
     return centavos_pelo_decimal(valor)
 
 
@@ -76,7 +71,7 @@ def arredondar(valor):
 
 
 def somar(valores):
-    return reais(sum(centavos(v) for v in valores))
+    return reais(sum(map(centavos, valores)))
 
 
 def multiplicar(*fatores):

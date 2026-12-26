@@ -4,7 +4,7 @@ como não devolvido e exclusão de contrato ou de conta a receber.
 
 from datetime import date, datetime
 
-from app.database import lembrar
+from app.database import ate_alguem_gravar, lembrar
 from app.dinheiro import arredondar, centavos, centavos_sql, excede, quitado, reais, somar
 from app.utils.apresentacao import FINANCEIRO_LABELS, fmt_moeda, numero_do_contrato
 from app.utils.cobranca import calcular_valores_devolucoes, recalcular_valores_devolucoes, valor_do_contrato_com, valor_relatorio, contar_devolucoes_cobradas, item_em_cortesia
@@ -227,6 +227,7 @@ def lancamentos_do_contrato(conn, locacao_id, limite=15):
     return [{k: l[k] for k in ("data", "tipo", "valor", "origem", "forma", "quem")} for l in linhas]
 
 
+@ate_alguem_gravar
 def contratos_com_pagamento_a_mais(conn):
     """Os contratos que têm pagamento a mais para devolver ao cliente (ver pago_a_mais_do_contrato), do maior valor para o menor: lista de
     {"id", "numero", "cliente", "valor"}. Uma consulta separa os candidatos — o pago (sem o que já voltou ao cliente) passa de tudo o que o contrato tem em conta a
@@ -480,6 +481,7 @@ def recalcular_valor_total_contrato(conn, locacao_id, registrar_atualizacao=True
     sincronizar_conta_receber_contrato(conn, locacao_id)
 
 
+@ate_alguem_gravar
 def total_em_aberto(conn, tipo):
     """O que ainda falta receber ('receber') ou pagar ('pagar'): a soma do SALDO (valor menos o já pago)
     das contas em aberto ou parciais. É a única conta usada pelo Dashboard, pelo Financeiro e pelo
@@ -503,6 +505,7 @@ def total_vencido(conn, tipo="receber", hoje=None):
     return reais(sum(saldos)), sum(1 for s in saldos if s > 0)
 
 
+@ate_alguem_gravar
 def saldo_receber_por_cliente(conn):
     """{cliente_id: saldo a receber} — mesma conta de total_em_aberto, agrupada por cliente."""
     saldos = {}

@@ -2,15 +2,17 @@
 
 Cada função só LÊ o banco (nunca grava) e devolve listas de dicts com os valores crus; quem monta a tela, o CSV, o Excel e o PDF é app/routers/relatorios.py e relatorios_operacao.py.
 Contratos migrados da planilha ("antigos") não têm valor nem controle de peça por peça: ficam em seções à parte, sem total em R$. Dinheiro sempre em centavos (app/dinheiro.py)."""
+import json
 import re
 import unicodedata
 from datetime import date, datetime
 
+from app.database import ate_alguem_gravar
 from app.dinheiro import centavos, reais, somar
 from app.utils import calcular_saldo_locacao, calcular_valores_devolucoes, fmt_moeda, numero_do_contrato_sql, status_efetivo_sql, telefones_do_cliente
 from app.utils.cadastros import telefones_cadastrados
 from app.utils.cobranca import contratos_em_lote
-from app.utils.contratos import SQL_SALDOS
+from app.utils.contratos import ids_dos_contratos_nao_devolvidos
 from app.validacao import data_do_banco, dias_desde
 
 SITUACOES_DE_PAGAMENTO_EM_ABERTO = ("nao_recebido", "pendente", "parcial")      # os que contam como "contrato antigo com pagamento em aberto"
@@ -83,6 +85,7 @@ def cliente_combina_com_a_busca(c, busca):
 
 
 # ------------------------------------------------------------------------------------------------------------------ contratos antigos
+@ate_alguem_gravar
 def contratos_antigos_em_aberto(conn):
     """Contratos migrados da planilha com o pagamento "Não recebido", "Pendente" ou "Parcial", os mais recentes primeiro. Eles não têm valor registrado: a lista mostra quem e quando, não
     quanto. Lista de dicts: cliente_id, cliente, contrato_id, contrato, data, status, telefones."""
@@ -97,6 +100,7 @@ def contratos_antigos_em_aberto(conn):
     return linhas
 
 
+@ate_alguem_gravar
 def contratos_antigos_nao_devolvidos(conn, cliente_id=None):
     """Contratos migrados marcados como "equipamento não devolvido" (ficaram com o cliente e a planilha nunca registrou a volta), os mais recentes primeiro. Lista de dicts: cliente_id, cliente,
     contrato_id, contrato, data, itens (texto: "2x Cavalete; 1x Roçadeira"), telefones. Com `cliente_id`, só os desse cliente (a ficha dele)."""
@@ -119,11 +123,10 @@ def contratos_antigos_nao_devolvidos(conn, cliente_id=None):
 def _contratos_com_equipamento_fora(conn, situacoes, agora=None, cliente_id=None):
     """Os contratos do sistema em uma das `situacoes` (a definição única de situação, status_efetivo_sql), com o cliente. Com `agora` ('AAAA-MM-DD HH:MM'), só os de prazo já vencido.
     Com `cliente_id`, só os desse cliente."""
-    # de um cliente só, a situação é calculada em cada contrato dele; do histórico inteiro, as somas de todos saem de uma vez (SQL_SALDOS)
-    saldos, juncao, situacao_sql = ((f"WITH {SQL_SALDOS}", "JOIN saldos s ON s.locacao_id = l.id", status_efetivo_sql("l", saldos="s")) if cliente_id is None
-                                    else ("", "", status_efetivo_sql("l")))
-    where = f"l.origem = 'sistema' AND ({situacao_sql}) IN ({','.join('?' * len(situacoes))})"
-    params = list(situacoes)
+    # um contrato encerrado só pode ter equipamento fora se está em "Não devolvido" (a lista já é conhecida) ou "Não aplicável": a situação, que é a conta cara, nem é calculada nos outros
+    where = f"""l.origem = 'sistema' AND (l.status_operacional <> 'encerrado' OR l.situacao_manual = 'nao_aplicavel' OR l.id IN (SELECT value FROM json_each(?)))
+                AND ({status_efetivo_sql('l')}) IN ({','.join('?' * len(situacoes))})"""
+    params = [json.dumps(ids_dos_contratos_nao_devolvidos(conn)), *situacoes]
     if agora:
         where += " AND l.data_devolucao_prevista < ?"
         params.append(agora)
@@ -131,9 +134,9 @@ def _contratos_com_equipamento_fora(conn, situacoes, agora=None, cliente_id=None
         where += " AND l.cliente_id = ?"
         params.append(cliente_id)
     return conn.execute(
-        f"""{saldos} SELECT l.id, l.cliente_id, l.data_hora_inicio, l.data_devolucao_prevista, cl.nome AS cliente, {numero_do_contrato_sql("l")} AS contrato,
-                   ({situacao_sql}) AS situacao
-            FROM locacoes l {juncao} LEFT JOIN clientes cl ON cl.id = l.cliente_id WHERE {where} ORDER BY l.id""", params).fetchall()
+        f"""SELECT l.id, l.cliente_id, l.data_hora_inicio, l.data_devolucao_prevista, cl.nome AS cliente, {numero_do_contrato_sql("l")} AS contrato,
+                   ({status_efetivo_sql("l")}) AS situacao
+            FROM locacoes l LEFT JOIN clientes cl ON cl.id = l.cliente_id WHERE {where} ORDER BY l.id""", params).fetchall()
 
 
 def _saida_das_pecas(lotes, inicio_do_contrato):
@@ -236,7 +239,7 @@ def vendas_de_acessorios(conn, inicio="", fim=""):
             LEFT JOIN equipamentos e ON e.id = la.equipamento_id
             LEFT JOIN relatorios_devolucao r ON r.id = la.relatorio_id
             WHERE {' AND '.join(where)} ORDER BY data DESC, la.id DESC""", params).fetchall()
-    with contratos_em_lote(conn, len(linhas)):
+    with contratos_em_lote(conn, len(linhas), com_o_contrato=True):
         cobrancas = ["Sem cobrança" if r["status_financeiro"] in ("cortesia", "nao_aplicavel") else "Cobrado" if ja_cobrado(r["locacao_id"]) else "A cobrar" for r in linhas]
     for r, cobranca in zip(linhas, cobrancas):
         vendas.append({"data": r["data"], "cliente_id": r["cliente_id"], "cliente": r["cliente"] or "—", "locacao_id": r["locacao_id"], "contrato": r["contrato"] or "—",

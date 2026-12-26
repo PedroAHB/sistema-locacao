@@ -260,14 +260,15 @@ MINIMO_PARA_O_LOTE = 200       # abaixo disso, perguntar contrato a contrato sai
 
 
 @contextmanager
-def contratos_em_lote(conn, quantos):
+def contratos_em_lote(conn, quantos, com_o_contrato=False):
     """Dentro do bloco, as linhas de que a cobrança e o saldo de cada contrato precisam (linhas_do_contrato) são lidas UMA vez para todos os contratos, e não uma vez por contrato: a conta
-    é a mesma, só as consultas é que não se repetem. Para quem vai percorrer muitos (`quantos`) SEM gravar itens nem relatórios no meio."""
+    é a mesma, só as consultas é que não se repetem. Para quem vai percorrer muitos (`quantos`) SEM gravar itens nem relatórios no meio;
+    `com_o_contrato=True` guarda também a linha do contrato em si (quem não grava nada nela)."""
     memoria = getattr(conn, "memoria", None)
     if memoria is None or quantos < MINIMO_PARA_O_LOTE or "lote" in memoria:
         yield
         return
-    memoria["lote"] = {}
+    memoria["lote"] = {"com_o_contrato": com_o_contrato}
     try:
         yield
     finally:
@@ -563,8 +564,11 @@ def calcular_valores_devolucoes(conn, locacao_id, extra=None, excluir_relatorio_
     "precos_originais": {id_do_item: preços gravados},
     "nao_devolvido": {"total", "por_item", "extras", "basicos", "acessorios", "data"} — o que o equipamento que NÃO voltou custa, quando o contrato foi marcado como "Não devolvido"
     (cobrado pelos dias até a marcação, mais o frete, acréscimo, desconto e acessórios se nenhuma devolução cobrada os levou); zerado nos demais contratos}."""
-    contrato = conn.execute("SELECT data_hora_inicio, frete, desconto, acrescimo, acessorios, origem, status_operacional, encerramento_automatico, data_devolucao_real "
-                            "FROM locacoes WHERE id=?", (locacao_id,)).fetchone()
+    com_o_contrato = getattr(conn, "memoria", {}).get("lote", {}).get("com_o_contrato")
+    contrato = next(iter(linhas_do_contrato(
+        conn, "contrato" if com_o_contrato else None,
+        """SELECT id AS locacao_id, data_hora_inicio, frete, desconto, acrescimo, acessorios, origem, status_operacional, encerramento_automatico, data_devolucao_real
+           FROM locacoes WHERE {onde}""", "id", locacao_id)), None)
     inicio_contrato = contrato["data_hora_inicio"] if contrato else None
     # frete + acréscimo − desconto + acessórios (preço único, ficam com o cliente): entram uma única vez, numa única movimentação (nunca por
     # item, e nunca duas vezes) — qual, ver _chave_que_leva_os_extras

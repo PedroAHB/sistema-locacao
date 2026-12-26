@@ -16,6 +16,7 @@ quem mexeu, o que mudou e o motivo. Valor e data seguem as mesmas regras do pass
 
 Cada função recebe a conexão, não grava commit (quem chama faz commit ou rollback) e devolve (mensagem de erro, info).
 """
+from app.database import ate_alguem_gravar
 from app.dinheiro import arredondar, centavos, quitado, reais, somar
 from app.utils import (
     _contrato_aceita_conta, fmt_moeda, numero_do_contrato_sql, pago_a_mais_do_contrato, sincronizar_conta_receber_contrato, valor_disponivel_para_pagamento,
@@ -30,6 +31,7 @@ _CONTAS = {
 }
 
 
+@ate_alguem_gravar
 def resumo_do_caixa(conn, inicio=None, fim=None):
     """Entradas, saídas e saldo do caixa (a view v_fluxo_caixa: lançamentos e pagamentos dos relatórios de contrato), em reais, centavo por centavo: {"entradas", "saidas", "saldo"}. Com `inicio` e/ou
     `fim` ('AAAA-MM-DD', os dois dias entram), só o que caiu nesse período; sem nenhum, desde o começo. Só o DIA do lançamento conta (um pagamento de conta guarda a hora junto: o último dia

@@ -6,6 +6,7 @@ que elas foram lançadas (um contrato de agosto devolvido em setembro entra em s
 ou "não aplicável" não têm nada a cobrar e ficam de fora. Contratos migrados da planilha não têm valor.
 
 Tudo é calculado na hora, em centavos (app/dinheiro.py); nada é guardado."""
+from app.database import ate_alguem_gravar
 from app.dinheiro import centavos, centavos_sql, reais, somar
 from app.utils import TIPOS_COBRADOS, calcular_valores_devolucoes, cobranca_do_nao_devolvido, fmt_moeda, movimentacao_que_leva_os_extras, valor_relatorio
 from app.utils.cobranca import contratos_em_lote, linhas_do_contrato
@@ -208,7 +209,7 @@ def _devolucoes_cobradas(conn, inicio="", fim="", com_extras=True):
     ).fetchall():
         movs_por_relatorio.setdefault(m["relatorio_id"], []).append(dict(m))
     resultado, cache = [], {}
-    with contratos_em_lote(conn, len(relatorios)):
+    with contratos_em_lote(conn, len(relatorios), com_o_contrato=True):
         for r in relatorios:
             movs = movs_por_relatorio.get(r["id"], [])
             valor = valor_relatorio(r, movs)
@@ -226,19 +227,24 @@ def faturamento_por_mes(conn, inicio="", fim="", avisos=None):
     Uma linha com data que não existe (dado ruim gravado antes de o Financeiro validar datas) não entra na conta e
     não derruba a tela: ela é descrita em `avisos` (uma lista, quando quem chama passa uma), como
     "Caixa: Aluguel (R$ 500,00), data "lixo"", para a tela mostrar "lançamento com data inválida"."""
-    meses = {}
+    linhas, ignorados = _faturamento_por_mes(conn, inicio, fim)
+    if avisos is not None:
+        avisos.extend(ignorados)
+    return [dict(l) for l in linhas]
+
+
+@ate_alguem_gravar
+def _faturamento_por_mes(conn, inicio, fim):
+    """A conta de faturamento_por_mes: (linhas, avisos)."""
+    meses, avisos = {}, []
 
     def _mes(chave):
         return meses.setdefault(chave, {"mes": chave, "devolucoes": 0, "contratos": set(), "faturado": [], "recebido": []})
 
-    def _ignorar(texto):
-        if avisos is not None:
-            avisos.append(texto)
-
     for d in _devolucoes_cobradas(conn, inicio, fim, com_extras=False):
         chave = _mes_da_data(d["data"])
         if not chave:
-            _ignorar(f'Relatório {d["numero"] or "#" + str(d["relatorio_id"])} (devolução de {fmt_moeda(d["valor"])}), '
+            avisos.append(f'Relatório {d["numero"] or "#" + str(d["relatorio_id"])} (devolução de {fmt_moeda(d["valor"])}), '
                      f'data "{d["data"] or "em branco"}"')
             continue
         m = _mes(chave)
@@ -258,7 +264,7 @@ def faturamento_por_mes(conn, inicio="", fim="", avisos=None):
     ).fetchall():
         chave = _mes_da_data(e["data"])
         if not chave:
-            _ignorar(f'Caixa: {e["descricao"] or "lançamento sem descrição"} (entrada de {fmt_moeda(e["valor"])}), '
+            avisos.append(f'Caixa: {e["descricao"] or "lançamento sem descrição"} (entrada de {fmt_moeda(e["valor"])}), '
                      f'data "{e["data"] or "em branco"}"')
             continue
         _mes(chave)["recebido"].append(e["valor"])
@@ -266,13 +272,14 @@ def faturamento_por_mes(conn, inicio="", fim="", avisos=None):
         {"mes": k, "rotulo": rotulo_do_mes(k), "devolucoes": m["devolucoes"], "contratos": len(m["contratos"]),
          "faturado": somar(m["faturado"]), "recebido": somar(m["recebido"])}
         for k, m in sorted(meses.items(), reverse=True)
-    ]
+    ], avisos
 
 
 def _linha_do_faturamento(tipo, equipamento_id, nome, categoria, contratos, pecas, valores):
     return {"tipo": tipo, "equipamento_id": equipamento_id, "nome": nome, "categoria": categoria, "contratos": len(contratos), "pecas": pecas, "faturado": somar(valores)}
 
 
+@ate_alguem_gravar
 def faturamento_por_equipamento(conn, inicio="", fim=""):
     """O que cada equipamento rendeu nas devoluções da janela, com o valor SÓ dele (o da diária ou do pacote, pelos dias reais): em quantos contratos, quantas peças devolvidas e quanto foi
     cobrado. O que o contrato soma por cima não pertence a nenhuma máquina e vem em linhas separadas, no fim: cada acessório (categoria "Acessórios"), "Frete, acréscimos e descontos dos

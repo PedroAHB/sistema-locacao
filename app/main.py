@@ -16,6 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.datastructures import MutableHeaders
 
 from app import manutencao as manutencao_mod
 from app.auth import COOKIE_SESSAO, usuario_da_sessao
@@ -113,19 +114,6 @@ def _responder_problema_do_banco(request, exc, problema):
     return _voltar_com_mensagem(request, problema.curto)
 
 
-@app.middleware("http")
-async def no_cache_static(request: Request, call_next):
-    """Sem isso, o navegador guarda CSS/JS/imagens em cache por tempo indefinido
-    (o servidor não manda Cache-Control) e quem já usou o sistema antes pode não ver
-    uma atualização visual até fechar e abrir o navegador de novo. 'no-cache' não
-    desliga o cache — só obriga o navegador a confirmar com o servidor a cada vez
-    (rápido, response 304 se nada mudou) antes de reusar o que já tem guardado."""
-    response = await call_next(request)
-    if request.url.path.startswith("/static/"):
-        response.headers["Cache-Control"] = "no-cache"
-    return response
-
-
 _CAMINHOS_SEM_LOGIN = ("/static/", "/favicon.ico")
 _SEM_REGISTRO_DE_ACESSO = ("/static/", "/favicon.ico", "/saude")      # arquivos e o vigia do sistema não entram no registro
 METODOS_QUE_GRAVAM = ("POST", "PUT", "PATCH", "DELETE")
@@ -134,19 +122,19 @@ _LIMITE_DO_CORPO_PARA_CODIGO = 1_000_000
 
 
 async def _codigo_de_envio(request):
-    """Código único do formulário enviado (campo oculto "envio_id"), ou None: só formulário comum (não o de arquivo), de tamanho normal e
-    com um código de formato válido. O corpo lido aqui continua disponível para a rota."""
+    """(código, corpo): o código único do formulário enviado (campo oculto "envio_id"), ou None: só formulário comum (não o de arquivo), de tamanho normal e
+    com um código de formato válido; e o corpo lido aqui (None se não foi preciso ler), que a rota recebe de volta (ver _devolver_o_corpo)."""
     if request.method != "POST" or not request.headers.get("content-type", "").startswith("application/x-www-form-urlencoded"):
-        return None
+        return None, None
     try:
         if int(request.headers.get("content-length") or 0) > _LIMITE_DO_CORPO_PARA_CODIGO:
-            return None
+            return None, None
     except ValueError:
-        return None
+        return None, None
     corpo = await request.body()
     codigos = parse_qs(corpo.decode("utf-8", "ignore")).get("envio_id")
     codigo = (codigos[-1] if codigos else "").strip()
-    return codigo if _CODIGO_DE_ENVIO.match(codigo) else None
+    return (codigo if _CODIGO_DE_ENVIO.match(codigo) else None), corpo
 
 
 def _recusar_pedido_de_outro_site(request):
@@ -173,18 +161,101 @@ def _recusar_acesso_de_fora_da_rede(request):
         status_code=403)
 
 
-@app.middleware("http")
-async def exigir_login(request: Request, call_next):
-    """Todas as telas exigem estar logado, exceto a própria tela de login e os
-    arquivos estáticos (CSS/logo). Sem isso, qualquer pessoa na rede local
-    conseguiria ver/editar/apagar todos os dados sem senha nenhuma."""
+def _devolver_o_corpo(corpo, receive):
+    """Um `receive` que entrega de novo o corpo do formulário já lido por _codigo_de_envio, para a rota o ler como se fosse a primeira vez."""
+    entregue = False
+
+    async def receber():
+        nonlocal entregue
+        if not entregue:
+            entregue = True
+            return {"type": "http.request", "body": corpo, "more_body": False}
+        return await receive()
+
+    return receber
+
+
+class PorteiroDoSistema:
+    """O que vale para TODO pedido, numa passada só (antes eram cinco camadas de @app.middleware, e cada uma criava uma tarefa e uma fila a mais por pedido). De fora para dentro:
+
+    1. cabeçalhos de segurança em toda resposta, inclusive nos redirecionamentos e nos erros tratados;
+    2. conexões do banco: cada rota abre o banco com get_connection() e o fecha na mão. Se ela der erro depois do primeiro INSERT ou UPDATE, a conexão ficava aberta com a gravação pela
+       metade e TODAS as outras gravações falhavam com "database is locked" (de 100 segundos a mais de 5 minutos). O que sobrou aberto é desfeito e fechado ANTES de a resposta sair;
+    3. registro de acesso: uma linha em data/logs/acesso.log por pedido (ver acesso_log), inclusive o que foi mandado para o login;
+    4. login (_conferir_entrada): todas as telas exigem estar logado, exceto a própria tela de login e os arquivos estáticos (CSS/logo). Sem isso, qualquer pessoa na rede local
+       conseguiria ver/editar/apagar todos os dados sem senha nenhuma;
+    5. 'no-cache' nos arquivos de /static: sem isso o navegador os guarda por tempo indefinido e quem já usou o sistema pode não ver uma atualização visual. 'no-cache' não desliga o
+       cache — só obriga o navegador a confirmar com o servidor a cada vez (rápido, resposta 304 se nada mudou) antes de reusar o que já tem guardado."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        inicio = time.perf_counter()
+        request = Request(scope, receive)
+        estatico = request.url.path.startswith("/static/")
+        lista, marca = iniciar_controle_de_conexoes()
+        pedido = {"envio": None, "encerrado": False}
+
+        def encerrar(status):
+            if not pedido["encerrado"]:
+                pedido["encerrado"] = True
+                try:
+                    _registrar_acesso(request, status, inicio)
+                finally:
+                    encerrar_controle_de_conexoes(lista, marca)
+
+        async def enviar(mensagem):
+            if mensagem["type"] == "http.response.start":
+                cabecalhos = MutableHeaders(scope=mensagem)
+                if estatico:
+                    cabecalhos["Cache-Control"] = "no-cache"
+                # o envio deu certo e a gravação guardou o código: lembra para onde ele redirecionou, para um envio repetido mostrar o mesmo resultado
+                envio, destino = pedido["envio"], cabecalhos.get("location")
+                if envio and envio["gravado"] and destino and mensagem["status"] in (301, 302, 303, 307, 308):
+                    await run_in_threadpool(registrar_destino_do_envio, envio["token"], destino)
+                encerrar(mensagem["status"])
+                for nome, valor in cabecalhos_da_resposta().items():
+                    cabecalhos.setdefault(nome, valor)
+            await send(mensagem)
+
+        try:
+            recusa = _conferir_entrada(request)
+            if recusa is not None:
+                await recusa(scope, receive, enviar)
+            elif getattr(request.state, "usuario", None) is None:       # login, /saude e arquivos: não gravam nem têm código de envio
+                await self.app(scope, receive, enviar)
+            else:
+                await self._atender(request, scope, receive, enviar, pedido)
+        finally:
+            encerrar(500)
+
+    async def _atender(self, request, scope, receive, enviar, pedido):
+        # pedido que grava: a conexão da rota já abre a transação de escrita (ver database._pedido_de_gravacao)
+        marca = marcar_pedido_de_gravacao(request.method in METODOS_QUE_GRAVAM)
+        marca_envio = None
+        try:
+            codigo, corpo = await _codigo_de_envio(request)
+            marca_envio, pedido["envio"] = marcar_envio_do_pedido(codigo)
+            await self.app(scope, receive if corpo is None else _devolver_o_corpo(corpo, receive), enviar)
+        finally:
+            if marca_envio is not None:
+                desmarcar_envio_do_pedido(marca_envio)
+            desmarcar_pedido_de_gravacao(marca)
+
+
+def _conferir_entrada(request):
+    """A resposta que barra o pedido (fora da rede, outro site, sem login, banco com problema), ou None se ele segue. Quem está logado fica em request.state.usuario."""
     caminho = request.url.path
     if acesso_de_fora_da_rede(request):
         return _recusar_acesso_de_fora_da_rede(request)
     if request.method in METODOS_QUE_GRAVAM and pedido_de_outro_site(request):
         return _recusar_pedido_de_outro_site(request)
     if caminho in ("/login", "/saude") or caminho.startswith(_CAMINHOS_SEM_LOGIN):
-        return await call_next(request)
+        return None
     try:
         usuario = usuario_da_sessao(request.cookies.get(COOKIE_SESSAO))
     except sqlite3.DatabaseError as erro:
@@ -197,62 +268,22 @@ async def exigir_login(request: Request, call_next):
     if not usuario:
         return RedirectResponse(url=endereco_do_login(request), status_code=303)       # com a tela que a pessoa queria abrir, para voltar a ela depois de entrar (MEL-11)
     request.state.usuario = usuario
-    # pedido que grava: a conexão da rota já abre a transação de escrita (ver database._pedido_de_gravacao)
-    marca = marcar_pedido_de_gravacao(request.method in METODOS_QUE_GRAVAM)
-    marca_envio, envio = marcar_envio_do_pedido(await _codigo_de_envio(request))
-    try:
-        resposta = await call_next(request)
-        # o envio deu certo e a gravação guardou o código: lembra para onde ele redirecionou, para um envio repetido mostrar o mesmo resultado
-        destino = resposta.headers.get("location")
-        if envio and envio["gravado"] and destino and resposta.status_code in (301, 302, 303, 307, 308):
-            await run_in_threadpool(registrar_destino_do_envio, envio["token"], destino)
-        return resposta
-    finally:
-        desmarcar_envio_do_pedido(marca_envio)
-        desmarcar_pedido_de_gravacao(marca)
+    return None
 
 
-@app.middleware("http")
-async def registrar_acesso(request: Request, call_next):
-    """Uma linha em data/logs/acesso.log por pedido (ver acesso_log). Fica por fora de exigir_login, então também registra o que foi mandado para o login."""
-    inicio = time.perf_counter()
-    status = 500
-    try:
-        resposta = await call_next(request)
-        status = resposta.status_code
-        return resposta
-    finally:
-        caminho = request.url.path
-        if not caminho.startswith(_SEM_REGISTRO_DE_ACESSO):
-            ms = int((time.perf_counter() - inicio) * 1000)
-            usuario = getattr(request.state, "usuario", None) or "-"
-            origem = request.client.host if request.client else "-"
-            acesso_log.info("%s %s %s %s %dms %s", request.method, caminho, status, usuario, ms, origem)
-            if ms >= 2000:
-                logger.warning("Resposta lenta: %s %s levou %d ms (%s)", request.method, caminho, ms, usuario)
+def _registrar_acesso(request, status, inicio):
+    caminho = request.url.path
+    if caminho.startswith(_SEM_REGISTRO_DE_ACESSO):
+        return
+    ms = int((time.perf_counter() - inicio) * 1000)
+    usuario = getattr(request.state, "usuario", None) or "-"
+    origem = request.client.host if request.client else "-"
+    acesso_log.info("%s %s %s %s %dms %s", request.method, caminho, status, usuario, ms, origem)
+    if ms >= 2000:
+        logger.warning("Resposta lenta: %s %s levou %d ms (%s)", request.method, caminho, ms, usuario)
 
 
-# declarado por último = o mais de fora: cobre também as consultas do login (exigir_login acima)
-@app.middleware("http")
-async def fechar_conexoes_do_pedido(request: Request, call_next):
-    """Cada rota abre o banco com get_connection() e o fecha na mão. Se ela der erro depois do primeiro INSERT ou
-    UPDATE, a conexão ficava aberta com a gravação pela metade e TODAS as outras gravações do sistema falhavam com
-    "database is locked" (de 100 segundos a mais de 5 minutos, até o Python se livrar da conexão sozinho). Aqui, ao fim
-    de todo pedido, dê certo ou dê erro, o que sobrou aberto é desfeito e fechado."""
-    lista, token = iniciar_controle_de_conexoes()
-    try:
-        return await call_next(request)
-    finally:
-        encerrar_controle_de_conexoes(lista, token)
-
-
-# declarado depois de todos = o mais de fora: os cabeçalhos de segurança saem em toda resposta, inclusive nos redirecionamentos e nos erros tratados
-@app.middleware("http")
-async def cabecalhos_de_seguranca(request: Request, call_next):
-    resposta = await call_next(request)
-    for nome, valor in cabecalhos_da_resposta().items():
-        resposta.headers.setdefault(nome, valor)
-    return resposta
+app.add_middleware(PorteiroDoSistema)
 
 
 templates.env.filters["moeda"] = fmt_moeda

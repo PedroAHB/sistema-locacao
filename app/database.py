@@ -1,9 +1,11 @@
+import atexit
 import contextvars
 import logging
 import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from contextlib import contextmanager
@@ -113,7 +115,7 @@ def _reivindicar_envio(conn):
 
 def registrar_destino_do_envio(token, destino):
     """Guarda para onde o envio redirecionou, para o envio repetido mostrar o mesmo resultado. Conexão própria, depois do pedido."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, factory=ConexaoDoSistema)
     try:
         conn.execute("UPDATE envios_processados SET destino=? WHERE token=? AND destino IS NULL", (destino, token))
         conn.commit()
@@ -146,8 +148,97 @@ class ConexaoDoSistema(sqlite3.Connection):
         super().__init__(*args, **kwargs)
         self.memoria = {}
 
+    def close(self):
+        """Fecha. A conexão que gravou passa antes o diário (-wal) para o arquivo do banco: era o que o SQLite fazia sozinho quando a última conexão fechava, e com a reserva
+        (abaixo) quase nunca há "última". Assim o arquivo do banco continua completo logo depois de cada gravação."""
+        try:
+            if self.total_changes and not self.in_transaction:
+                self.execute("PRAGMA wal_checkpoint(PASSIVE)")      # PASSIVE: não espera nem segura ninguém
+        except sqlite3.Error:
+            pass
+        super().close()
 
-def get_connection() -> sqlite3.Connection:
+
+# A RESERVA DE CONEXÕES DE LEITURA. Abrir o banco custa de 1,5 a 2,5 ms (o SQLite relê a lista de tabelas, índices e gatilhos) e cada tela o abria três vezes: era quase metade do
+# tempo de uma tela comum. Os pedidos que só leem agora emprestam uma conexão já aberta e a devolvem no close(). Quem grava continua com uma conexão nova, só dela.
+MAXIMO_NA_RESERVA = 4
+DESCANSO_DA_RESERVA_SEGUNDOS = 60      # sem pedido nenhum por este tempo, a reserva fecha tudo e o arquivo do banco fica livre, como antes
+_reserva = []                          # [(caminho do banco, conexão)]; append e pop de lista são atômicos
+_estado_da_reserva = {"geracao": 0, "ultimo_uso": 0.0, "vigia": None}
+
+
+def _sem_conexao(*_args, **_kwargs):
+    raise sqlite3.ProgrammingError("Cannot operate on a closed database.")
+
+
+class ConexaoEmprestada:
+    """Uma conexão da reserva emprestada a um pedido. Para quem usa é uma conexão comum: tem a sua própria `memoria` (vazia a cada empréstimo) e depois do close() recusa qualquer uso."""
+
+    def __init__(self, caminho, real):
+        self._caminho, self._real, self._geracao = caminho, real, _estado_da_reserva["geracao"]
+        self._mudancas = real.total_changes
+        self.memoria = {}
+        self.execute = real.execute            # direto, sem intermediário: é o que mais se chama
+
+    def __getattr__(self, nome):               # o resto (commit, rollback, in_transaction, create_function...) é o da conexão de verdade
+        real = self.__dict__.get("_real")
+        return getattr(real, nome) if real is not None else _sem_conexao()
+
+    def close(self, devolver=True):
+        real, self._real, self.execute = self._real, None, _sem_conexao
+        if real is None:
+            return
+        if real.in_transaction:
+            real.rollback()
+        if real.total_changes != self._mudancas or not devolver or self._geracao != _estado_da_reserva["geracao"] or len(_reserva) >= MAXIMO_NA_RESERVA:
+            real.close()
+            return
+        _estado_da_reserva["ultimo_uso"] = time.monotonic()
+        _reserva.append((self._caminho, real))
+        if self._geracao != _estado_da_reserva["geracao"]:      # a reserva foi esvaziada neste instante
+            esvaziar_reserva()
+        _ligar_vigia_da_reserva()
+
+
+def esvaziar_reserva():
+    """Fecha as conexões da reserva; as que estão emprestadas são fechadas de verdade quando voltarem. Quem troca o arquivo do banco chama antes (o Windows não troca arquivo aberto)."""
+    _estado_da_reserva["geracao"] += 1
+    while _reserva:
+        try:
+            _reserva.pop()[1].close()
+        except (IndexError, sqlite3.Error):
+            pass
+
+
+atexit.register(esvaziar_reserva)
+
+
+def _ligar_vigia_da_reserva():
+    if _estado_da_reserva["vigia"] is None:
+        _estado_da_reserva["vigia"] = threading.Thread(target=_vigiar_a_reserva, name="reserva-de-conexoes", daemon=True)
+        _estado_da_reserva["vigia"].start()
+
+
+def _vigiar_a_reserva():
+    while True:
+        time.sleep(DESCANSO_DA_RESERVA_SEGUNDOS / 4)
+        if _reserva and time.monotonic() - _estado_da_reserva["ultimo_uso"] >= DESCANSO_DA_RESERVA_SEGUNDOS:
+            esvaziar_reserva()
+
+
+def _da_reserva(caminho):
+    while _reserva:
+        try:
+            de_onde, conn = _reserva.pop()
+        except IndexError:
+            return None
+        if de_onde == caminho:
+            return conn
+        conn.close()
+    return None
+
+
+def _abrir_conexao(caminho):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     # timeout=5 (padrão do módulo sqlite3) já faz o SQLite esperar até 5s antes de
     # desistir com "database is locked" — importante porque o app é acessado por
@@ -157,14 +248,22 @@ def get_connection() -> sqlite3.Connection:
     # reduz bastante a chance de dois usuários trombarem num "database is locked".
     # check_same_thread=False: a rota abre e usa a conexão numa thread, mas quem a fecha, se a rota der erro no meio, é
     # o middleware, em outra thread. O uso é sempre em sequência (a rota termina antes), nunca duas threads ao mesmo tempo.
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False, factory=ConexaoDoSistema)
+    conn = sqlite3.connect(caminho, check_same_thread=False, factory=ConexaoDoSistema)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
-    lista = _conexoes_do_pedido.get()
+    return conn
+
+
+def get_connection() -> sqlite3.Connection:
+    lista, grava, caminho = _conexoes_do_pedido.get(), _pedido_de_gravacao.get(), str(DB_PATH)
+    if lista is not None and not grava:
+        conn = ConexaoEmprestada(caminho, _da_reserva(caminho) or _abrir_conexao(caminho))
+    else:
+        conn = _abrir_conexao(caminho)
     if lista is not None:
         lista.append(conn)
-    if _pedido_de_gravacao.get():
+    if grava:
         # espera até 5 s por quem estiver gravando; se não der, "database is locked" (a conexão já está na lista: o middleware a fecha)
         conn.execute("BEGIN IMMEDIATE")
         _reivindicar_envio(conn)
@@ -195,7 +294,10 @@ def fechar_conexoes(conexoes):
             except sqlite3.Error:
                 pass  # o close() logo abaixo descarta a gravação do mesmo jeito
         try:
-            conn.close()
+            if isinstance(conn, ConexaoEmprestada):
+                conn.close(devolver=False)      # a rota não a fechou (deu erro no meio): não volta para a reserva
+            else:
+                conn.close()
         except sqlite3.Error:
             pass
     return desfeitas

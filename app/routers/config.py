@@ -16,7 +16,7 @@ from app.backup import (
     BACKUP_DIR, MANTER_DIAS, INTERVALO_PERIODICO_HORAS, criar_backup, arquivo_integro, conferir_selo, copiar_extras_para_pasta, copiar_para_pasta, gravar_no_disco,
     marcar_copia_externa, mesma_unidade_do_sistema, objetos_de_fora_do_esquema, servico_de_sincronizacao_da_pasta,
 )
-from app.database import get_connection, atualizar_esquema_do_arquivo, ler_acessos_do_banco, DB_PATH, DATA_DIR
+from app.database import get_connection, esvaziar_reserva, atualizar_esquema_do_arquivo, ler_acessos_do_banco, DB_PATH, DATA_DIR
 from app.utils import base_ctx, redirect_msg, endereco_rede_local, filtrar_atividade, intervalo_periodo, ler_atividade_recente
 from app.utils.apresentacao import LIMITE_ATIVIDADE_RECENTE
 from app.validacao import LIMITE_CONTATO, LIMITE_ENDERECO, LIMITE_NOME, aviso_de_documento, validar_textos
@@ -305,6 +305,7 @@ def _trocar_o_arquivo_do_banco(novo, destino, tentativas=5, espera=0.5):
     arquivo aberto (um antivírus costuma soltar em poucos segundos): tenta de novo algumas vezes antes de desistir."""
     for tentativa in range(tentativas):
         try:
+            esvaziar_reserva()          # as conexões de leitura guardadas também seguram o arquivo
             os.replace(novo, destino)
             return
         except OSError as erro:

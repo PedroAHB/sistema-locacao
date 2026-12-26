@@ -578,6 +578,10 @@ CREATE INDEX IF NOT EXISTS idx_relatorio_mov_substituto ON relatorio_movimentaco
 CREATE INDEX IF NOT EXISTS idx_horimetro_leituras_os ON horimetro_leituras(os_id);
 CREATE INDEX IF NOT EXISTS idx_manutencao_os_fornecedor ON manutencao_os(fornecedor_id);
 CREATE INDEX IF NOT EXISTS idx_manutencao_os_relatorio ON manutencao_os(relatorio_id);
+-- A conta dos planos de manutenção (menu lateral de toda tela) procura pelo patrimônio e pelo plano. Só as linhas preenchidas: com quase tudo vazio, o SQLite deixaria de lado um índice comum.
+CREATE INDEX IF NOT EXISTS idx_locacao_itens_numero_controle ON locacao_itens(numero_controle) WHERE numero_controle IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_relatorio_mov_patrimonio_novo ON relatorio_movimentacoes(patrimonio_novo) WHERE patrimonio_novo IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_manutencao_os_plano_preenchido ON manutencao_os(plano_id) WHERE plano_id IS NOT NULL;
 
 CREATE TRIGGER IF NOT EXISTS trg_nao_negativo_contas_receber_ins BEFORE INSERT ON contas_receber
 WHEN NEW.valor < 0 OR NEW.valor_pago < 0

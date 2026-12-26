@@ -745,7 +745,7 @@ input[type=checkbox], input[type=radio]{width:18px; height:18px; margin-top:0; m
 
 /* A janela de pergunta do sistema (UI-03, 22/12/2026), montada pelo base.js (perguntar e avisar). O fundo desfocado é só dela; sem suporte, ou com a transparência desligada, ele fica quase fechado */
 .janela{
-  width:min(440px, calc(100vw - 2 * var(--sp-4))); max-height:calc(100vh - 2 * var(--sp-4)); overflow:auto; overscroll-behavior:contain;
+  width:min(440px, calc(100vw - 2 * var(--sp-4))); max-width:100%; max-height:calc(100vh - 2 * var(--sp-4)); overflow:auto; overscroll-behavior:contain;
   padding:var(--sp-5); background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:var(--r-lg); box-shadow:var(--shadow-pop);
 }
 .janela[open]{animation:flash-in .16s var(--ease);}

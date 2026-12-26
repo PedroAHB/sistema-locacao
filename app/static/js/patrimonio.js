@@ -9,6 +9,7 @@
 // continua aparecendo, marcado como "fora do cadastro", para não se perder sem ninguém perceber.
 function montarCampoPatrimonio(campo, unidades, valor, aoMudar, obrigatorio){
   let novo;
+  if(typeof window !== "undefined" && window.limparErroDoCampo) window.limparErroDoCampo(campo);      // o aviso do campo antigo não fica embaixo do novo
   // o limite de tamanho do campo de texto (COD-08) passa de um campo para o seguinte, mesmo quando no meio do caminho ele foi uma lista de unidades (a lista não tem maxlength: guarda o número em data-limite)
   const limite = campo.getAttribute("maxlength") || (campo.dataset && campo.dataset.limite) || "";
   if(unidades && unidades.length){

@@ -331,6 +331,7 @@
     msg.remove();
     erros.delete(el);
   }
+  window.limparErroDoCampo = limpar;      // para quem troca um campo por outro (patrimonio.js): o aviso sai junto com o campo antigo
 
   // o evento "invalid" não borbulha: por isso o ouvinte fica na fase de captura do document.
   // Cancelar o evento tira o balão nativo (e também o foco automático) — então o primeiro campo

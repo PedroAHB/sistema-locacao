@@ -67,10 +67,10 @@
     </tbody>
     {% if valor_total %}
     <tfoot><tr>
-      <td colspan="{{ (6 if relatorio.tipo in ('remessa','troca_parcial','troca_total') else 4) + (1 if mostra_manut else 0) }}" class="faint">
+      <td colspan="{{ {'remessa': 4, 'troca_parcial': 5, 'troca_total': 5}.get(relatorio.tipo, 3) }}" class="faint">
         Valor deste relatório{% if relatorio.valor_manual is not none %} (definido manualmente){% endif %}
       </td>
-      <td class="num mono u-negrito">{{ valor_total|moeda }}</td>
+      <td class="num mono u-negrito">{{ valor_total|moeda }}</td>{% if mostra_manut %}<td></td>{% endif %}
     </tr></tfoot>
     {% endif %}
   </table>

@@ -537,5 +537,36 @@ class TestAsSeisTelas(BaseComServidor):
                 conn.close()
 
 
+class TestLinhasEscritasDiretoNoArquivo(unittest.TestCase):
+    """As linhas de dados do Excel e do PDF não passam célula por célula pelas bibliotecas: o que sai tem de ser o que elas fariam."""
+    TIPOS = ("data", "texto", "moeda", "inteiro", "percentual", "link")
+    LINHAS = [("2026-01-31", "Ana & Cia <ltda>", 10.1, 3, 12.5, ["https://wa.me/1?a=1&b=2"]), ("lixo", "=1+1", -0.07, "4", 0, ["https://a", "https://b"]), (None, "", None, None, None, []),
+              ("1900-01-15", "duas\nlinhas \x07", 1234567.89, 0, 100, None), ("2026-01-31", "José 😀", 0, -5, 33.333, ["https://c"])]
+
+    def test_cada_celula_do_excel_e_igual_a_da_definicao_do_formato(self):
+        tabela = Tabela("T", [(t, t) for t in self.TIPOS], self.LINHAS, "t")
+        feita = load_workbook(io.BytesIO(gerar_xlsx(tabela))).active
+        px = exportacao._openpyxl()
+        livro = px.Workbook()
+        for i, linha in enumerate(self.LINHAS):
+            for c, (tipo, valor) in enumerate(zip(self.TIPOS, linha), 1):
+                exportacao._escrever_no_excel(px, livro.active, 5 + i, c, valor, tipo)
+        saida = io.BytesIO()
+        livro.save(saida)
+        certa = load_workbook(saida).active
+        ver = lambda cel: (cel.value, cel.data_type, cel.number_format, repr(cel.font), repr(cel.alignment), cel.hyperlink and cel.hyperlink.target)
+        for i in range(len(self.LINHAS)):
+            for c in range(1, len(self.TIPOS) + 1):
+                self.assertEqual(ver(feita.cell(5 + i, c)), ver(certa.cell(5 + i, c)), (i, self.TIPOS[c - 1]))
+        self.assertEqual(feita.dimensions, "A1:F9")
+
+    def test_o_pdf_tem_todas_as_linhas_e_o_total_uma_vez_so_em_qualquer_tamanho(self):
+        for n in (1, 27, 28, 29, 30, 31, 57, 58, 59, 60, 61):                       # em volta da quebra de página
+            linhas = [(f"cliente{i}x", i) for i in range(n)]
+            texto = gerar_pdf(Tabela("T", [("Nome", "texto"), ("N", "inteiro")], linhas, "t", rodape=("SomaFinal", n)), comprimir=False)
+            self.assertEqual([texto.count(b"(cliente%dx)" % i) for i in range(n)], [1] * n, n)
+            self.assertEqual(texto.count(b"(SomaFinal)"), 1, n)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -12,8 +12,9 @@ normalmente (`BibliotecaAusente`).
 """
 import io
 import re
+import zipfile
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from functools import lru_cache
 from types import SimpleNamespace
 from xml.sax.saxutils import escape
@@ -162,13 +163,20 @@ def _openpyxl():
     """As peças do openpyxl que o Excel usa, importadas só aqui: sem a biblioteca neste computador, só o Excel deixa de funcionar (BibliotecaAusente)."""
     try:
         from openpyxl import Workbook
+        from openpyxl.compat import safe_string
         from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
         from openpyxl.utils import get_column_letter
+        from openpyxl.utils.datetime import to_excel
+        from openpyxl.worksheet._writer import WorksheetWriter
+        from openpyxl.worksheet.dimensions import SheetDimension
+        from openpyxl.worksheet.hyperlink import Hyperlink
         from openpyxl.worksheet.properties import PageSetupProperties
+        from openpyxl.writer.excel import ExcelWriter
     except ImportError as erro:
         raise BibliotecaAusente("openpyxl (Excel)") from erro
     return SimpleNamespace(Workbook=Workbook, Alignment=Alignment, Border=Border, Font=Font, PatternFill=PatternFill, Side=Side, get_column_letter=get_column_letter,
-                           PageSetupProperties=PageSetupProperties,
+                           PageSetupProperties=PageSetupProperties, safe_string=safe_string, to_excel=to_excel, WorksheetWriter=WorksheetWriter, SheetDimension=SheetDimension,
+                           Hyperlink=Hyperlink, ExcelWriter=ExcelWriter,
                            # os alinhamentos das células de dados nascem uma vez só (criar um por célula faria um relatório de 12 mil linhas levar o dobro do tempo)
                            direita=Alignment(horizontal="right", vertical="top"), centro=Alignment(horizontal="center", vertical="top"), topo=Alignment(vertical="top"),
                            texto=Alignment(vertical="top", wrap_text=True))
@@ -203,6 +211,120 @@ def _escrever_no_excel(px, ws, linha, coluna, valor, tipo, negrito=False):
     return celula, len(texto_exibido(valor, tipo))
 
 
+class _LinhasDeDados:
+    """As linhas de dados de uma aba, já no texto que o Excel guarda. O openpyxl cria um objeto por célula (110 mil num relatório de 12 mil linhas) e era quase todo o tempo do arquivo;
+    aqui ele só monta a PRIMEIRA célula de cada formato (_escrever_no_excel, a definição do formato), e as outras copiam o estilo dela."""
+
+    def __init__(self, px, ws, primeira, tipos):
+        self.px, self.ws, self.primeira = px, ws, primeira
+        self.colunas = [(px.get_column_letter(c), tipo) for c, tipo in enumerate(tipos, 1)]
+        self.modelos, self.datas, self.linhas, self.links = {}, {}, [], []
+
+    def _celula(self, valor, tipo):
+        """(o formato, o miolo da célula, quantos caracteres ela mostra) de um valor que não está vazio."""
+        if tipo == "moeda":
+            return "moeda", f' t="n"><v>{self.px.safe_string(float(valor))}</v></c>', len(fmt_moeda(valor))
+        if tipo == "inteiro":
+            return "inteiro", f' t="n"><v>{self.px.safe_string(int(valor))}</v></c>', len(texto_exibido(valor, tipo))
+        if tipo == "percentual":
+            return "percentual", f' t="n"><v>{self.px.safe_string(float(valor) / 100)}</v></c>', len(texto_exibido(valor, tipo))
+        if tipo == "data":
+            if valor not in self.datas:
+                data = _como_data(valor)
+                self.datas[valor] = data and ("data", f' t="n"><v>{self.px.safe_string(self.px.to_excel(data))}</v></c>', len(texto_exibido(valor, tipo)))
+            if self.datas[valor]:
+                return self.datas[valor]
+        if tipo == "link":
+            formato, texto = ("link", TEXTO_DO_LINK) if len(valor) == 1 else ("links", " / ".join(valor))
+        else:
+            formato, texto = "texto", texto_limpo(valor)[:LIMITE_DO_TEXTO_NO_EXCEL]
+        if not texto:
+            return formato, " />", 0
+        espaco = ' xml:space="preserve"' if texto != texto.strip() else ""
+        return formato, f' t="inlineStr"><is><t{espaco}>{escape(texto)}</t></is></c>', len(texto_exibido(valor, tipo))
+
+    def juntar(self, dados, larguras):
+        """Guarda uma linha e alarga as colunas que ela pede."""
+        linha = self.primeira + len(self.linhas)
+        celulas = []
+        for c, ((letra, tipo), valor) in enumerate(zip(self.colunas, dados)):
+            if valor is None or valor == "" or valor == []:
+                continue
+            formato, miolo, tamanho = self._celula(valor, tipo)
+            if formato not in self.modelos:
+                self.modelos[formato] = _escrever_no_excel(self.px, self.ws, linha, c + 1, valor, tipo)[0]
+                del self.ws._cells[linha, c + 1]
+            if formato == "link":
+                self.links.append((letra + str(linha), valor[0]))
+            celulas.append((letra, formato, miolo))
+            if tamanho + 2 > larguras[c]:
+                larguras[c] = tamanho + 2
+        self.linhas.append(celulas)
+
+    def xml(self):
+        """O texto de todas as linhas, na hora em que a aba é gravada (é aí que o openpyxl numera os estilos, na ordem em que aparecem)."""
+        numeros, partes = {}, []
+        for linha, celulas in enumerate(self.linhas, self.primeira):
+            partes.append(f'<row r="{linha}">')
+            for letra, formato, miolo in celulas:
+                if formato not in numeros:
+                    numeros[formato] = self.modelos[formato].style_id
+                partes.append(f'<c r="{letra}{linha}" s="{numeros[formato]}"{miolo}')
+            partes.append("</row>")
+        self.ws._hyperlinks += [self.px.Hyperlink(ref=celula, target=endereco) for celula, endereco in self.links]
+        return "".join(partes)
+
+
+def _salvar_o_excel(px, wb, dados):
+    """wb.save() com as linhas de `dados` (título da aba -> _LinhasDeDados) no lugar delas em cada aba. Devolve os bytes do arquivo."""
+    marca = "@@as linhas de dados entram aqui@@"
+
+    class EscritorDaAba(px.WorksheetWriter):
+        def write_dimensions(self):
+            prontas, ws = dados[self.ws.title], self.ws
+            ultima = max(ws.max_row, prontas.primeira + len(prontas.linhas) - 1)
+            self.xf.send(px.SheetDimension(f"A1:{px.get_column_letter(ws.max_column)}{ultima}").to_tree())
+
+        def write_rows(self):
+            prontas = dados[self.ws.title]
+            xf = self.xf.send(True)
+            with xf.element("sheetData"):
+                for numero, linha in self.rows():
+                    if numero >= prontas.primeira and not hasattr(self, "linhas_prontas"):
+                        self._marcar(xf, prontas)
+                    if not prontas.primeira <= numero < prontas.primeira + len(prontas.linhas):         # congelar os títulos cria uma célula vazia na primeira linha de dados
+                        self.write_row(xf, linha, numero)
+                if not hasattr(self, "linhas_prontas"):
+                    self._marcar(xf, prontas)
+            self.xf.send(None)
+
+        def _marcar(self, xf, prontas):
+            self.linhas_prontas = prontas.xml()
+            xf.write(marca)
+
+        def write(self):
+            super().write()
+            with open(self.out, "rb") as arquivo:
+                antes, depois = arquivo.read().split(marca.encode(), 1)
+            with open(self.out, "wb") as arquivo:
+                arquivo.writelines((antes, self.linhas_prontas.encode("utf-8", "xmlcharrefreplace"), depois))
+
+    class EscritorDoArquivo(px.ExcelWriter):
+        def write_worksheet(self, ws):
+            ws._drawing = None                              # nossos relatórios não têm gráfico nem imagem
+            escritor = EscritorDaAba(ws)
+            escritor.write()
+            ws._rels = escritor._rels
+            self._archive.write(escritor.out, ws.path[1:])
+            self.manifest.append(ws)
+            escritor.cleanup()
+
+    saida = io.BytesIO()
+    wb.properties.modified = datetime.now(timezone.utc).replace(tzinfo=None)
+    EscritorDoArquivo(wb, zipfile.ZipFile(saida, "w", zipfile.ZIP_DEFLATED)).save()
+    return saida.getvalue()
+
+
 def _cabecalho_do_excel(px, ws, titulo, filtros, quantidade, empresa, gerado_por, agora):
     """As três primeiras linhas: a empresa, o relatório (com os filtros) e quando foi gerado."""
     titulo = titulo + ("  ·  " + "  ·  ".join(texto_limpo(f) for f in filtros) if filtros else "")
@@ -212,7 +334,8 @@ def _cabecalho_do_excel(px, ws, titulo, filtros, quantidade, empresa, gerado_por
 
 
 def _tabela_no_excel(px, ws, tabela, cab):
-    """Os títulos (na linha `cab`), os dados e o total. Devolve a última linha de dados, a última linha usada e a largura (em caracteres) que cada coluna pede."""
+    """Os títulos (na linha `cab`), os dados e o total. Devolve os dados prontos (_LinhasDeDados), a última linha de dados, a última linha usada e a largura (em caracteres) que cada
+    coluna pede."""
     larguras = [len(nome) + 2 for nome, _tipo in tabela.colunas]
     for c, (nome, _tipo) in enumerate(tabela.colunas, 1):
         celula = ws.cell(row=cab, column=c, value=nome)
@@ -220,12 +343,10 @@ def _tabela_no_excel(px, ws, tabela, cab):
         celula.fill = px.PatternFill("solid", fgColor=AZUL)
         celula.alignment = px.Alignment(horizontal="center", vertical="center", wrap_text=True)
     ws.row_dimensions[cab].height = 20
-    linha = cab
+    prontas = _LinhasDeDados(px, ws, cab + 1, [tipo for _nome, tipo in tabela.colunas])
     for dados in tabela.linhas:
-        linha += 1
-        for c, ((_nome, tipo), valor) in enumerate(zip(tabela.colunas, dados), 1):
-            larguras[c - 1] = max(larguras[c - 1], _escrever_no_excel(px, ws, linha, c, valor, tipo)[1] + 2)
-    ultima_de_dados = linha
+        prontas.juntar(dados, larguras)
+    ultima_de_dados = linha = cab + len(tabela.linhas)
     if tabela.rodape:
         linha += 1
         for c, ((_nome, tipo), valor) in enumerate(zip(tabela.colunas, tabela.rodape), 1):
@@ -233,7 +354,7 @@ def _tabela_no_excel(px, ws, tabela, cab):
             celula.border = px.Border(top=px.Side(style="medium", color=AZUL))
             celula.fill = px.PatternFill("solid", fgColor=FAIXA_DO_TOTAL)
             larguras[c - 1] = max(larguras[c - 1], tamanho + 2)
-    return ultima_de_dados, linha, larguras
+    return prontas, ultima_de_dados, linha, larguras
 
 
 def _impressao_do_excel(px, ws, ncol, cab, ultima, agora):
@@ -265,10 +386,11 @@ def _nome_da_aba(titulo, usados):
 
 
 def _aba_do_excel(px, ws, parte, titulo, filtros, quantidade, empresa, gerado_por, agora):
-    """Uma aba inteira: o cabeçalho, a tabela de `parte` (a principal do relatório ou uma seção), o aviso de "vazio", as notas, filtro, títulos congelados e impressão."""
+    """Uma aba inteira: o cabeçalho, a tabela de `parte` (a principal do relatório ou uma seção), o aviso de "vazio", as notas, filtro, títulos congelados e impressão. Devolve as linhas
+    de dados, que só entram no arquivo na hora de gravar (_salvar_o_excel)."""
     _cabecalho_do_excel(px, ws, titulo, filtros, quantidade, empresa, gerado_por, agora)
     cab = 4
-    ultima_de_dados, ultima, larguras = _tabela_no_excel(px, ws, parte, cab)
+    prontas, ultima_de_dados, ultima, larguras = _tabela_no_excel(px, ws, parte, cab)
     if not parte.linhas:
         ws.cell(row=cab + 1, column=1, value=texto_do_vazio(parte)).font = px.Font(italic=True, color=CINZA)
     if parte.notas:
@@ -283,6 +405,7 @@ def _aba_do_excel(px, ws, parte, titulo, filtros, quantidade, empresa, gerado_po
     if parte.linhas:
         ws.auto_filter.ref = f"A{cab}:{px.get_column_letter(ncol)}{ultima_de_dados}"
     _impressao_do_excel(px, ws, ncol, cab, max(ultima, cab + 1), agora)
+    return prontas
 
 
 def gerar_xlsx(tabela, empresa=None, gerado_por="", agora=None):
@@ -295,19 +418,18 @@ def gerar_xlsx(tabela, empresa=None, gerado_por="", agora=None):
     usados = set()
     ws = wb.active
     ws.title = _nome_da_aba(tabela.titulo, usados)
-    _aba_do_excel(px, ws, tabela, tabela.titulo, tabela.filtros, len(tabela.linhas), empresa, gerado_por, agora)
+    dados = {ws.title: _aba_do_excel(px, ws, tabela, tabela.titulo, tabela.filtros, len(tabela.linhas), empresa, gerado_por, agora)}
     for secao in tabela.secoes:
         aba = wb.create_sheet(_nome_da_aba(secao.aba or secao.titulo, usados))
-        _aba_do_excel(px, aba, secao, f"{tabela.titulo}  ·  {secao.titulo}", tabela.filtros, len(secao.linhas), empresa, gerado_por, agora)
-    saida = io.BytesIO()
-    wb.save(saida)
-    return saida.getvalue()
+        dados[aba.title] = _aba_do_excel(px, aba, secao, f"{tabela.titulo}  ·  {secao.titulo}", tabela.filtros, len(secao.linhas), empresa, gerado_por, agora)
+    return _salvar_o_excel(px, wb, dados)
 
 
 # ------------------------------------------------------------------------------------------------------------------ PDF
 FONTE, FONTE_NEGRITO, TAMANHO_DA_LETRA, FOLGA = "Helvetica", "Helvetica-Bold", 8, 4.0       # FOLGA: o espaço entre o texto e a borda da célula, em pontos
 MARGEM_LATERAL_MM, MARGEM_DO_TOPO_MM, MARGEM_DA_BASE_MM = 12, 24, 14
 ALTURA_DA_LINHA = TAMANHO_DA_LETRA * 1.2 + 2 * 2.6          # uma linha de texto simples: a altura da letra mais a folga de cima e de baixo (2,6 pontos cada)
+ENTRELINHA_DA_TABELA = 12                                   # a do ReportLab para o texto simples: vale na linha que também tem um parágrafo
 
 
 def larguras_das_colunas(naturais, e_texto, disponivel, minimo=60.0, esticar_ate=1.35):
@@ -346,8 +468,10 @@ def larguras_das_colunas(naturais, e_texto, disponivel, minimo=60.0, esticar_ate
 def _reportlab():
     """As peças do ReportLab que o PDF usa, importadas só aqui: sem a biblioteca neste computador, só o PDF deixa de funcionar (BibliotecaAusente)."""
     try:
+        from reportlab import rl_config
         from reportlab.lib import colors
         from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.lib.rl_accel import fp_str
         from reportlab.lib.styles import ParagraphStyle
         from reportlab.lib.units import mm
         from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -355,9 +479,52 @@ def _reportlab():
         from reportlab.platypus import BaseDocTemplate, CondPageBreak, Flowable, Frame, LongTable, PageTemplate, Paragraph, Spacer, TableStyle
     except ImportError as erro:
         raise BibliotecaAusente("ReportLab (PDF)") from erro
+    rl_config.useA85 = 0            # o conteúdo comprimido vai direto para o arquivo, sem virar texto antes: o mesmo PDF, menor e feito mais depressa
+    LongTable, ParagrafoDaTabela = _pecas_da_tabela(LongTable, Paragraph, fp_str)
     return SimpleNamespace(colors=colors, A4=A4, landscape=landscape, ParagraphStyle=ParagraphStyle, mm=mm, stringWidth=_largura_do_texto(stringWidth), canvas=canvas, BaseDocTemplate=BaseDocTemplate,
-                           CondPageBreak=CondPageBreak, Flowable=Flowable, Frame=Frame, LongTable=LongTable, PageTemplate=PageTemplate, Paragraph=Paragraph, Spacer=Spacer,
+                           CondPageBreak=CondPageBreak, Flowable=Flowable, Frame=Frame, LongTable=LongTable, PageTemplate=PageTemplate, Paragraph=Paragraph, ParagrafoDaTabela=ParagrafoDaTabela, Spacer=Spacer,
                            TableStyle=TableStyle)
+
+
+def _pecas_da_tabela(LongTable, Paragraph, fp_str):
+    """A tabela e o parágrafo do ReportLab, escrevendo no PDF exatamente o que eles escrevem, sem refazer para cada célula as contas que se repetem em milhares delas: a posição (as
+    mesmas em toda página), o texto já codificado e a quebra das linhas de cada parágrafo."""
+    numero = lru_cache(maxsize=20_000)(fp_str)
+
+    class Tabela(LongTable):
+        def _drawCell(self, valor, estilo, posicao, tamanho):
+            if type(valor) is not str or estilo.valign != "TOP" or "\n" in valor or estilo.href or estilo.destination or estilo.direction or estilo.shaping:
+                return super()._drawCell(valor, estilo, posicao, tamanho)
+            pagina, atual = self.canv, self._curcellstyle
+            if atual is not estilo:
+                if atual is None or estilo.color != atual.color:
+                    pagina.setFillColor(estilo.color)
+                if atual is None or (estilo.leading, estilo.fontname, estilo.fontsize) != (atual.leading, atual.fontname, atual.fontsize):
+                    pagina.setFont(estilo.fontname, estilo.fontsize, estilo.leading)
+                self._curcellstyle = estilo
+            escritos = pagina.__dict__.setdefault("_textos_escritos", {})        # do próprio documento: o nome interno de cada tipo de letra é dele
+            chave = (valor, estilo.fontname, estilo.fontsize)
+            escrito = escritos.get(chave)
+            if escrito is None:
+                escrito = escritos[chave] = pagina.beginText(0, 0)._formatText(valor), pagina.stringWidth(valor, estilo.fontname, estilo.fontsize)
+            texto, largura = escrito
+            x, y = posicao
+            if estilo.alignment == "LEFT":
+                x += estilo.leftPadding
+            elif estilo.alignment == "RIGHT":
+                x = x + tamanho[0] - estilo.rightPadding - largura
+            else:
+                x = x + (tamanho[0] + estilo.leftPadding - estilo.rightPadding) * 0.5 - 0.5 * largura
+            pagina._code.append(f"BT 1 0 0 1 {numero(x)} {numero(y + tamanho[1] - estilo.topPadding - estilo.fontsize)} Tm {texto} T* ET")
+
+    class Paragrafo(Paragraph):
+        def wrap(self, largura, altura):
+            if self.__dict__.get("_medido") != largura:
+                super().wrap(largura, altura)
+                self._medido = largura
+            return self.width, self.height
+
+    return Tabela, Paragrafo
 
 
 def _largura_do_texto(stringWidth):
@@ -404,10 +571,10 @@ def _celula_do_pdf(rl, estilos, texto, largura, enderecos=None, negrito=False):
     if enderecos:
         ligacoes = " / ".join(f'<a href="{escape(u, {chr(34): "&quot;"})}" color="#{AZUL_DO_LINK}">{TEXTO_DO_LINK}</a>' if str(u).startswith("https://") else TEXTO_DO_LINK
                               for u in enderecos)
-        return rl.Paragraph(ligacoes, estilos.celula)
+        return rl.ParagrafoDaTabela(ligacoes, estilos.celula)
     if rl.stringWidth(texto, FONTE_NEGRITO if negrito else FONTE, TAMANHO_DA_LETRA) <= largura - 2 * FOLGA + 0.5:
         return texto
-    return rl.Paragraph(escape(texto), estilos.negrito if negrito else estilos.celula)
+    return rl.ParagrafoDaTabela(escape(texto), estilos.negrito if negrito else estilos.celula)
 
 
 def _tabela_do_pdf(rl, estilos, tabela, exibidas, rodape, larguras):
@@ -415,7 +582,7 @@ def _tabela_do_pdf(rl, estilos, tabela, exibidas, rodape, larguras):
     linhas levava mais de 20 segundos). Aqui a tabela vira uma lista de janelas, cada uma com o título (repetido em toda página) e só as linhas que cabem na página."""
     tipos = [t for _n, t in tabela.colunas]
     cor = rl.colors.HexColor
-    cabecalho = [rl.Paragraph(escape(texto_do_pdf(nome)), estilos.cabecalho) for nome, _t in tabela.colunas]
+    cabecalho = [rl.ParagrafoDaTabela(escape(texto_do_pdf(nome)), estilos.cabecalho) for nome, _t in tabela.colunas]
     corpo = [[_celula_do_pdf(rl, estilos, linha[c], larguras[c], bruto[c] if tipos[c] == "link" else None) for c in range(len(tipos))]
              for bruto, linha in zip(tabela.linhas, exibidas)]
     linha_do_total = [_celula_do_pdf(rl, estilos, rodape[c], larguras[c], negrito=True) for c in range(len(tipos))] if rodape else None
@@ -431,57 +598,70 @@ def _tabela_do_pdf(rl, estilos, tabela, exibidas, rodape, larguras):
         regras.append(("ALIGN", (c, 1), (c, -1), "RIGHT" if tipo in ("inteiro", "moeda", "percentual") else ("CENTER" if tipo == "data" else "LEFT")))
     regras_do_total = [("FONTNAME", (0, -1), (-1, -1), FONTE_NEGRITO), ("LINEABOVE", (0, -1), (-1, -1), 1.0, azul), ("BACKGROUND", (0, -1), (-1, -1), cor("#EAF0FA"))]
 
+    folga_da_linha, folga_do_titulo = 2.6 + 2.6, 4 + 4
+    altura_do_titulo = max(celula.wrap(larguras[c] - 2 * FOLGA, 0)[1] for c, celula in enumerate(cabecalho)) + folga_do_titulo
+
+    def altura(linha):
+        """A altura que o ReportLab dá à linha: sempre a mesma quando é só texto simples; com parágrafo (texto que quebra a linha, link), a do mais alto dela."""
+        paragrafos = [celula.wrap(larguras[c] - 2 * FOLGA, 0)[1] + folga_da_linha for c, celula in enumerate(linha) if type(celula) is not str]
+        if not paragrafos:
+            return ALTURA_DA_LINHA
+        return max(paragrafos + ([ENTRELINHA_DA_TABELA + folga_da_linha] if len(paragrafos) < len(linha) else []))
+
+    linhas = corpo + ([linha_do_total] if linha_do_total else [])       # o total é a última linha
+    alturas = [altura(linha) for linha in linhas]
+
     def janela(inicio, fim):
-        """O título, as linhas de `inicio` a `fim` e, se `fim` é o fim da tabela, o total — como uma tabela só do ReportLab."""
-        linhas = [list(l) for l in corpo[inicio:fim]]
-        if linha_do_total is not None and fim >= len(corpo):
-            linhas.append(list(linha_do_total))
-        # a linha de texto simples tem sempre a mesma altura: dizer isso à tabela poupa a conta linha por linha; só as que têm parágrafo (texto que quebra a linha) e o título têm a altura calculada
-        alturas = [None] + [None if any(isinstance(c, rl.Paragraph) for c in l) else ALTURA_DA_LINHA for l in linhas]
-        total = linha_do_total is not None and fim >= len(corpo)
-        return rl.LongTable([cabecalho] + linhas, colWidths=larguras, rowHeights=alturas, repeatRows=1, hAlign="LEFT",
-                            style=rl.TableStyle(regras + (regras_do_total if total else [])))
+        """O título e as linhas de `inicio` a `fim`, como uma tabela só do ReportLab."""
+        if fim == len(linhas) and linha_do_total:
+            regras_do_fim = regras_do_total
+        elif fim == len(corpo):                             # o total ficou sozinho na página seguinte: a linha azul de cima dele também fecha esta
+            regras_do_fim = [("LINEBELOW", (0, -1), (-1, -1), 1.0, azul)] if linha_do_total else []
+        else:
+            regras_do_fim = []
+        return rl.LongTable([cabecalho] + linhas[inicio:fim], colWidths=larguras, rowHeights=[altura_do_titulo] + alturas[inicio:fim], repeatRows=1, hAlign="LEFT",
+                            style=rl.TableStyle(regras + regras_do_fim))
 
-    return _tabela_em_janelas(rl, janela, len(corpo), 0)
+    return _tabela_em_janelas(rl, janela, altura_do_titulo, alturas, sum(larguras))
 
 
-def _tabela_em_janelas(rl, janela, total, inicio):
-    """O flowable das linhas de `inicio` até `total`: `janela(a, b)` monta a tabela do ReportLab com as linhas a..b. Só mede e parte as linhas que cabem na página; o resto continua
-    como outro flowable do mesmo tipo (o ReportLab o põe na página seguinte)."""
+def _tabela_em_janelas(rl, janela, altura_do_titulo, alturas, largura_total):
+    """O flowable da tabela inteira: `janela(a, b)` monta a tabela do ReportLab com as linhas a..b, já com a altura de cada uma em `alturas`. A cada página só as linhas que cabem nela
+    viram tabela; o resto continua como outro flowable do mesmo tipo (o ReportLab o põe na página seguinte)."""
     class TabelaEmJanelas(rl.Flowable):
-        def __init__(self, a):
+        def __init__(self, inicio, fim):
             super().__init__()
-            self.hAlign, self._inicio, self._tabela = "LEFT", a, None
-
-        def _candidata(self, altura):
-            # nenhuma linha tem menos que ALTURA_DA_LINHA: com duas a mais do que cabem, a janela sempre passa da página, e o ReportLab diz até onde vai
-            fim = min(total, self._inicio + int(altura / ALTURA_DA_LINHA) + 2)
-            return fim, janela(self._inicio, fim)
+            self.hAlign, self._inicio, self._fim = "LEFT", inicio, fim
 
         def wrap(self, largura, altura):
-            self._fim, self._tabela = self._candidata(altura)
-            self.width, self.height = self._tabela.wrap(largura, altura)
+            # nenhuma linha tem menos que ALTURA_DA_LINHA: com duas a mais do que cabem, a soma já passa da página
+            self.width, self.height = largura_total, _soma_do_reportlab([altura_do_titulo] + alturas[self._inicio:min(self._fim, self._inicio + int(altura / ALTURA_DA_LINHA) + 2)])
             return self.width, self.height
 
         def split(self, largura, altura):
-            if self._tabela is None:
-                self.wrap(largura, altura)
-            if self.height <= altura:
-                return [self._tabela] if self._fim >= total else [self._tabela, TabelaEmJanelas(self._fim)]
-            partes = self._tabela.split(largura, altura)
-            if not partes:
+            usada, corte = altura_do_titulo, self._inicio
+            while corte < self._fim and usada + alturas[corte] <= altura:
+                usada, corte = usada + alturas[corte], corte + 1
+            if corte == self._inicio:
                 return []
-            cabeca = partes[0]
-            consumidas = len(cabeca._cellvalues) - 1               # o título não conta
-            if consumidas <= 0:
-                return []
-            adiante = self._inicio + consumidas
-            return [cabeca] if adiante >= total and len(partes) == 1 else [cabeca, TabelaEmJanelas(adiante)]
+            return [TabelaEmJanelas(self._inicio, corte)] + ([TabelaEmJanelas(corte, self._fim)] if corte < self._fim else [])
 
         def draw(self):
-            self._tabela.drawOn(self.canv, 0, 0)
+            tabela = janela(self._inicio, self._fim)
+            tabela.wrapOn(self.canv, self.width, self.height)
+            tabela._drawOn(self.canv)
 
-    return TabelaEmJanelas(inicio)
+    return TabelaEmJanelas(0, len(alturas))
+
+
+def _soma_do_reportlab(alturas):
+    """A altura de uma tabela somada como o ReportLab soma (de baixo para cima, compensando o arredondamento): a mesma até a última casa, para a quebra de página cair na mesma linha."""
+    soma = resto = 0
+    for altura in reversed(alturas):
+        y = altura - resto
+        t = soma + y
+        resto, soma = (t - soma) - y, t
+    return soma
 
 
 def _canvas_numerado(rl, desenhar_moldura):

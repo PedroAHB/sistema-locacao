@@ -123,10 +123,13 @@ def contratos_antigos_nao_devolvidos(conn, cliente_id=None):
 def _contratos_com_equipamento_fora(conn, situacoes, agora=None, cliente_id=None):
     """Os contratos do sistema em uma das `situacoes` (a definição única de situação, status_efetivo_sql), com o cliente. Com `agora` ('AAAA-MM-DD HH:MM'), só os de prazo já vencido.
     Com `cliente_id`, só os desse cliente."""
-    # um contrato encerrado só pode ter equipamento fora se está em "Não devolvido" (a lista já é conhecida) ou "Não aplicável": a situação, que é a conta cara, nem é calculada nos outros
-    where = f"""l.origem = 'sistema' AND (l.status_operacional <> 'encerrado' OR l.situacao_manual = 'nao_aplicavel' OR l.id IN (SELECT value FROM json_each(?)))
-                AND ({status_efetivo_sql('l')}) IN ({','.join('?' * len(situacoes))})"""
-    params = [json.dumps(ids_dos_contratos_nao_devolvidos(conn)), *situacoes]
+    where, params = "l.origem = 'sistema'", []
+    if cliente_id is None:
+        # um contrato encerrado só pode ter equipamento fora se está em "Não devolvido" (a lista já é conhecida) ou "Não aplicável": a situação, que é a conta cara, nem é calculada nos outros
+        where += " AND (l.status_operacional <> 'encerrado' OR l.situacao_manual = 'nao_aplicavel' OR l.id IN (SELECT value FROM json_each(?)))"
+        params.append(json.dumps(ids_dos_contratos_nao_devolvidos(conn)))
+    where += f" AND ({status_efetivo_sql('l')}) IN ({','.join('?' * len(situacoes))})"
+    params += situacoes
     if agora:
         where += " AND l.data_devolucao_prevista < ?"
         params.append(agora)

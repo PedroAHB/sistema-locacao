@@ -4,10 +4,12 @@ import random
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from app import database as db
 from app.dinheiro import centavos, centavos_sql
-from app.utils import MINIMO_PARA_O_LOTE, SQL_SALDOS, calcular_saldo_locacao, contratos_em_lote, status_do_contrato, status_efetivo_sql, valor_realizado_do_contrato
+from app.utils import contas_do_contrato
+from app.utils import MINIMO_PARA_O_LOTE, SQL_SALDOS, calcular_saldo_locacao, contratos_em_lote, status_do_contrato, status_efetivo_sql, valor_exibicao_locacao, valor_realizado_do_contrato, valores_de_exibicao
 
 TIPOS = ("devolucao_parcial", "devolucao_total", "troca_parcial", "remessa", "assistencia_tecnica")
 
@@ -24,7 +26,7 @@ class TestContasDeUmaVez(unittest.TestCase):
         conn.executescript(db.SCHEMA_PATH.read_text(encoding="utf-8"))
         sorte = random.Random(7)
         conn.execute("INSERT INTO equipamentos (nome, preco_diaria, preco_semana, preco_quinzena, preco_mes) VALUES ('Betoneira', 40.1, 150.35, 250, 400)")
-        for i in range(MINIMO_PARA_O_LOTE + 40):
+        for i in range(MINIMO_PARA_O_LOTE + 100):
             loc = conn.execute(
                 """INSERT INTO locacoes (numero_contrato, origem, status_operacional, status_financeiro, data_evento, data_hora_inicio, data_devolucao_prevista, valor_total, valor_original,
                                          equipamento_nao_devolvido) VALUES (?, ?, ?, 'pendente', '2026-01-01', '2026-01-01 08:00', ?, 100, 100, ?)""",
@@ -65,6 +67,16 @@ class TestContasDeUmaVez(unittest.TestCase):
         with contratos_em_lote(self.conn, len(ids), com_o_contrato=True):
             self.assertEqual(contas(), um_por_vez)
         self.assertNotIn("lote", self.conn.memoria)
+
+    def test_o_valor_mostrado_de_todos_e_o_mesmo_de_cada_contrato(self):
+        self.conn.execute("UPDATE relatorio_movimentacoes SET valor_calculado = id * 7.31")
+        self.conn.execute("UPDATE relatorios_devolucao SET valor_manual = 12.34 WHERE id % 5 = 0")
+        self.conn.commit()
+        locacoes = self.conn.execute("SELECT * FROM locacoes").fetchall()
+        um_por_vez = {l["id"]: valor_exibicao_locacao(self.conn, l) for l in locacoes}
+        for minimo in (contas_do_contrato.MINIMO_PARA_LER_TODOS, 1):           # lendo só os relatórios destes contratos, e lendo os de todos
+            with mock.patch.object(contas_do_contrato, "MINIMO_PARA_LER_TODOS", minimo):
+                self.assertEqual(valores_de_exibicao(self.conn, locacoes), um_por_vez)
 
     def test_o_que_ficou_guardado_e_refeito_quando_alguem_grava(self):
         vezes = []

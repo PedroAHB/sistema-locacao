@@ -67,7 +67,7 @@ from app.utils.estoque import (
 )  # noqa: F401
 from app.utils.contas_do_contrato import (
     DO_CONTRATO_NO_CAIXA, STATUS_FINANCEIRO_MANUAIS, pagamento_registrado_no_contrato, excluir_locacao, recalcular_cobranca_do_contrato, valor_realizado_do_contrato,
-    calcular_financeiro_locacao, valor_pago_no_contrato, valor_disponivel_para_pagamento, composicao_valor_contrato, valor_exibicao_locacao, valores_de_exibicao, MINIMO_PARA_CALCULAR_EM_LOTE,
+    calcular_financeiro_locacao, valor_pago_no_contrato, valor_disponivel_para_pagamento, composicao_valor_contrato, valor_exibicao_locacao, valores_de_exibicao, MINIMO_PARA_CALCULAR_EM_LOTE, MINIMO_PARA_LER_TODOS,
     parcelas_lancadas_a_mao, recusa_parcelas_acima_do_contrato, aviso_de_parcelas_acima_do_contrato, recalcular_valor_total_contrato,
     total_em_aberto, total_vencido, saldo_receber_por_cliente, acompanhar_vencimento, recebido_na_conta, valor_livre_do_contrato,
     sincronizar_conta_receber_contrato, _contrato_aceita_conta, lancar_conta_do_contrato, registrar_recebimento_do_contrato,

@@ -2,6 +2,7 @@
 como não devolvido e exclusão de contrato ou de conta a receber.
 """
 
+import json
 from datetime import date, datetime
 
 from app.database import ate_alguem_gravar, lembrar
@@ -347,6 +348,8 @@ def valor_exibicao_locacao(conn, locacao, realizado=None):
 
 
 MINIMO_PARA_CALCULAR_EM_LOTE = 200       # abaixo disso, contrato a contrato sai mais barato que ler os relatórios de todos
+MINIMO_PARA_LER_TODOS = 2000             # abaixo disso, ler só os relatórios destes contratos sai mais barato que os da empresa inteira
+_SO_ESTES = "AND r.locacao_id IN (SELECT value FROM json_each(?))"
 
 
 def valores_de_exibicao(conn, locacoes):
@@ -357,7 +360,10 @@ def valores_de_exibicao(conn, locacoes):
     sistema = [l for l in locacoes if l["origem"] == "sistema"]
     if len(sistema) < MINIMO_PARA_CALCULAR_EM_LOTE:
         return {l["id"]: valor_exibicao_locacao(conn, l) for l in locacoes}
-    com_total = lembrar(conn, "contratos_com_devolucao_total", lambda: {r[0] for r in conn.execute("SELECT DISTINCT locacao_id FROM relatorios_devolucao WHERE tipo='devolucao_total'").fetchall()})
+    todos = len(sistema) >= MINIMO_PARA_LER_TODOS                   # a ficha de um cliente de 300 contratos não lê os relatórios da empresa inteira
+    ids = None if todos else json.dumps([l["id"] for l in sistema])
+    com_total = lembrar(conn, ("contratos_com_devolucao_total", ids), lambda: {r[0] for r in conn.execute(
+        f"SELECT DISTINCT r.locacao_id FROM relatorios_devolucao r WHERE r.tipo = 'devolucao_total' {_SO_ESTES if ids else ''}", [ids] if ids else []).fetchall()})
     resolvidos = set()
     for l in sistema:
         if l["status_operacional"] == "encerrado":
@@ -366,7 +372,7 @@ def valores_de_exibicao(conn, locacoes):
             itens, _ = calcular_saldo_locacao(conn, l["id"])
             if not any(i["em_posse"] > 0 for i in itens):
                 resolvidos.add(l["id"])
-    realizados = lembrar(conn, "realizado_dos_contratos", lambda: _realizado_dos_relatorios(conn))
+    realizados = lembrar(conn, ("realizado_dos_contratos", ids), lambda: _realizado_dos_relatorios(conn, ids))
     valores = {}
     for l in locacoes:
         if l["id"] in resolvidos:
@@ -379,8 +385,14 @@ def valores_de_exibicao(conn, locacoes):
     return valores
 
 
-def _realizado_dos_relatorios(conn):
-    """{contrato: centavos} do que os relatórios de cada contrato somam: a mesma conta de somar(valor_relatorio(...)), feita no banco para todos de uma vez."""
+def _realizado_dos_relatorios(conn, ids=None):
+    """{contrato: centavos} do que os relatórios de cada contrato somam: a mesma conta de somar(valor_relatorio(...)), feita no banco para todos de uma vez (ou só para os `ids`,
+    uma lista em JSON)."""
+    if ids:
+        return dict(conn.execute(
+            f"""SELECT r.locacao_id, SUM(CASE WHEN r.tipo = 'remessa' THEN 0 WHEN r.valor_manual IS NOT NULL THEN {centavos_sql("r.valor_manual")}
+                    ELSE COALESCE((SELECT SUM({centavos_sql("m.valor_calculado")}) FROM relatorio_movimentacoes m WHERE m.relatorio_id = r.id), 0) END)
+                FROM relatorios_devolucao r WHERE 1 = 1 {_SO_ESTES} GROUP BY r.locacao_id""", (ids,)).fetchall())
     return dict(conn.execute(
         f"""SELECT r.locacao_id, SUM(CASE WHEN r.tipo = 'remessa' THEN 0 WHEN r.valor_manual IS NOT NULL THEN {centavos_sql("r.valor_manual")} ELSE COALESCE(m.total, 0) END)
             FROM relatorios_devolucao r LEFT JOIN (SELECT relatorio_id, SUM({centavos_sql("valor_calculado")}) AS total FROM relatorio_movimentacoes GROUP BY relatorio_id) m

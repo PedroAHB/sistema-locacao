@@ -430,13 +430,9 @@ def sql_em_posse(alias="l"):
     somada no contrato inteiro (uma linha por contrato, para poder filtrar, contar e paginar em SQL
     sem perder a precisão)."""
     return f"""(COALESCE((SELECT SUM(li.quantidade) FROM locacao_itens li WHERE li.locacao_id={alias}.id), 0)
-        + COALESCE((SELECT SUM(rm.quantidade) FROM relatorio_movimentacoes rm
-                    JOIN relatorios_devolucao r ON r.id = rm.relatorio_id
-                    WHERE r.locacao_id={alias}.id AND r.tipo='remessa'), 0)
-        - COALESCE((SELECT SUM(rm.quantidade) FROM relatorio_movimentacoes rm
-                    JOIN relatorios_devolucao r ON r.id = rm.relatorio_id
-                    WHERE r.locacao_id={alias}.id
-                      AND r.tipo IN ('devolucao_parcial','devolucao_total','troca_parcial','troca_total')), 0))"""
+        + COALESCE((SELECT SUM(CASE WHEN r.tipo = 'remessa' THEN rm.quantidade
+                                    WHEN r.tipo IN ('devolucao_parcial','devolucao_total','troca_parcial','troca_total') THEN -rm.quantidade END)
+                    FROM relatorios_devolucao r JOIN relatorio_movimentacoes rm ON rm.relatorio_id = r.id WHERE r.locacao_id={alias}.id), 0))"""
 
 
 # Quanto de UM item (linha `li` de locacao_itens) está com o cliente, a conta de calcular_saldo_locacao em SQL. O "?" é o relatório a ignorar (None = nenhum).
@@ -538,8 +534,7 @@ def ids_dos_contratos_nao_devolvidos(conn):
     if memoria is not None and memoria.get("nao_devolvidos", (None,))[0] == versao:
         return list(memoria["nao_devolvidos"][1])
     ids = lembrar(conn, "nao_devolvidos", lambda: [r["id"] for r in conn.execute(
-        f"""WITH {SQL_SALDOS} SELECT l.id FROM locacoes l JOIN saldos s ON s.locacao_id = l.id
-            WHERE l.origem = 'sistema' AND l.status_operacional = 'encerrado' AND ({status_efetivo_sql('l', saldos='s')}) = 'nao_devolvido' ORDER BY l.id"""
+        f"SELECT l.id FROM locacoes l WHERE l.origem = 'sistema' AND l.status_operacional = 'encerrado' AND ({status_efetivo_sql('l')}) = 'nao_devolvido' ORDER BY l.id"
     ).fetchall()])
     if memoria is not None:
         memoria["nao_devolvidos"] = (versao, ids)

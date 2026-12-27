@@ -495,7 +495,7 @@ a.card:hover .card-icone{color:var(--navy);}
   html:has(.sidebar.open){overflow:hidden;}
   html:not(:has(.sidebar :focus)){scroll-padding-top:5rem;}      /* o campo em foco não para atrás da barra do topo */
   .nav-link, .sidebar-busca input[type="search"]{min-height:var(--h-controle);}
-  .sidebar-busca input[type="search"]{font-size:var(--fs-md);}      /* com menos de 16px o iPhone aproxima a tela ao tocar no campo */
+  .sidebar-busca input[type="search"]{font-size:var(--fs-md);}      /* com menos de 16px o iPhone aproxima a tela ao tocar no campo (no desligado ninguém toca, e a letra maior cortaria os valores em R$) */
   .sidebar-busca input[type="search"]::placeholder{font-size:inherit;}
   /* o menu do celular só aparece aberto (o botão liga a classe .open). Antes esta regra tinha perdido o ".sidebar.open" na frente e o menu ficava sempre aberto */
   .sidebar.open .nav-scroll{display:flex;}
@@ -678,6 +678,8 @@ input[type=text], input[type=search], input[type=date], input[type=number],
 input[type=email], input[type=password], input[type=datetime-local], input[type=time],
 input[type=tel], input[type=url], input[type=month], select{height:var(--h-controle); padding-block:0;}
 textarea{resize:vertical; min-height:70px;}
+/* tela de toque: com menos de 16px o iPhone aproxima a tela sozinho ao tocar no campo (no desligado ninguém toca, e a letra maior cortaria os valores em R$) */
+@media (pointer:coarse){input:not([type=checkbox], [type=radio], :disabled), select, textarea, .sidebar-busca input[type="search"]{font-size:var(--fs-md);}}
 input::placeholder, textarea::placeholder{color:var(--placeholder); opacity:1;}
 input:focus, select:focus, textarea:focus{outline:2px solid var(--foco); outline-offset:0; border-color:var(--foco);}
 /* erro por campo: borda vermelha e fundo levemente avermelhado — só depois que a pessoa mexeu
@@ -1198,7 +1200,11 @@ table.compacta{min-width:0;}
   thead th, .table-wrap th.num{white-space:normal;}        /* o cabeçalho das telas é `nowrap` (regra mais forte): sem isto as colunas não encolhem e a tabela passa da borda da folha */
   td.num{white-space:nowrap;}
   thead{display:table-header-group;}
+  tfoot{display:table-row-group;}      /* o total sai uma vez só, no fim da tabela: repetido em cada folha, parecia a soma daquela folha */
   tr{break-inside:avoid;}
+  /* gráficos: as barras e fatias são cor de fundo, que o navegador não imprime sem este pedido (o filho herda); e um gráfico não se parte entre duas folhas */
+  .trend-chart, .pizza-wrap, .barra-custo, .card-lista{-webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .trend-chart, .pizza-wrap{break-inside:avoid;}
   /* a coluna só de botões (td.actions, com o cabeçalho vazio ou "Ações") não tem o que mostrar no papel e gasta uns 50 px de largura */
   td.actions, th.actions, thead th:empty, col.col-acoes{display:none;}
 }

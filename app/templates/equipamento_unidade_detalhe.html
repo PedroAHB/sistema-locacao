@@ -82,7 +82,7 @@
     <h2>Leituras do horímetro</h2>
     {% call ajuda("ajuda-leituras-do-horimetro", "Leituras do horímetro") %}O horímetro só aumenta: não é possível registrar uma leitura menor que a última.{% endcall %}
   </div>
-  <form method="post" action="/manutencao/unidades/{{ unidade.id }}/leitura" class="u-flex u-gap-2 u-quebra u-fim u-mb-4">
+  <form method="post" action="/manutencao/unidades/{{ unidade.id }}/leitura" class="u-flex u-gap-2 u-quebra u-fim u-mb-4 so-na-tela">
     <div class="field" style="width:150px;">
       <label>Nova leitura (h) <span class="req">obrigatório</span></label>
       <input type="number" step="0.1" min="{{ unidade.horimetro_atual or 0 }}" name="leitura" required placeholder="a partir de {{ '%.1f'|format(unidade.horimetro_atual or 0) }}"
@@ -108,7 +108,7 @@
   </form>
   {% if ultima_leitura %}
   {# corrigir a ÚLTIMA leitura (a mais alta, a que vale como horímetro atual): o erro de digitação que, de outro jeito, travaria o horímetro #}
-  <details class="u-mb-4">
+  <details class="u-mb-4 so-na-tela">
     <summary class="btn btn-ghost btn-sm" style="display:inline-block; cursor:pointer;">Corrigir última leitura</summary>
     <form method="post" action="/manutencao/unidades/{{ unidade.id }}/leitura/corrigir" id="form-corrigir-leitura"
           class="u-flex u-gap-2 u-quebra u-fim u-mt-2"

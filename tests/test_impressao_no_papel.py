@@ -120,6 +120,21 @@ class TestAFolhaDeImpressao(unittest.TestCase):
         modelo = (RAIZ / "app" / "templates" / "equipamentos_form.html").read_text(encoding="utf-8")
         self.assertIn('<th class="num actions">Ações</th>', modelo)                     # o único cabeçalho de texto "Ações": os outros são <th></th>
 
+    def test_o_total_sai_uma_vez_so_no_fim_da_tabela(self):
+        """O <tfoot> se repete em cada folha se ninguém disser o contrário: o total geral parecia a soma daquela folha."""
+        self.assertIn("display:table-row-group", regra_que_tem(PAPEL, "tfoot") or "")
+
+    def test_os_graficos_saem_com_as_barras_e_inteiros(self):
+        """Barras e fatias são cor de fundo, que o navegador não imprime sozinho: o Dashboard saía só com os números."""
+        self.assertIn("print-color-adjust:exact", regra_que_tem(PAPEL, ".trend-chart", ".pizza-wrap", ".barra-custo", ".card-lista") or "")
+        self.assertIn(".trend-chart, .pizza-wrap{break-inside:avoid;}", PAPEL)
+
+    def test_a_ficha_da_unidade_e_o_saldo_do_contrato_nao_levam_formulario_nem_coluna_vazia(self):
+        unidade, contrato = ((RAIZ / "app" / "templates" / nome).read_text(encoding="utf-8") for nome in ("equipamento_unidade_detalhe.html", "locacoes_detalhe.html"))
+        self.assertRegex(unidade, r'<form [^>]*/leitura" class="[^"]*so-na-tela"')
+        self.assertRegex(unidade, r'<details class="[^"]*so-na-tela">\s*<summary[^>]*>Corrigir última leitura')
+        self.assertIn('<th class="num actions">Manutenção</th>', contrato)               # a coluna só tem o botão "Abrir manutenção"
+
     def test_cartoes_sem_sombra_e_links_sem_cor(self):
         self.assertIn("box-shadow:none", regra_que_tem(PAPEL, ".card"))
         corpo_link = regra_que_tem(PAPEL, "a")
@@ -130,6 +145,15 @@ class TestAFolhaDeImpressao(unittest.TestCase):
     def test_o_cabecalho_do_papel_so_aparece_no_papel(self):
         self.assertIn("display:none", regra_que_tem(FORA_DO_PAPEL, ".cabecalho-do-papel"))
         self.assertIn("display:block", regra_que_tem(PAPEL, ".cabecalho-do-papel"))
+
+
+class TestOCampoNaTelaDeToque(unittest.TestCase):
+    def test_a_letra_do_campo_tem_16_px(self):
+        """Com menos de 16 px o iPhone aproxima a tela sozinho ao tocar no campo. A regra vem DEPOIS da geral, que tem a mesma força e pede 14 px."""
+        toque = CSS.index("@media (pointer:coarse){")
+        self.assertGreater(toque, CSS.index("input[type=text], input[type=search], input[type=date], input[type=number],"))
+        self.assertIn("font-size:var(--fs-md)", regra_que_tem(bloco(CSS, "@media (pointer:coarse)"), "select", "textarea") or "")
+        self.assertIn("--fs-md:16px", CSS)
 
 
 class TestOCabecalhoDoPapel(BaseComServidor):

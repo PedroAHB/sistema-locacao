@@ -134,6 +134,8 @@ class TestLinhaDeItemDoContrato(unittest.TestCase):
 
     def test_celular_continua_com_2_colunas(self):
         self.assertIn("@media (max-width:700px){.calc-line{grid-template-columns:1fr 1fr;}}", self.css)
+        # janela larga com o cartão estreito (celular grande deitado): também duas colunas, e depois da regra de 6 colunas, que tem a mesma força
+        self.assertIn("@container calc-form (max-width:600px){.calc-line, .calc-line.calc-acessorio{grid-template-columns:1fr 1fr;}}", self.css)
 
 
 if __name__ == "__main__":

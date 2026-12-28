@@ -156,6 +156,13 @@ class TestOCampoNaTelaDeToque(unittest.TestCase):
         self.assertIn("--fs-md:16px", CSS)
 
 
+    def test_o_link_sozinho_na_lista_tem_altura_para_o_dedo(self):
+        """O número do contrato, o nome do cliente e os títulos que ordenam tinham 17 a 21 px de altura no celular. Só na tela: no papel a linha não cresce."""
+        toque = CSS.index("@media screen and (pointer:coarse){")
+        self.assertGreater(toque, CSS.index(".plaqueta{display:inline-block;"))                        # a plaqueta zera o espaço de cima e de baixo: a regra do toque vem depois
+        self.assertIn("padding-block:var(--sp-2)", regra_que_tem(bloco(CSS, "@media screen and (pointer:coarse)"), "a.plaqueta", ".th-sort") or "")
+
+
 class TestOCabecalhoDoPapel(BaseComServidor):
     """O nome, o endereço e o telefone da empresa (Configurações → Dados da empresa) saem no alto do papel, em toda tela que estende o base.html."""
 

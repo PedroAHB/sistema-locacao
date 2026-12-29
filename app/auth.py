@@ -108,18 +108,25 @@ _HASH_SEM_USUARIO = f"pbkdf2_sha256${_ITERACOES}$00112233445566778899aabbccddeef
 
 
 def _confere_hash(senha: str, hash_salvo: str) -> bool:
+    """A senha bate com o hash guardado? A resposta "não" dá sempre o mesmo trabalho (_ITERACOES voltas), seja qual for o hash: o tempo não entrega que a conta existe."""
+    voltas_feitas = 0
     try:
         if hash_salvo.startswith("pbkdf2_sha256$"):
             _, voltas, salt, h_hex = hash_salvo.split("$")
             voltas = int(voltas)
             if not 1 <= voltas <= _ITERACOES:      # um número gigante gravado no banco não pode travar o login
-                return False
+                raise ValueError("voltas demais")
         else:
             (salt, h_hex), voltas = hash_salvo.split(":"), _ITERACOES_ANTIGAS
         h = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), bytes.fromhex(salt), voltas)
-        return secrets.compare_digest(h.hex(), h_hex)
-    except (ValueError, AttributeError):
-        return False
+        voltas_feitas = voltas
+        if secrets.compare_digest(h.hex(), h_hex):
+            return True
+    except (ValueError, AttributeError, TypeError):          # hash estragado: vale como senha errada
+        pass
+    if voltas_feitas < _ITERACOES:
+        hashlib.pbkdf2_hmac("sha256", b"", b"", _ITERACOES - voltas_feitas)
+    return False
 
 
 def autenticar(nome_usuario: str, senha: str, aparelho: str = ""):

@@ -8,6 +8,7 @@ import hashlib
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -26,6 +27,21 @@ class TestHashNovo(unittest.TestCase):
         self.assertTrue(auth._confere_hash("abc", h))
         self.assertFalse(auth._confere_hash("abd", h))
         self.assertFalse(auth.hash_desatualizado(h))
+
+    def test_senha_errada_da_sempre_o_mesmo_trabalho(self):
+        """O tempo da resposta não pode entregar que a conta existe: senha guardada no formato antigo, com menos voltas ou estragada gasta o mesmo que um nome que não existe."""
+        sal, conta = "00112233445566778899aabbccddeeff", hashlib.pbkdf2_hmac
+        for guardado in (auth._HASH_SEM_USUARIO, f"{sal}:{'0' * 64}", f"pbkdf2_sha256$1000${sal}${'0' * 64}", f"pbkdf2_sha256$999999999${sal}${'0' * 64}", f"{sal}:é", "x", "", None):
+            with self.subTest(guardado):
+                with mock.patch.object(auth.hashlib, "pbkdf2_hmac", side_effect=lambda nome, senha, sal, voltas: conta(nome, senha, sal, 1)) as feitas:
+                    self.assertFalse(auth._confere_hash("abc", guardado))
+                self.assertEqual(sum(c.args[3] for c in feitas.call_args_list), auth._ITERACOES)
+
+    def test_senha_certa_no_formato_antigo_nao_faz_conta_a_mais(self):
+        antigo = _hash_antigo("abc")
+        with mock.patch.object(auth.hashlib, "pbkdf2_hmac", wraps=hashlib.pbkdf2_hmac) as feitas:
+            self.assertTrue(auth._confere_hash("abc", antigo))
+        self.assertEqual(feitas.call_count, 1)
 
     def test_formato_antigo_ainda_confere_e_e_desatualizado(self):
         h = _hash_antigo("abc")

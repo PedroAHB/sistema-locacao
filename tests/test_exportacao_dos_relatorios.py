@@ -13,9 +13,11 @@ import io
 import re
 import sys
 import unittest
+import zipfile
 from datetime import date, datetime
 from pathlib import Path
 from unittest import mock
+from xml.dom import minidom
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -178,6 +180,19 @@ class TestExcel(unittest.TestCase):
         self.assertEqual(ws["A5"].value, "a b c")
         self.assertEqual(len(ws["B5"].value), exportacao.LIMITE_DO_TEXTO_NO_EXCEL)
 
+    def test_caractere_que_o_excel_nao_aceita_sai_e_o_arquivo_continua_valido(self):
+        for letra in "\ufffe", "\uffff", "\ud800":
+            with self.subTest(repr(letra)):
+                arquivo = zipfile.ZipFile(io.BytesIO(gerar_xlsx(tabela_de_exemplo([(f"Ana{letra}Silva", "C-1", "", [], 1.0, None, None, None)]), {"nome": f"Empresa{letra}X"}, "maria", AGORA)))
+                for parte in arquivo.namelist():
+                    minidom.parseString(arquivo.read(parte))
+                ws = load_workbook(io.BytesIO(arquivo.fp.getvalue())).active
+                self.assertEqual((ws["A1"].value, ws["A5"].value), ("Empresa X", "Ana Silva"))
+
+    def test_links_demais_nao_passam_do_que_cabe_numa_celula(self):
+        ws = abrir_xlsx(gerar_xlsx(tabela_de_exemplo([("Ana", "C-1", "", ["https://wa.me/5531999991866"] * 2000, 1.0, None, None, None)]), EMPRESA, "maria", AGORA))
+        self.assertEqual(len(ws["D5"].value), exportacao.LIMITE_DO_TEXTO_NO_EXCEL)
+
     def test_celula_vazia_continua_vazia_e_sem_valor_nao_vira_zero(self):
         ws = abrir_xlsx(gerar_xlsx(tabela_de_exemplo([("Sem valor", "C", "", [], None, None, None, None)], rodape=False), EMPRESA))
         self.assertEqual([c.value for c in ws[5]], ["Sem valor", "C", None, None, None, None, None, None])
@@ -227,6 +242,16 @@ class TestPdf(unittest.TestCase):
 
     def test_o_link_do_whatsapp_e_clicavel(self):
         self.assertIn(b"/URI (https://wa.me/5511999994321)", self.pdf)
+
+    def test_cliente_com_telefones_demais_mostra_os_primeiros_e_o_pdf_sai(self):
+        for quantos, mais in ((10, None), (11, "e mais 1"), (400, "e mais 390")):
+            with self.subTest(quantos):
+                links = [f"https://wa.me/55319{n:08d}" for n in range(quantos)]
+                pdf = gerar_pdf(tabela_de_exemplo([("Ana", "C-1", "(31) 99999-1866 / " * quantos, links, 1.0, None, None, None)]), EMPRESA, "maria", AGORA, comprimir=False)
+                self.assertIn(links[9].encode(), pdf)
+                self.assertEqual(len(set(re.findall(rb"https://wa\.me/\d+", pdf))), 10)
+                texto = " ".join(" ".join(textos_do_pdf(pdf)).split())
+                self.assertIn(mais, texto) if mais else self.assertNotIn("e mais", texto)
 
     def test_so_aceita_link_seguro(self):
         pdf = gerar_pdf(tabela_de_exemplo([("A", "C", "", ["javascript:alert(1)", "https://wa.me/5511999994321"], 1.0, "2026-09-01", 1, 1.0)], rodape=False), EMPRESA, comprimir=False)

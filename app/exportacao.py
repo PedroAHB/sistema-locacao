@@ -23,11 +23,12 @@ from app.utils import fmt_moeda, plural
 
 XLSX_TIPO = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 PDF_TIPO = "application/pdf"
-_CONTROLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_CONTROLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff\ufffe\uffff]")        # os mesmos do Word (app/documento_word.py)
 _ABA_INVALIDA = re.compile(r"[\\/*?:\[\]]")
 TEXTO_DO_LINK = "Abrir conversa"
 LIMITE_DO_TEXTO_NO_EXCEL = 32000        # uma célula do Excel aceita até 32.767 caracteres
 LIMITE_DO_TEXTO_NO_PDF = 300            # uma célula do PDF não passa disso (um texto gigante não cabe numa página e derrubaria o arquivo todo)
+LIMITE_DE_LINKS_NO_PDF = 10             # por célula, pelo mesmo motivo: os outros viram "e mais N"
 
 
 class BibliotecaAusente(Exception):
@@ -200,7 +201,7 @@ def _escrever_no_excel(px, ws, linha, coluna, valor, tipo, negrito=False):
             celula.value, celula.hyperlink = TEXTO_DO_LINK, valor[0]
             celula.font = px.Font(color=AZUL_DO_LINK, underline="single", bold=negrito)
         else:
-            celula.value, celula.data_type = " / ".join(valor), "s"
+            celula.value, celula.data_type = " / ".join(valor)[:LIMITE_DO_TEXTO_NO_EXCEL], "s"
         celula.alignment = px.topo
     else:
         celula.value = texto_limpo(valor)[:LIMITE_DO_TEXTO_NO_EXCEL]
@@ -235,7 +236,7 @@ class _LinhasDeDados:
             if self.datas[valor]:
                 return self.datas[valor]
         if tipo == "link":
-            formato, texto = ("link", TEXTO_DO_LINK) if len(valor) == 1 else ("links", " / ".join(valor))
+            formato, texto = ("link", TEXTO_DO_LINK) if len(valor) == 1 else ("links", " / ".join(valor)[:LIMITE_DO_TEXTO_NO_EXCEL])
         else:
             formato, texto = "texto", texto_limpo(valor)[:LIMITE_DO_TEXTO_NO_EXCEL]
         if not texto:
@@ -573,7 +574,9 @@ def _celula_do_pdf(rl, estilos, texto, largura, enderecos=None, negrito=False):
     com https://."""
     if enderecos:
         ligacoes = " / ".join(f'<a href="{escape(u, {chr(34): "&quot;"})}" color="#{AZUL_DO_LINK}">{TEXTO_DO_LINK}</a>' if str(u).startswith("https://") else TEXTO_DO_LINK
-                              for u in enderecos)
+                              for u in enderecos[:LIMITE_DE_LINKS_NO_PDF])
+        if len(enderecos) > LIMITE_DE_LINKS_NO_PDF:
+            ligacoes += f" e mais {len(enderecos) - LIMITE_DE_LINKS_NO_PDF}"
         return rl.ParagrafoDaTabela(ligacoes, estilos.celula)
     if rl.stringWidth(texto, FONTE_NEGRITO if negrito else FONTE, TAMANHO_DA_LETRA) <= largura - 2 * FOLGA + 0.5:
         return texto

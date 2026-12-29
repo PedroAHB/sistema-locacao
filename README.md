@@ -848,7 +848,8 @@ Tudo isso fica em **Documentos** (menu), com os botões **"Exportar CSV"**, **"E
   que começa com "=", por exemplo) fica sempre como texto, nunca vira conta.
 - **PDF** — folha A4 **na horizontal**, para caber todas as colunas: cabeçalho com os dados da empresa em toda página,
   títulos repetidos a cada página, total no fim, "Gerado em ... por ..." e "Página x de y"; texto comprido quebra de
-  linha em vez de sair da página, e o WhatsApp da Inadimplência continua clicável.
+  linha em vez de sair da página, e o WhatsApp da Inadimplência continua clicável (de um cliente com
+  mais de 10 números, saem os 10 primeiros e “e mais N”).
 
 Cada exportação fica registrada na tela **Atividade** (quem, quando, qual relatório, em que formato e quantas linhas;
 o conteúdo do relatório não é guardado). Se o Excel ou o PDF não puder ser gerado por falta da peça no computador, a

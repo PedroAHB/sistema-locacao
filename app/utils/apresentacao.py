@@ -273,15 +273,19 @@ def json_para_tela(dado):
 
 _COMECO_DE_FORMULA = ("=", "+", "-", "@", "\t", "\r")
 _NAO_E_FORMULA = re.compile(r"^(-|[+-]?\d+([.,]\d+)*%?)$")      # um traço sozinho, ou um número escrito como texto ("-1.234,50", "12%")
+# no meio do texto, depois de um separador: = sempre; + - e @ só quando o pedaço tem cara de fórmula (senão "Rua A, -3", "Ana, +55 (38)..." e "Loja, @maria" ganhariam um apóstrofo)
+_FORMULA_NO_MEIO = re.compile(r"""([,;\t\r\n"] *)(?==|[+@-][^,;\t\r\n"]*(?:[^\W\d_]\d*\(|[|]|![$A-Za-z]))""")
 
 
 def celula_de_csv(valor):
     """O valor de uma célula de CSV sem o risco de "fórmula": o Excel e o LibreOffice executam uma célula de texto que começa com = + - @ (ou tabulação), então um
     nome de cliente digitado como `=HYPERLINK(...)` viraria um ataque ao abrir o relatório. Esses textos ganham um apóstrofo na frente (a planilha mostra o resto
-    como texto). Números, de verdade ou escritos como número, não mudam."""
-    if isinstance(valor, str) and valor.startswith(_COMECO_DE_FORMULA) and not _NAO_E_FORMULA.match(valor):
-        return "'" + valor
-    return valor
+    como texto). O mesmo vale depois de uma vírgula (ou outro separador) no meio do texto: um programa que separa as colunas por vírgula começaria uma célula ali. Números, de verdade
+    ou escritos como número, não mudam."""
+    if not isinstance(valor, str):
+        return valor
+    formula = valor.startswith(_COMECO_DE_FORMULA) and not _NAO_E_FORMULA.match(valor)
+    return ("'" if formula else "") + _FORMULA_NO_MEIO.sub(r"\1'", valor)
 
 
 def resolver_ordenacao(request, colunas: dict, padrao: str, direcao_padrao: str = "asc", chave: str = "ordenar"):

@@ -22,6 +22,7 @@ import logging
 import re
 import subprocess
 import sys
+import timeit
 import unittest
 from io import BytesIO
 from pathlib import Path
@@ -162,6 +163,15 @@ class TestCsvSemFormula(unittest.TestCase):
     def test_o_que_nao_e_formula_nao_muda(self):
         for valor in ("Maria", "", "-", "-1.234,50", "+5519999", "12%", "R$ 10,00", "2026-10-06", "a=b", 5, -3.2, 0, None):
             self.assertEqual(celula_de_csv(valor), valor, repr(valor))
+
+    def test_formula_depois_de_uma_virgula_no_meio_do_texto_tambem_ganha_apostrofo(self):
+        """Um programa que separa as colunas por vírgula (Excel em inglês) abriria uma célula nova ali."""
+        for texto, certo in (("Foo,=1+1", "Foo,'=1+1"), ("Foo, =HYPERLINK(A1)", "Foo, '=HYPERLINK(A1)"), ("a;@SUM(A1)", "a;'@SUM(A1)"), ("a\t+cmd|'x'!A0", "a\t'+cmd|'x'!A0"),
+                             ("=1,=2", "'=1,'=2"), ("Foo\n=1+1", "Foo\n'=1+1"), ("a, -LOG10(A1)", "a, '-LOG10(A1)"), ("a,-Plan1!A1", "a,'-Plan1!A1")):
+            self.assertEqual(celula_de_csv(texto), certo, repr(texto))
+        for texto in ("Rua A, -3 (fundos)", "Ana, +55 (38) 99999-0000", "Bia, +55(38)99999-0000", "Loja, @maria", "Casa, - cuidado!", "Ana, +55 38 99999-0000", "Casa, - fundos", "Obra; a=b", "ana@x.com, bia@x.com", "1.234,-", "Silva, Souza e Cia"):
+            self.assertEqual(celula_de_csv(texto), texto, repr(texto))
+        self.assertLess(min(timeit.repeat(lambda: celula_de_csv(",+\t " * 20000), number=1, repeat=3)), 1)      # texto gigante não trava
 
     def test_o_csv_do_relatorio_sai_sem_formula(self):
         from app.routers import relatorios

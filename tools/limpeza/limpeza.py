@@ -25,6 +25,7 @@ from datetime import datetime
 from pathlib import Path
 from statistics import median
 
+from app.utils import celula_de_csv
 from app.validacao import cnpj_valido, cpf_valido, separar_anotacoes      # as mesmas contas (dígito verificador, anotação do telefone) que o sistema usa nos cadastros
 
 PASSOS = ("contrato_vazio", "documentos", "telefones", "fila_clientes", "fila_contratos", "fila_ruido", "atividade")
@@ -416,7 +417,7 @@ def _escrever_csv(caminho, cabecalho, linhas):
     with caminho.open("w", encoding="utf-8-sig", newline="") as f:
         escritor = csv.writer(f, delimiter=";")
         escritor.writerow(cabecalho)
-        escritor.writerows(linhas)
+        escritor.writerows([celula_de_csv(c) for c in linha] for linha in linhas)
 
 
 def executar(conn, lote, passos=PASSOS, listas=None, agora=None):

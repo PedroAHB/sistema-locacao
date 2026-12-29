@@ -165,6 +165,14 @@ class TestExcel(unittest.TestCase):
             self.assertEqual(celula.data_type, "s", hostil)
             self.assertEqual(celula.value, hostil.strip(), hostil)
 
+    def test_o_nome_da_empresa_o_titulo_os_avisos_e_as_notas_tambem_nunca_viram_formula(self):
+        hostil = '=HYPERLINK("http://x","y")'
+        tabela = Tabela(hostil, [(hostil, "texto")], [], "t", filtros=["Busca: x"], notas=[hostil], vazio=hostil)
+        ws = abrir_xlsx(gerar_xlsx(tabela, {**EMPRESA, "nome": hostil}))
+        self.assertTrue(ws["A1"].value.startswith(hostil))                      # aparece do jeito que foi digitado
+        self.assertEqual({c.coordinate: c.data_type for linha in ws for c in linha if c.data_type == "f"}, {})
+        self.assertGreaterEqual(sum(str(c.value).startswith("=") for linha in ws for c in linha), 5)
+
     def test_caractere_de_controle_sai_e_texto_gigante_e_cortado(self):
         ws = abrir_xlsx(gerar_xlsx(tabela_de_exemplo([("a\x00b\x1fc", "x" * 40000, "", [], 1.0, "2026-09-01", 1, 1.0)], rodape=False), EMPRESA))
         self.assertEqual(ws["A5"].value, "a b c")

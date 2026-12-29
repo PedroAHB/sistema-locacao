@@ -207,6 +207,11 @@ class TestDocumentos(_Base):
         self.assertEqual(por_id[self.ids["errado"]][3:5], ["111.444.777-36", CPF_B])
         self.assertEqual(por_id[self.ids["errado_sem_sugestao"]][4], "")
 
+    def test_a_lista_para_conferir_nao_leva_formula(self):
+        arquivo = self.pasta / "lista.csv"
+        L._escrever_csv(arquivo, ("id", "nome"), [(7, "=1+1"), (8, "Ana")])
+        self.assertEqual(arquivo.read_text(encoding="utf-8-sig").splitlines(), ["id;nome", "7;'=1+1", "8;Ana"])
+
     def test_cpf_e_cnpj_de_exemplo_validam(self):
         for d in (CPF_A, CPF_B, CNPJ_A):
             self.assertTrue(L.documento_valido(re.sub(r"\D", "", d)), d)

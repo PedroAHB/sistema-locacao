@@ -3,7 +3,7 @@
 Cada relatório monta uma `Tabela` com os valores CRUS (número, data, texto) e este módulo faz o resto:
 
 - Excel (openpyxl): números e datas de verdade (R$ e dd/mm/aaaa: dá para somar, filtrar e ordenar), cabeçalho da empresa nas primeiras linhas, linha de títulos congelada e com filtro,
-  largura de coluna ajustada, linha de total, impressão horizontal ajustada à largura com os títulos repetidos em cada página. Texto NUNCA vira fórmula (nome de cliente "=1+1" fica texto);
+  largura de coluna ajustada, linha de total, impressão horizontal ajustada à largura com os títulos repetidos em cada página. Texto NUNCA vira fórmula (nome de cliente ou da empresa "=1+1" fica texto);
 - PDF (ReportLab): A4 na horizontal, cabeçalho da empresa em toda página, títulos da tabela repetidos, colunas medidas pelo conteúdo (texto comprido quebra de linha em vez de
   estourar a página), linhas alternadas, total no fim, "Gerado em ... por ..." e "Página x de y". Texto digitado entra sempre escapado e só com caracteres do alfabeto do PDF padrão.
 
@@ -405,6 +405,9 @@ def _aba_do_excel(px, ws, parte, titulo, filtros, quantidade, empresa, gerado_po
     if parte.linhas:
         ws.auto_filter.ref = f"A{cab}:{px.get_column_letter(ncol)}{ultima_de_dados}"
     _impressao_do_excel(px, ws, ncol, cab, max(ultima, cab + 1), agora)
+    for celula in ws._cells.values():               # nenhum relatório tem fórmula: o que o openpyxl tomou por uma (nome da empresa, título, nota que começa com "=") é texto
+        if celula.data_type == "f":
+            celula.data_type = "s"
     return prontas
 
 

@@ -24,6 +24,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import app.auth as auth
 import app.backup as backup_mod
 from tests.ajuda_backup import clientes, criar_banco, pasta_de_backups_de_teste, pasta_temporaria
 from tools import restaurar_backup as script
@@ -119,6 +120,61 @@ class TestRestaurar(_Base):
         conn.close()
         script.restaurar(self.backup, self.banco)
         self.assertEqual(_tabela(self.banco, "usuarios"), _tabela(self.backup, "usuarios"))
+
+    def _com_auth(self):
+        def conectar():
+            conn = sqlite3.connect(self.banco)
+            conn.row_factory = sqlite3.Row
+            return conn
+        patcher = mock.patch.object(auth, "get_connection", conectar)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_login_encerrado_nao_volta_a_valer_nem_copiando_o_backup_a_mao(self):
+        """Decisão do dono, 29/12/2026: depois de restaurar, todos entram de novo com a senha."""
+        self._com_auth()
+        usuario = _tabela(self.banco, "usuarios")[0][1]
+        token = auth.criar_sessao(usuario)
+        completo, sem_selo = backup_mod.criar_backup(prefixo="a"), backup_mod.criar_backup(prefixo="b", com_selo=False)
+        self.assertEqual(auth.usuario_da_sessao(token), usuario)                  # fazer o backup não desconecta ninguém
+        auth.encerrar_sessao(token)
+        for arquivo in (completo, sem_selo):
+            with self.subTest(arquivo=arquivo.name):
+                self.assertEqual(_tabela(arquivo, "sessoes"), [])
+                shutil.copyfile(arquivo, self.banco)                              # o jeito manual do README
+                self.assertIsNone(auth.usuario_da_sessao(token))
+        self.assertEqual(backup_mod.conferir_selo(completo)[0], "confere")
+
+    def test_restaurar_um_backup_de_antes_que_ainda_guarda_logins_apaga_eles(self):
+        self._com_auth()
+        usuario = _tabela(self.banco, "usuarios")[0][1]
+        token = auth.criar_sessao(usuario)
+        antigo = self.pasta / "antigo.db"
+        shutil.copyfile(self.backup, antigo)
+        conn = sqlite3.connect(antigo)
+        conn.executemany("INSERT INTO sessoes VALUES (?, ?, ?, ?)", _tabela(self.banco, "sessoes"))
+        conn.commit()
+        conn.close()
+        backup_mod.selar_backup(antigo)
+        auth.encerrar_sessao(token)
+        antes = antigo.read_bytes()
+
+        falas = _Falas()
+        with mock.patch.object(script, "sistema_aberto", return_value=False):
+            self.assertEqual(script.principal(["--arquivo", str(antigo), "--sim"], falas.entrada, falas.saida, banco=self.banco), 0, falas.texto())
+
+        self.assertEqual(_tabela(self.banco, "sessoes"), [])
+        self.assertIsNone(auth.usuario_da_sessao(token))
+        self.assertEqual(clientes(self.banco), ["Cliente do backup"])
+        self.assertIn("todos precisam entrar de novo com a senha", falas.texto())
+        self.assertEqual(antigo.read_bytes(), antes)                              # o arquivo escolhido não muda
+
+    def test_falha_ao_apagar_os_logins_nao_altera_nada(self):
+        with mock.patch.object(backup_mod, "apagar_os_logins", side_effect=sqlite3.OperationalError("disk I/O error")):
+            with self.assertRaises(script.RestauroRecusado) as erro:
+                script.restaurar(self.backup, self.banco)
+        self.assertIn("Nada foi alterado", str(erro.exception))
+        self._banco_intacto()
 
     def test_o_wal_e_o_shm_esquecidos_vao_junto_com_o_banco_antigo_e_nao_estragam_o_restaurado(self):
         """O defeito do passo a passo manual (REC-07): sobrava o -wal do banco velho ao lado do banco restaurado. Aqui o -wal é um de verdade, de uma queda."""

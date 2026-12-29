@@ -123,7 +123,7 @@ def _situacao_depois_de_desfazer(ficaram, guardado):
 
 def restaurar(arquivo, banco=None, agora=None):
     """Troca o banco por `arquivo`. Devolve {"guardado": Path do banco anterior (ou None se não havia), "quando": data e hora do backup, "selo": situação do selo}.
-    Levanta RestauroRecusado se não deu (e desfaz o que já tinha mexido). Passos: confere o backup; copia para um arquivo ao lado do banco e confere a cópia; guarda o banco de
+    Levanta RestauroRecusado se não deu (e desfaz o que já tinha mexido). Passos: confere o backup; copia para um arquivo ao lado do banco, confere a cópia e apaga dela os logins; guarda o banco de
     agora e os arquivos auxiliares dele (-wal, -shm) com o mesmo nome novo; coloca a cópia no lugar do banco."""
     arquivo = Path(arquivo)
     banco = Path(banco) if banco else database.DB_PATH
@@ -147,6 +147,17 @@ def restaurar(arquivo, banco=None, agora=None):
         copia.unlink(missing_ok=True)
         raise RestauroRecusado(f"A cópia do backup saiu com defeito ({texto_copia}). Nada foi alterado: tente de novo ou use outro backup.")
     selo = backups.conferir_selo(copia)[0]
+    try:                                                             # depois de conferir o selo: apagar os logins muda o conteúdo da cópia
+        conn = sqlite3.connect(copia)
+        try:
+            backups.apagar_os_logins(conn)
+        finally:
+            conn.close()
+        backups.gravar_no_disco(copia)
+    except (OSError, sqlite3.Error) as erro:
+        for sufixo in SUFIXOS_DO_BANCO:
+            Path(str(copia) + sufixo).unlink(missing_ok=True)
+        raise RestauroRecusado(f"Não consegui preparar a cópia do backup ({erro}). Nada foi alterado.") from erro
 
     carimbo = (agora or datetime.datetime.now()).strftime("%Y%m%d_%H%M%S")
     guardado = _nome_do_antigo(banco, carimbo)
@@ -278,7 +289,7 @@ def _restaurar(argv, entrada, saida, banco, pasta_de_backups):
     if sem_senha:
         saida(f"Este backup não traz as senhas. Antes de entrar, abra o Redefinir Senha.bat (nesta mesma pasta) e crie uma senha nova para: {', '.join(sem_senha)}.")
     else:
-        saida("Os usuários e as senhas são os do backup.")
+        saida("Os usuários e as senhas são os do backup. Por segurança, todos precisam entrar de novo com a senha.")
     saida("Agora abra o sistema (Iniciar Sistema de Locacao.bat), entre e confira os dados.")
     saida(f"Lembre: o que foi lançado depois de {resultado['quando']:%d/%m/%Y às %H:%M} precisa ser lançado de novo.")
     return 0

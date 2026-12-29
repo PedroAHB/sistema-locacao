@@ -1383,7 +1383,8 @@ arquivo **`COMO RECUPERAR.txt`**, na pasta do sistema):
    nome `locacao_com_problema_(data e hora).db`, junto com os arquivos auxiliares dele;
 4. Abra o sistema normalmente — os dados do backup escolhido estarão em uso, com os usuários e as
    senhas do backup. Se o backup é a cópia do pendrive ou uma baixada, ela não traz as senhas: o programa avisa, e você cria
-   uma para cada usuário no `Redefinir Senha.bat`.
+   uma para cada usuário no `Redefinir Senha.bat`. Todos precisam entrar de novo: o backup não
+   guarda os logins abertos.
 
 **Jeito manual** (se o `.bat` não funcionar):
 

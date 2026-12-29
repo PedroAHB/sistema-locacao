@@ -174,7 +174,7 @@ class TestRestaurarPelaCopia(_Conferencias, unittest.TestCase):
     def test_o_backup_da_pasta_continua_trazendo_as_senhas(self):
         novo = self._restaurar(backup_mod.criar_backup())
         self.assertEqual(_valores(novo, "SELECT senha_hash FROM usuarios"), _valores(self.banco, "SELECT senha_hash FROM usuarios"))
-        self.assertIn("Os usuários e as senhas são os do backup.", self.tela)
+        self.assertIn("Os usuários e as senhas são os do backup.", "\n".join(self.tela))
 
     def test_o_pendrive_nunca_recebe_o_arquivo_completo(self):
         _alterar(self.banco, "UPDATE usuarios SET senha_hash=?", MARCA)

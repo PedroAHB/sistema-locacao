@@ -173,6 +173,7 @@ class TestDiscoCheio(_Base):
 
 
 class TestArquivoEmUso(_Base):
+    # o relógio falso é só o de app/routers/config.py: trocar o time.sleep do Python inteiro pegava também a rotina que vigia a reserva de conexões (app/database.py), quando ela acordava na hora
     def _trocar_falhando(self, falhas, erro):
         """Faz a troca do arquivo do banco (os.replace para o locacao.db) falhar `falhas` vezes com `erro`, e depois funcionar. Devolve (o falso, a lista de tentativas)."""
         original = os.replace
@@ -193,18 +194,18 @@ class TestArquivoEmUso(_Base):
 
     def test_o_antivirus_solta_na_terceira_tentativa_e_a_importacao_termina_bem(self):
         trocar, tentativas = self._trocar_falhando(2, self._arquivo_em_uso())
-        with mock.patch.object(config_router.os, "replace", side_effect=trocar), mock.patch.object(config_router.time, "sleep") as esperar:
+        with mock.patch.object(config_router.os, "replace", side_effect=trocar), mock.patch.object(config_router, "time") as relogio:
             resposta = self._importar(self._backup_com("Cliente do backup"))
 
         self.assertEqual(len(tentativas), 3)
-        self.assertEqual(esperar.call_count, 2)                # esperou entre as tentativas
+        self.assertEqual(relogio.sleep.call_count, 2)          # esperou entre as tentativas
         self.assertEqual(_msg(resposta), base.MENSAGEM_DE_SUCESSO)
         self.assertEqual(base._clientes(self.banco), ["Cliente do backup"])
         self._sem_arquivo_novo_esquecido()
 
     def test_se_o_arquivo_nao_for_solto_diz_que_outro_programa_esta_usando_e_o_banco_fica_intacto(self):
         trocar, tentativas = self._trocar_falhando(99, self._arquivo_em_uso())
-        with mock.patch.object(config_router.os, "replace", side_effect=trocar), mock.patch.object(config_router.time, "sleep"), \
+        with mock.patch.object(config_router.os, "replace", side_effect=trocar), mock.patch.object(config_router, "time"), \
                 self.assertLogs(config_router.logger, level="WARNING") as registro:
             resposta = self._importar(self._backup_com("Cliente do backup"))
 
@@ -223,11 +224,11 @@ class TestArquivoEmUso(_Base):
 
     def test_um_erro_que_nao_e_de_arquivo_em_uso_nao_perde_tempo_tentando_de_novo(self):
         trocar, tentativas = self._trocar_falhando(99, OSError(errno.EIO, "Erro de entrada/saída"))
-        with mock.patch.object(config_router.os, "replace", side_effect=trocar), mock.patch.object(config_router.time, "sleep") as esperar:
+        with mock.patch.object(config_router.os, "replace", side_effect=trocar), mock.patch.object(config_router, "time") as relogio:
             resposta = self._importar(self._backup_com("Cliente do backup"))
 
         self.assertEqual(len(tentativas), 1)
-        esperar.assert_not_called()
+        relogio.sleep.assert_not_called()
         self.assertEqual(_tipo(resposta), "danger")
         mensagem = _msg(resposta)
         self.assertIn("Não foi possível substituir o banco agora", mensagem)

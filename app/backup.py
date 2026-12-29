@@ -160,6 +160,13 @@ def conferir_selo(caminho):
     return "nao_confere", "o conteúdo do arquivo não é mais o de quando o backup foi criado"
 
 
+def apagar_os_logins(conn):
+    """Tira do arquivo aberto em `conn` os logins guardados: um backup restaurado não pode reabrir um login que já tinha sido encerrado (decisão do dono, 29/12/2026)."""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessoes'").fetchone():
+        conn.execute("DELETE FROM sessoes")
+        conn.commit()
+
+
 def criar_backup(prefixo=None, com_selo=True):
     """Copia o banco de dados atual para data/backups/, com timestamp no nome.
     Mesma função usada pelo botão manual (Configurações) e pelas rotinas automáticas.
@@ -172,7 +179,8 @@ def criar_backup(prefixo=None, com_selo=True):
     `prefixo`, quando informado, marca o motivo do backup no próprio nome do
     arquivo (ex.: "pre_importacao"), para diferenciar na lista de um backup
     periódico comum. Cada backup recebe o selo de conferência (selar_backup), que lê todas as
-    tabelas inteiras: um texto ilegível descarta o backup, como um arquivo danificado."""
+    tabelas inteiras: um texto ilegível descarta o backup, como um arquivo danificado. Os logins
+    abertos não vão no backup (apagar_os_logins); no banco em uso eles continuam."""
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     nome = f"locacao_{prefixo}_{timestamp}.db" if prefixo else f"locacao_{timestamp}.db"
@@ -184,6 +192,7 @@ def criar_backup(prefixo=None, com_selo=True):
         destino_conn = sqlite3.connect(parcial)
         try:
             origem_conn.backup(destino_conn)
+            apagar_os_logins(destino_conn)
         finally:
             destino_conn.close()
     except Exception:
@@ -229,12 +238,10 @@ def copia_sem_senhas(origem):
         try:
             de.backup(para)
             para.execute("PRAGMA journal_mode=DELETE")
-            tabelas = {linha[0] for linha in para.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if "usuarios" in tabelas:
+            if para.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='usuarios'").fetchone():
                 para.execute("UPDATE usuarios SET senha_hash=''")
-            if "sessoes" in tabelas:
-                para.execute("DELETE FROM sessoes")
-            para.commit()
+                para.commit()
+            apagar_os_logins(para)
             para.execute("VACUUM")
         finally:
             para.close()

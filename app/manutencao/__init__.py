@@ -44,7 +44,7 @@ from app.manutencao.planos import (
     _ORDEM_SITUACAO, _mensagem_criterio, avaliar_plano, resumo_uso_em_campo, planos_avaliados, salvar_plano, _limite_texto, atencao,
 )  # noqa: F401
 from app.manutencao.ordens import (
-    criar_os, CAMPOS_EDITAVEIS_OS, atualizar_os, _registrar_status, mudar_status, concluir_os, excluir_os, _MSG_CONTA_PAGA, _conta_do_custo_paga,
+    criar_os, CAMPOS_EDITAVEIS_OS, atualizar_os, _registrar_status, mudar_status, concluir_os, o_que_sai_com_a_exclusao, excluir_os, _MSG_CONTA_PAGA, _conta_do_custo_paga,
     _apagar_conta_do_custo, adicionar_custo, remover_custo, custos_da_os, historico_status_os, historico, custos_resumo, os_do_contexto,
     SQL_OS_COM_CUSTO, custos_por_categoria, TIPOS_DE_TROCA, unidade_do_atalho, atalhos_de_manutencao_do_relatorio,
 )  # noqa: F401

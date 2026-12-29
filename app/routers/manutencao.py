@@ -9,9 +9,10 @@ from fastapi.responses import HTMLResponse
 from app import manutencao as m
 from app.confirmacao import conferir_confirmacao, exigir_confirmacao
 from app.database import get_connection
+from app.dinheiro import somar
 from app.edicao_simultanea import alterado_por_outra_pessoa, recusa_de_edicao_simultanea, versao_do_registro
 from app.manutencao.base import fmt_horas
-from app.utils import base_ctx, redirect_msg, json_para_tela, marcou, pagina_valida, SEM_NUMERO, numero_do_contrato_sql
+from app.utils import base_ctx, fmt_moeda, plural, redirect_msg, json_para_tela, marcou, pagina_valida, SEM_NUMERO, numero_do_contrato_sql
 
 router = APIRouter(prefix="/manutencao")
 PAGE_SIZE = 30
@@ -21,6 +22,11 @@ SUGESTOES_PLANO = ["Troca de óleo", "Revisão geral", "Inspeção geral", "Lubr
 
 def _usuario(request):
     return getattr(request.state, "usuario", None)
+
+
+def _quantos_e_quanto(valores, singular, plural_):
+    """'2 custos (R$ 300,00)', para as linhas da Atividade."""
+    return f"{plural(len(valores), singular, plural_)} ({fmt_moeda(somar(valores))})"
 
 
 def _int(valor):
@@ -339,18 +345,25 @@ def os_custo_novo(
 
 
 @router.post("/os/{os_id}/custos/{custo_id}/excluir", dependencies=[Depends(exigir_confirmacao)])
-def os_custo_excluir(os_id: int, custo_id: int):
+def os_custo_excluir(request: Request, os_id: int, custo_id: int):
     conn = get_connection()
+    sai = m.o_que_sai_com_a_exclusao(conn, os_id, custo_id)
     erro = m.remover_custo(conn, os_id, custo_id)
     if not erro:
         conn.commit()
     conn.close()
+    if not erro:
+        from app.main import logger
+        custo = sai["custos"][0]
+        logger.warning("[ATIVIDADE] Custo de %s da ordem de serviço %s excluído por %s: %s%s.", fmt_moeda(custo["valor"]), sai["numero"], _usuario(request),
+                       custo["descricao"] or m.CATEGORIAS_CUSTO[custo["categoria"]], f", junto com {_quantos_e_quanto(sai['contas'], 'conta a pagar', 'contas a pagar')}" if sai["contas"] else "")
     return redirect_msg(f"/manutencao/os/{os_id}", erro or "Custo excluído.", "danger" if erro else "success")
 
 
 @router.post("/os/{os_id}/excluir", dependencies=[Depends(exigir_confirmacao)])
-def os_excluir(os_id: int):
+def os_excluir(request: Request, os_id: int):
     conn = get_connection()
+    sai = m.o_que_sai_com_a_exclusao(conn, os_id)
     erro = m.excluir_os(conn, os_id)
     if erro:
         conn.rollback()
@@ -358,6 +371,11 @@ def os_excluir(os_id: int):
         return redirect_msg(f"/manutencao/os/{os_id}", erro, "danger")
     conn.commit()
     conn.close()
+    from app.main import logger
+    junto = [_quantos_e_quanto([c["valor"] for c in sai["custos"]], "custo", "custos")] if sai["custos"] else []
+    junto += [_quantos_e_quanto(sai["contas"], "conta a pagar", "contas a pagar")] if sai["contas"] else []
+    logger.warning("[ATIVIDADE] Ordem de serviço %s excluída por %s: %s%s.", sai["numero"], _usuario(request), sai["equipamento"],
+                   ", junto com " + " e ".join(junto) if junto else "")
     return redirect_msg("/manutencao/os", "Ordem de serviço excluída.")
 
 
@@ -491,11 +509,17 @@ def plano_inativar(plano_id: int):
 
 
 @router.post("/planos/{plano_id}/excluir", dependencies=[Depends(exigir_confirmacao)])
-def plano_excluir(plano_id: int):
+def plano_excluir(request: Request, plano_id: int):
     conn = get_connection()
+    plano = conn.execute("""SELECT p.nome, e.nome AS equipamento, u.patrimonio FROM manutencao_planos p JOIN equipamentos e ON e.id=p.equipamento_id
+                            LEFT JOIN equipamento_unidades u ON u.id=p.unidade_id WHERE p.id=?""", (plano_id,)).fetchone()
     cur = conn.execute("DELETE FROM manutencao_planos WHERE id=?", (plano_id,))
     conn.commit()
     conn.close()
+    if plano and cur.rowcount:
+        from app.main import logger
+        logger.warning("[ATIVIDADE] Plano de manutenção excluído por %s: %s (%s%s).", _usuario(request), plano["nome"], plano["equipamento"],
+                       f", unidade {plano['patrimonio']}" if plano["patrimonio"] else "")
     return redirect_msg("/manutencao/planos", "Plano excluído." if cur.rowcount else "Plano não encontrado. Volte à lista e abra de novo.",
                         "success" if cur.rowcount else "danger")
 

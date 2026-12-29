@@ -532,7 +532,7 @@ def unidade_inativar(equip_id: int, unidade_id: int):
 
 
 @router.post("/{equip_id}/unidades/{unidade_id}/excluir", dependencies=[Depends(exigir_confirmacao)])
-def unidade_excluir(equip_id: int, unidade_id: int):
+def unidade_excluir(request: Request, equip_id: int, unidade_id: int):
     """Remove o cadastro da unidade individual. O histórico dela (contratos e
     trocas onde já foi usada) não é perdido — ele vive nos próprios contratos, ligado
     só pelo texto do patrimônio (ver historico_unidade_equipamento), então
@@ -542,7 +542,9 @@ def unidade_excluir(equip_id: int, unidade_id: int):
     excluir se a unidade estiver com um cliente agora ou com uma OS em aberto."""
     conn = get_connection()
     unidade = conn.execute(
-        "SELECT patrimonio FROM equipamento_unidades WHERE id=? AND equipamento_id=?", (unidade_id, equip_id)
+        """SELECT u.patrimonio, e.nome AS equipamento, (SELECT COUNT(*) FROM horimetro_leituras WHERE unidade_id=u.id) AS leituras,
+                  (SELECT COUNT(*) FROM manutencao_planos WHERE unidade_id=u.id) AS planos
+           FROM equipamento_unidades u JOIN equipamentos e ON e.id=u.equipamento_id WHERE u.id=? AND u.equipamento_id=?""", (unidade_id, equip_id)
     ).fetchone()
     if not unidade:
         conn.close()
@@ -573,6 +575,11 @@ def unidade_excluir(equip_id: int, unidade_id: int):
     conn.execute("DELETE FROM equipamento_unidades WHERE id=? AND equipamento_id=?", (unidade_id, equip_id))
     conn.commit()
     conn.close()
+    from app.main import logger
+    logger.warning(
+        "[ATIVIDADE] Unidade excluída por %s: patrimônio %s do equipamento %s, junto com %s e %s.", getattr(request.state, "usuario", None), patrimonio, unidade["equipamento"],
+        plural(unidade["leituras"], "leitura de horímetro", "leituras de horímetro"), plural(unidade["planos"], "plano de manutenção", "planos de manutenção"),
+    )
     return redirect_msg(f"/equipamentos/{equip_id}/editar", f'Unidade "{patrimonio}" excluída.')
 
 

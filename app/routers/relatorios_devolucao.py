@@ -1471,7 +1471,7 @@ def relatorio_excluir(locacao_id: int, relatorio_id: int, request: Request = Non
     conn = get_connection()
     locacao = conn.execute("SELECT origem FROM locacoes WHERE id=?", (locacao_id,)).fetchone()
     relatorio = conn.execute(
-        "SELECT id, numero, valor_pago FROM relatorios_devolucao WHERE id=? AND locacao_id=?", (relatorio_id, locacao_id)
+        "SELECT id, numero, valor_pago, tipo, data_hora_devolucao FROM relatorios_devolucao WHERE id=? AND locacao_id=?", (relatorio_id, locacao_id)
     ).fetchone()
     if not locacao or locacao["origem"] != "sistema" or not relatorio:
         conn.close()
@@ -1533,10 +1533,11 @@ def relatorio_excluir(locacao_id: int, relatorio_id: int, request: Request = Non
     if excecao_estoque:
         registrar_excecao_de_estoque(getattr(getattr(request, "state", None), "usuario", None),
                                      f"Exclusão do relatório {relatorio['numero']} do contrato {_numero_do_contrato(locacao_id)}", excecao_estoque)
-    if pago > 0:
-        from app.main import logger
-        logger.warning("[ATIVIDADE] Relatório %s do contrato %s excluído por %s com %s de pagamento já registrado (confirmado explicitamente).",
-                       relatorio["numero"], _numero_do_contrato(locacao_id), getattr(getattr(request, "state", None), "usuario", None), fmt_moeda(pago))
+    from app.main import logger
+    detalhe = (f" com {fmt_moeda(pago)} de pagamento já registrado (confirmado explicitamente)." if pago > 0
+               else f": {TIPOS_RELATORIO.get(relatorio['tipo'], relatorio['tipo'])} de {fmt_data_hora(relatorio['data_hora_devolucao'])}, sem pagamento registrado.")
+    logger.warning("[ATIVIDADE] Relatório %s do contrato %s excluído por %s%s", relatorio["numero"], _numero_do_contrato(locacao_id),
+                   getattr(getattr(request, "state", None), "usuario", None), detalhe)
     texto = "Relatório excluído." + (f" {fmt_moeda(pago)} de recebimento saíram do caixa." if pago > 0 else "")
     avisos = [a for a in (aviso, aviso_parcelas) if a]
     if avisos:

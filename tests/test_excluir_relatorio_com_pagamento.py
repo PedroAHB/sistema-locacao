@@ -89,10 +89,12 @@ class TestExcluirRelatorioComPagamento(BaseComServidor):
         self.assertEqual(self._um("SELECT COUNT(*) FROM movimentacoes WHERE conta_receber_id=? AND tipo='entrada'", conta), 1)
 
     # ---------------------------------------------------------------------------------- sem pagamento, como sempre
-    def test_relatorio_sem_pagamento_e_excluido_sem_pergunta_extra_e_sem_linha_na_atividade(self):
+    def test_relatorio_sem_pagamento_e_excluido_sem_pergunta_extra_e_com_linha_na_atividade(self):
         loc, _pago, sem = self._contrato_com_devolucoes()
-        with self.assertNoLogs("locacao", level="WARNING"):
+        with self.assertLogs("locacao", level="WARNING") as capturado:
             r = self._pedido("POST", f"/locacoes/{loc}/relatorio/{sem}/excluir", {})
+        (linha,) = self._atividade(capturado)
+        self.assertRegex(linha, r"excluído por admin: .*, sem pagamento registrado\.$")
         self.assertEqual((r.status, r.tipo), (303, "success"), r.msg)
         self.assertEqual(r.msg, "Relatório excluído.")
         self.assertFalse(self._existe(sem))

@@ -902,7 +902,7 @@ def cancelar_conta_do_contrato(conn, conta_id):
 
 def excluir_conta_a_receber(conn, conta_id, confirmar_com_recebimento=False):
     """Exclui uma conta a receber de vez (diferente de cancelar, que a deixa na lista como "Cancelado").
-    Retorna (erro, info): `erro` é a mensagem (ou None) e `info` = {"recebido": quanto saiu do caixa}.
+    Retorna (erro, info): `erro` é a mensagem (ou None) e `info` = {"recebido": quanto saiu do caixa, "valor", "descricao", "cliente": os da conta, para a Atividade}.
 
     - o que a conta já recebeu pelo Financeiro (as entradas do caixa ligadas a ela) é APAGADO do caixa
       junto — o dinheiro "desaparece" do fluxo de caixa e dos totais de entrada. Por isso, conta com
@@ -910,7 +910,7 @@ def excluir_conta_a_receber(conn, conta_id, confirmar_com_recebimento=False):
     - a conta AUTOMÁTICA de um contrato não se exclui: ela é o que falta receber dele e seria recriada na
       próxima atualização do contrato (para removê-la, exclua o contrato ou marque-o como cortesia);
     - conta de contrato lançada à mão (parcela): ao sair, o valor dela volta para a conta automática."""
-    conta = conn.execute("SELECT * FROM contas_receber WHERE id=?", (conta_id,)).fetchone()
+    conta = conn.execute("SELECT cr.*, c.nome AS cliente_nome FROM contas_receber cr LEFT JOIN clientes c ON c.id=cr.cliente_id WHERE cr.id=?", (conta_id,)).fetchone()
     if not conta:
         return "Conta não encontrada. Volte à lista e abra de novo.", None
     if conta["locacao_id"] and conta["automatica"]:
@@ -930,4 +930,4 @@ def excluir_conta_a_receber(conn, conta_id, confirmar_com_recebimento=False):
     conn.execute("DELETE FROM contas_receber WHERE id=?", (conta_id,))
     if conta["locacao_id"]:
         sincronizar_conta_receber_contrato(conn, conta["locacao_id"])
-    return None, {"recebido": recebido}
+    return None, {"recebido": recebido, "valor": conta["valor"], "descricao": conta["descricao"], "cliente": conta["cliente_nome"]}

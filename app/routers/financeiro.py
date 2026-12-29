@@ -494,20 +494,27 @@ def receber_excluir(request: Request, cid: int, confirmar_exclusao: str = Form("
     conn.commit()
     conn.close()
     recebido = info["recebido"]
+    apagado = f"{fmt_moeda(recebido)} de recebimento apagado do caixa (confirmado explicitamente); " if centavos(recebido) > 0 else ""
+    from app.main import logger
+    logger.warning("[ATIVIDADE] Conta a receber %s excluída por %s: %sera de %s, do cliente %s (%s).", cid, getattr(request.state, "usuario", None), apagado,
+                   fmt_moeda(info["valor"]), info["cliente"] or SEM_NUMERO, info["descricao"] or "sem descrição")
     if centavos(recebido) > 0:
-        from app.main import logger
-        logger.warning(
-            "[ATIVIDADE] Conta a receber %s excluída por %s: %s de recebimento apagado do caixa (confirmado explicitamente).",
-            cid, getattr(request.state, "usuario", None), fmt_moeda(recebido),
-        )
         return redirect_msg("/financeiro?tab=receber", f"Conta excluída. {fmt_moeda(recebido)} de recebimento saíram do caixa.")
     return redirect_msg("/financeiro?tab=receber", "Conta a receber excluída.")
 
 
+def _registrar_cancelamento(request, lado, cid, conta):
+    """A linha da Atividade de uma conta cancelada (`lado` = "receber" ou "pagar"; `conta` = a linha lida antes de cancelar)."""
+    from app.main import logger
+    logger.warning("[ATIVIDADE] Conta a %s %s cancelada por %s: era de %s, de %s (%s).", lado, cid, getattr(request.state, "usuario", None),
+                   fmt_moeda(conta["valor"]), conta["quem"] or SEM_NUMERO, conta["descricao"] or "sem descrição")
+
+
 @router.post("/receber/{cid}/cancelar", dependencies=[Depends(exigir_confirmacao)])
-def receber_cancelar(cid: int):
+def receber_cancelar(request: Request, cid: int):
     conn = get_connection()
-    conta = conn.execute("SELECT valor_pago, locacao_id FROM contas_receber WHERE id=?", (cid,)).fetchone()
+    conta = conn.execute("""SELECT cr.valor_pago, cr.locacao_id, cr.valor, cr.descricao, c.nome AS quem FROM contas_receber cr
+                            LEFT JOIN clientes c ON c.id=cr.cliente_id WHERE cr.id=?""", (cid,)).fetchone()
     if not conta:
         conn.close()
         return redirect_msg("/financeiro?tab=receber", "Conta não encontrada. Volte à lista e abra de novo.", "danger")
@@ -519,6 +526,7 @@ def receber_cancelar(cid: int):
             return redirect_msg("/financeiro?tab=receber", erro, "danger")
         conn.commit()
         conn.close()
+        _registrar_cancelamento(request, "receber", cid, conta)
         return redirect_msg("/financeiro?tab=receber", "Conta cancelada. O valor voltou para a conta automática do contrato.")
     if (conta["valor_pago"] or 0) > 0:
         conn.close()
@@ -526,6 +534,7 @@ def receber_cancelar(cid: int):
     conn.execute("UPDATE contas_receber SET status='cancelado' WHERE id=?", (cid,))
     conn.commit()
     conn.close()
+    _registrar_cancelamento(request, "receber", cid, conta)
     return redirect_msg("/financeiro?tab=receber", "Conta cancelada.")
 
 
@@ -688,9 +697,9 @@ def pagar_editar_salvar(
 
 
 @router.post("/pagar/{cid}/cancelar", dependencies=[Depends(exigir_confirmacao)])
-def pagar_cancelar(cid: int):
+def pagar_cancelar(request: Request, cid: int):
     conn = get_connection()
-    conta = conn.execute("SELECT valor_pago FROM contas_pagar WHERE id=?", (cid,)).fetchone()
+    conta = conn.execute("SELECT cp.valor_pago, cp.valor, cp.descricao, f.razao_social AS quem FROM contas_pagar cp LEFT JOIN fornecedores f ON f.id=cp.fornecedor_id WHERE cp.id=?", (cid,)).fetchone()
     if not conta:
         conn.close()
         return redirect_msg("/financeiro?tab=pagar", "Conta não encontrada. Volte à lista e abra de novo.", "danger")
@@ -700,6 +709,7 @@ def pagar_cancelar(cid: int):
     conn.execute("UPDATE contas_pagar SET status='cancelado' WHERE id=?", (cid,))
     conn.commit()
     conn.close()
+    _registrar_cancelamento(request, "pagar", cid, conta)
     return redirect_msg("/financeiro?tab=pagar", "Conta cancelada.")
 
 

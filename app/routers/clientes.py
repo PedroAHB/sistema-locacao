@@ -466,12 +466,15 @@ def editar_telefone(cliente_id: int, telefone_id: int, telefone: str = Form(...)
 
 
 @router.post("/{cliente_id}/telefone/{telefone_id}/excluir", dependencies=[Depends(exigir_confirmacao)])
-def excluir_telefone(cliente_id: int, telefone_id: int):
+def excluir_telefone(request: Request, cliente_id: int, telefone_id: int):
     conn = get_connection()
     nao_encontrado = _telefone_nao_encontrado(conn, cliente_id, telefone_id)
     if nao_encontrado:
         return nao_encontrado
+    apagado = conn.execute("SELECT t.telefone, c.nome FROM cliente_telefones t JOIN clientes c ON c.id=t.cliente_id WHERE t.id=?", (telefone_id,)).fetchone()
     conn.execute("DELETE FROM cliente_telefones WHERE id=? AND cliente_id=?", (telefone_id, cliente_id))
     conn.commit()
     conn.close()
+    from app.main import logger
+    logger.warning("[ATIVIDADE] Telefone excluído por %s: final %s, do cliente %s (id %s).", getattr(request.state, "usuario", None), (apagado["telefone"] or "")[-4:], apagado["nome"], cliente_id)
     return redirect_msg(f"/clientes/{cliente_id}", "Telefone excluído.")

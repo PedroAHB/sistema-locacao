@@ -11,7 +11,7 @@ from app import manutencao as manut
 from app.confirmacao import exigir_confirmacao
 from app.database import get_connection
 from app.edicao_simultanea import mudou_desde_a_tela, recusa_de_devolucao_repetida, versao_da_devolucao
-from app.dinheiro import arredondar, quitado
+from app.dinheiro import arredondar, quitado, somar
 from app.utils import (
     FINANCEIRO_LABELS, FINANCEIRO_MOTIVO_RESTRICAO, gravar_data_do_contrato_migrado, gravar_numero_do_contrato_migrado, ligar_itens_ao_equipamento, PERIODO_DIAS, acessorios_do_contrato, _NOME_PERIODO, STATUS_FINANCEIRO_MANUAIS, STATUS_LABELS, TIPOS_RELATORIO,
     acompanhar_vencimento, aplicar_restricao_por_financeiro, base_ctx, calcular_financeiro_locacao,
@@ -19,6 +19,7 @@ from app.utils import (
     lancamentos_do_contrato, marcar_nao_devolvido, pagamento_registrado_no_contrato, pagina_valida, recalcular_valor_total_contrato, recusa_parcelas_acima_do_contrato,
     registrar_devolucao_ao_cliente, redirect_msg, resolver_ordenacao, sql_com_defeito, status_do_contrato, status_efetivo_sql, validar_data_do_contrato_antigo,
     valor_do_contrato_com, valor_exibicao_locacao, valores_de_exibicao, valor_relatorio, calcular_renovacao, numero_do_contrato_sql,
+    devolvido_ao_cliente, fmt_data_hora, locacao_com_cliente, numero_do_contrato,
 )
 from app.validacao import (
     LIMITE_CODIGO, LIMITE_NOME, LIMITE_OBSERVACOES, texto_de_varias_linhas, validar_data_hora, validar_forma_pagamento, validar_textos, validar_valor,
@@ -544,23 +545,35 @@ def devolucao_ao_cliente(
     return redirect_msg(voltar, f"Devolução de {fmt_moeda(valor)} ao cliente registrada; a saída está no Caixa.{resto}")
 
 
+def _resumo_do_contrato_a_excluir(conn, locacao_id, pago):
+    """O que sai com o contrato, para a linha da Atividade: o que entrou e o que voltou ao cliente, o número, o cliente, o valor e as peças ainda na rua. É lido antes de apagar."""
+    contrato = locacao_com_cliente(conn, locacao_id)
+    if contrato is None:
+        return ""
+    devolvido = devolvido_ao_cliente(conn, locacao_id)
+    entrou = somar([pago, devolvido])         # `pago` já desconta o que voltou ao cliente
+    texto = ""
+    if entrou > 0:
+        texto = f" com {fmt_moeda(entrou)} de pagamento já registrado" + (f" e {fmt_moeda(devolvido)} devolvidos ao cliente" if devolvido > 0 else "") + " (confirmado explicitamente)"
+    texto += f": número {numero_do_contrato(contrato)}, cliente {contrato['cliente_nome'] or 'sem cadastro'}, valor de {fmt_moeda(valor_exibicao_locacao(conn, contrato) or 0)}"
+    em_posse = calcular_saldo_locacao(conn, locacao_id)[1] if contrato["origem"] == "sistema" else 0       # no contrato da planilha antiga o saldo não é acompanhado
+    return texto + (f", {plural(em_posse, 'equipamento', 'equipamentos')} ainda com o cliente." if em_posse > 0 else ".")
+
+
 @router.post("/{locacao_id}/excluir", dependencies=[Depends(exigir_confirmacao)])
 def excluir(request: Request, locacao_id: int, confirmar_exclusao: str = Form("")):
     conn = get_connection()
     pago_antes = pagamento_registrado_no_contrato(conn, locacao_id)
+    resumo = _resumo_do_contrato_a_excluir(conn, locacao_id, pago_antes)
     erro = excluir_locacao(conn, locacao_id, confirmar_com_pagamento=bool(confirmar_exclusao.strip()))
     if erro:
         conn.rollback()
         conn.close()
         return redirect_msg("/locacoes" if erro.startswith("Contrato não") else f"/locacoes/{locacao_id}", erro, "danger")
-    if pago_antes > 0:
-        from app.main import logger
-        logger.warning(
-            "[ATIVIDADE] Contrato %s excluído por %s com %s de pagamento já registrado (confirmado explicitamente).",
-            locacao_id, getattr(request.state, "usuario", None), fmt_moeda(pago_antes),
-        )
     conn.commit()
     conn.close()
+    from app.main import logger
+    logger.warning("[ATIVIDADE] Contrato %s excluído por %s%s", locacao_id, getattr(request.state, "usuario", None), resumo)
     if pago_antes > 0:
         return redirect_msg("/locacoes", f"Contrato excluído. {fmt_moeda(pago_antes)} de recebimento saíram do caixa.")
     return redirect_msg("/locacoes", "Contrato excluído.")
@@ -659,7 +672,6 @@ def renovar_contrato(request: Request, locacao_id: int, periodo: str = Form(...)
     conn.commit()
     conn.close()
 
-    from app.main import fmt_moeda, fmt_data_hora
     mensagem = f"Contrato renovado até {fmt_data_hora(nova)}."
     mensagem += (f" Cobrança lançada: {fmt_moeda(valor)} (o que a devolução cobraria a mais até o novo término); o vencimento da conta a receber acompanhou o novo término."
                  if valor else " Nenhuma cobrança a mais: até o novo término a devolução cobra o mesmo valor (ou não há nada do contrato original com o cliente); o vencimento acompanhou o novo término.")
@@ -667,13 +679,13 @@ def renovar_contrato(request: Request, locacao_id: int, periodo: str = Form(...)
 
 
 @router.post("/{locacao_id}/renovacoes/{renovacao_id}/desfazer", dependencies=[Depends(exigir_confirmacao)])
-def desfazer_renovacao(locacao_id: int, renovacao_id: int):
+def desfazer_renovacao(request: Request, locacao_id: int, renovacao_id: int):
     """Desfaz a renovação MAIS RECENTE (e só ela, e só enquanto o contrato está aberto e o término
     ainda é o que ela definiu): volta o término anterior, tira a cobrança e o vencimento acompanha."""
     voltar = f"/locacoes/{locacao_id}"
     conn = get_connection()
     locacao = conn.execute(
-        "SELECT origem, status_operacional, data_devolucao_prevista, valor_original FROM locacoes WHERE id=?", (locacao_id,)
+        "SELECT origem, status_operacional, data_devolucao_prevista, valor_original, numero_contrato, numero_original, numero_sistema FROM locacoes WHERE id=?", (locacao_id,)
     ).fetchone()
     ultima = conn.execute(
         "SELECT * FROM locacao_renovacoes WHERE locacao_id=? ORDER BY id DESC LIMIT 1", (locacao_id,)
@@ -706,4 +718,8 @@ def desfazer_renovacao(locacao_id: int, renovacao_id: int):
     recalcular_valor_total_contrato(conn, locacao_id)
     conn.commit()
     conn.close()
+    from app.main import logger
+    logger.warning("[ATIVIDADE] Renovação do contrato %s desfeita por %s: número %s, cobrança de %s retirada; o término voltou de %s para %s (quem renovou: %s).",
+                   locacao_id, getattr(request.state, "usuario", None), numero_do_contrato(locacao), fmt_moeda(ultima["valor"] or 0), fmt_data_hora(ultima["data_nova"]),
+                   fmt_data_hora(ultima["data_anterior"]), ultima["usuario"] or SEM_NUMERO)
     return redirect_msg(voltar, "Renovação desfeita — término e cobrança voltaram ao que eram antes.")

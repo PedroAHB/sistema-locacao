@@ -329,6 +329,17 @@ def concluir_os(conn, os_id, servico_realizado, data_conclusao=None, horimetro_c
     return None
 
 
+def o_que_sai_com_a_exclusao(conn, os_id, custo_id=None):
+    """Para a linha da Atividade, lido antes de apagar: a OS com o equipamento, os custos dela (ou só o `custo_id`) e o valor das contas a pagar que saem junto. None se a OS não existe."""
+    os_row = conn.execute("SELECT o.numero, e.nome AS equipamento FROM manutencao_os o JOIN equipamentos e ON e.id=o.equipamento_id WHERE o.id=?", (os_id,)).fetchone()
+    if not os_row:
+        return None
+    custos = conn.execute(
+        """SELECT c.valor, c.descricao, c.categoria, p.valor AS conta_valor FROM manutencao_custos c LEFT JOIN contas_pagar p ON p.id=c.conta_pagar_id
+           WHERE c.os_id=? AND (? IS NULL OR c.id=?)""", (os_id, custo_id, custo_id)).fetchall()
+    return {"numero": os_row["numero"], "equipamento": os_row["equipamento"], "custos": custos, "contas": [c["conta_valor"] for c in custos if c["conta_valor"] is not None]}
+
+
 def excluir_os(conn, os_id):
     os_row = conn.execute("SELECT status FROM manutencao_os WHERE id=?", (os_id,)).fetchone()
     if not os_row:

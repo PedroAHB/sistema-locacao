@@ -7,12 +7,17 @@ Exemplos de textos "não mapeados" (inventados, no formato dos que uma planilha 
 Rodar com:
     python -m unittest tests.test_semelhanca_de_textos
 """
+import random
 import sys
+import time
 import unittest
+from difflib import SequenceMatcher
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from app.utils import semelhanca  # noqa: E402
 from app.utils import (  # noqa: E402
     LIMITE_DA_SUGESTAO, LIMITE_DO_BEM_PARECIDO, LIMITE_DO_GRUPO, agrupar_textos, numeros_do_texto, numeros_em_conflito, palavras_do_texto, pontos_de_semelhanca, sugerir,
 )
@@ -147,6 +152,44 @@ class TestAgruparTextos(unittest.TestCase):
         for g in grupos:
             for t in g[1:]:
                 self.assertGreaterEqual(pontos_de_semelhanca(g[0], t), LIMITE_DO_GRUPO - 0.05)          # todo membro é parecido com o representante
+
+    def test_o_grupo_e_o_mesmo_de_comparar_cada_texto_com_todos(self):
+        """Os atalhos (só os mesmos números, a conta rápida antes da cuidadosa) não mudam nenhum grupo."""
+        sorteio = random.Random(7)
+        nomes = ["Plataforma metálica", "Andaime tubular", "Guincho manual", "Martelo perfurador", "Martelo demolidor", "Escora", "Suportes"]
+        textos = []
+        for _ in range(250):
+            t = list(sorteio.choice(nomes) + sorteio.choice(["", " 1", " 2", " de 2 toneladas"]))
+            t[sorteio.randrange(len(t))] = sorteio.choice("axé ")
+            textos.append("".join(t))
+        textos = list(dict.fromkeys(textos))
+        esperado = []
+        for t in textos:
+            for g in esperado:
+                if (semelhanca.numeros_do_texto(t) == semelhanca.numeros_do_texto(g[0])
+                        and SequenceMatcher(None, *(" ".join(semelhanca.palavras_do_texto(x)) for x in (t, g[0]))).ratio() >= LIMITE_DO_GRUPO):
+                    g.append(t)
+                    break
+            else:
+                esperado.append([t])
+        self.assertTrue(20 < len(esperado) < len(textos) - 50)
+        self.assertEqual(agrupar_textos(textos), esperado)
+
+    def test_texto_demais_nao_vira_conta_sem_fim(self):
+        """Com dezenas de milhares de textos diferentes a Fila parava o sistema: só os mais frequentes são comparados, e o resto fica sozinho, sem sumir."""
+        sorteio = random.Random(7)
+        letras = list("abcdefghijklmnopqrstuvwxyz" * 4)
+        for nome, textos in (("muitos", [f"{sorteio.getrandbits(200):x}".translate(str.maketrans("0123456789", "ghijklmnop")) for _ in range(20_000)]),
+                             ("mesmas letras", ["".join(sorteio.sample(letras, 104)) for _ in range(1_000)])):
+            with self.subTest(nome):
+                inicio = time.perf_counter()
+                grupos = agrupar_textos(textos)
+                self.assertLess(time.perf_counter() - inicio, 15)
+                self.assertEqual(sorted(t for g in grupos for t in g), sorted(textos))
+
+    def test_so_os_mais_frequentes_sao_comparados(self):
+        with mock.patch.object(semelhanca, "LIMITE_DE_TEXTOS_COMPARADOS", 2):
+            self.assertEqual(agrupar_textos(["Compressor grande", "Compresor grande", "Compressor grnde"]), [["Compressor grande", "Compresor grande"], ["Compressor grnde"]])
 
     def test_lista_vazia_e_um_texto_so(self):
         self.assertEqual(agrupar_textos([]), [])

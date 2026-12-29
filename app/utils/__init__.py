@@ -21,7 +21,7 @@ from app.utils.guia_da_revisao import (
     MOTIVO_NOME_LONGO, MOTIVO_CLIENTE_SEM_DOCUMENTO, MOTIVO_SEM_PRECO_DE_VENDA,
 )  # noqa: F401
 from app.utils.semelhanca import (
-    LIMITE_DA_SUGESTAO, LIMITE_DO_BEM_PARECIDO, LIMITE_DO_GRUPO, LIMITE_DE_SUGESTOES, FOLGA_DO_SEGUNDO, palavras_do_texto, numeros_do_texto, pontos_de_semelhanca,
+    LIMITE_DA_SUGESTAO, LIMITE_DO_BEM_PARECIDO, LIMITE_DO_GRUPO, LIMITE_DE_TEXTOS_COMPARADOS, LIMITE_DE_CONTAS_CUIDADOSAS, LIMITE_DE_SUGESTOES, FOLGA_DO_SEGUNDO, palavras_do_texto, numeros_do_texto, pontos_de_semelhanca,
     numeros_em_conflito, sugerir, agrupar_textos,
 )  # noqa: F401
 from app.utils.apresentacao import (

@@ -11,6 +11,8 @@ from difflib import SequenceMatcher
 LIMITE_DA_SUGESTAO = 0.70          # abaixo disso o equipamento não é sugerido (nos testes, só os que de fato se parecem passam; "Suportes" não vira "Policorte")
 LIMITE_DO_BEM_PARECIDO = 0.85      # a partir daqui a sugestão sai como "bem parecido"
 LIMITE_DO_GRUPO = 0.86             # grafias com esta semelhança, ou mais, e os mesmos números, formam um grupo só
+LIMITE_DE_TEXTOS_COMPARADOS = 1000 # o quadro "Mesmo texto" compara só os textos mais frequentes: com dezenas de milhares a Fila parava o sistema
+LIMITE_DE_CONTAS_CUIDADOSAS = 10_000                # a conta demorada (ratio) de um agrupamento só; o normal são poucas centenas
 LIMITE_DE_SUGESTOES = 2            # o melhor candidato e, se houver, mais um
 FOLGA_DO_SEGUNDO = 0.10            # o segundo candidato só aparece se tiver, no máximo, 0,10 de pontos a menos que o primeiro
 
@@ -73,16 +75,21 @@ def sugerir(texto, opcoes, limite=LIMITE_DE_SUGESTOES):
 def agrupar_textos(textos):
     """Junta os textos que são a mesma coisa escrita de jeitos parecidos. `textos` é a lista dos textos diferentes, do mais frequente para o menos: o primeiro de cada grupo é o que o
     representa, e cada texto novo é comparado só com quem representa o grupo (sem encadear: A parecido com B e B com C não põe A com C). Textos com números diferentes nunca se juntam.
+    Passando dos limites (LIMITE_DE_TEXTOS_COMPARADOS, LIMITE_DE_CONTAS_CUIDADOSAS), os textos menos frequentes ficam cada um no seu grupo, sem comparar.
     Retorna uma lista de grupos, cada um uma lista de textos com o representante primeiro."""
-    grupos = []
-    for texto in textos:
+    grupos, por_numeros, contas = [], {}, 0
+    for texto in textos[:LIMITE_DE_TEXTOS_COMPARADOS]:
         palavras = " ".join(palavras_do_texto(texto))
-        for grupo in grupos:
-            representante = grupo[0]
-            if (numeros_do_texto(texto) == numeros_do_texto(representante)
-                    and SequenceMatcher(None, palavras, " ".join(palavras_do_texto(representante))).ratio() >= LIMITE_DO_GRUPO):
+        mesmos_numeros = por_numeros.setdefault(frozenset(numeros_do_texto(texto)), [])
+        for comparador, grupo in mesmos_numeros if contas < LIMITE_DE_CONTAS_CUIDADOSAS else ():
+            comparador.set_seq1(palavras)
+            if comparador.real_quick_ratio() < LIMITE_DO_GRUPO or comparador.quick_ratio() < LIMITE_DO_GRUPO:       # nunca dão menos que ratio(): quem não passa aqui não passaria lá
+                continue
+            contas += 1
+            if comparador.ratio() >= LIMITE_DO_GRUPO:
                 grupo.append(texto)
                 break
         else:
             grupos.append([texto])
-    return grupos
+            mesmos_numeros.append((SequenceMatcher(None, "", palavras), grupos[-1]))
+    return grupos + [[texto] for texto in textos[LIMITE_DE_TEXTOS_COMPARADOS:]]

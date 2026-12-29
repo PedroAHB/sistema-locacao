@@ -1002,7 +1002,8 @@ uma vez.
 **Mesmo texto.** Na tela do motivo **Item não mapeado ao catálogo** aparece o quadro **"Mesmo texto"**: os textos da planilha que aparecem em mais de um contrato ("Suportes" 17 vezes, no banco
 real), **escritos igual ou de jeitos parecidos** ("Platafoas metálicas", "Plataforas metálicas" e "Plateformas metálicas" viram um grupo só, com as grafias listadas). Para o grupo todo você pode
 **Aceitar** a sugestão, escolher o equipamento e clicar em **Ligar os N itens** (uma decisão no lugar de N), **Cadastrar como equipamento novo**, ou marcar **É acessório** / **Texto sem sentido**
-para todos. Só entram textos com letras e em contratos da planilha; textos com números diferentes nunca se juntam; se a lista mudou desde que você abriu a tela, nada é feito. Fica na
+para todos. Só entram textos com letras e em contratos da planilha; textos com números diferentes nunca se juntam; com mais de 1.000 textos diferentes, só os 1.000 que mais se repetem
+são comparados com os parecidos, e os outros se juntam só quando são iguais; se a lista mudou desde que você abriu a tela, nada é feito. Fica na
 **Atividade**, com quem fez, o texto e o que foi decidido. **Cada grupo é uma linha só**: à vista fica a melhor sugestão com o botão **Aceitar** (ou, quando não há sugestão, o campo para escolher
 o equipamento), e o resto (outras sugestões, o campo do equipamento, **Cadastrar como equipamento novo**, **É acessório**, **Texto sem sentido**) fica no botão **Mais opções**. Os itens da lista
 de baixo que **já estão num grupo** ficam **recolhidos** (um aviso diz quantos; **Mostrar também** os traz de volta, e marcar todas só marca as linhas que se veem).

@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from app import exportacao, resumo_locacao
-from app.database import get_connection
+from app.database import get_connection, leitura_somente
 from app.documento_word import TIPO_DOCX
 from app.relatorios_dados import sem_acento
 from app.routers.relatorios import _usuario, dados_da_empresa
@@ -83,11 +83,13 @@ async def _escolha_da_tela(request):
     return cliente, escolha, _data(formulario.get("inicio")), _data(formulario.get("fim")), marcou(formulario.get("para_o_cliente"))
 
 
+@leitura_somente()          # vem num POST, mas só lê: não espera quem grava nem segura a gravação dos outros
 def _documento_da_escolha(request, cliente, escolha, para_o_cliente):
     """(documento, resumo, agora, usuário) da escolha; levanta EscolhaInvalida quando ela não serve. A mesma hora serve às contas (valor se devolvido hoje), ao documento e ao registro."""
     agora = datetime.now()
     conn = get_connection()
     try:
+        conn.execute("BEGIN")          # todas as contas veem o banco do mesmo instante, mesmo se alguém gravar no meio
         resumo = resumo_locacao.montar_resumo(conn, cliente, escolha["contrato"], escolha["relatorio"], escolha["antigo"], agora)
     finally:
         conn.close()

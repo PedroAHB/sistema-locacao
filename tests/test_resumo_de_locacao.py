@@ -10,8 +10,11 @@ Rodar com:
     python -m unittest tests.test_resumo_de_locacao
 """
 import io
+import json
 import re
+import sqlite3
 import sys
+import time
 import unittest
 import zipfile
 from datetime import date, datetime, timedelta
@@ -307,6 +310,13 @@ class TestTelaDoResumo(Servidor):
             self.assertIn("José da Conceição Silva", corpo, texto)
             self.assertIn(f"cliente={ids['outro']}", corpo)
 
+    def test_a_busca_usa_so_os_primeiros_200_caracteres(self):
+        """Sem limite, cada palavra a mais era procurada em cada cliente: um pedido com dezenas de milhares delas segurava o sistema."""
+        ids = self._dados()
+        texto = quote("conceicao " * 20 + "palavra que nenhum cliente tem")
+        self.assertIn(f"cliente={ids['outro']}", self._pedido("GET", "/relatorios/resumo-de-locacao?busca=" + texto).corpo)
+        self.assertIn("José da Conceição Silva", json.loads(self._pedido("GET", "/relatorios/resumo-de-locacao/clientes.json?busca=" + texto).corpo)["clientes"][0]["nome"])
+
     def test_a_busca_acha_pelo_documento_so_com_numeros(self):
         self._dados()
         corpo = self._pedido("GET", "/relatorios/resumo-de-locacao?busca=52998224725").corpo
@@ -590,6 +600,29 @@ class TestDocumentoDoResumo(Servidor):
         r = self._documento(ids["cliente"], contratos=list(range(1, resumo_locacao.LIMITE_DE_CONTRATOS + 2)))
         self.assertEqual(r.status, 303)
         self.assertIn(f"no máximo {resumo_locacao.LIMITE_DE_CONTRATOS} contratos", r.msg)
+
+    def test_a_lista_da_escolha_e_conferida_depressa_e_na_mesma_ordem(self):
+        from app import resumo_locacao
+        self.assertEqual(resumo_locacao._ids(["3", "1", "3", "x", None, "2", 1]), [3, 1, 2])
+        inicio = time.perf_counter()
+        self.assertEqual(len(resumo_locacao._ids([str(n) for n in range(60_000)])), 60_000)
+        self.assertLess(time.perf_counter() - inicio, 3)
+
+    def test_a_previa_e_o_documento_nao_entram_na_fila_de_quem_grava(self):
+        """Eles só leem: saem na hora com outra gravação em andamento, e não seguram a dos outros."""
+        from app import database
+        ids = self._dados()
+        gravando = sqlite3.connect(database.DB_PATH, timeout=5)
+        try:
+            gravando.execute("BEGIN IMMEDIATE")
+            for caminho in ("previa", "documento"):
+                inicio = time.perf_counter()
+                r = self._pedido("POST", "/relatorios/resumo-de-locacao/" + caminho, {"cliente": ids["cliente"], "contrato": [ids["c1"], ids["c2"]]})
+                self.assertEqual(r.status, 200, caminho)
+                self.assertLess(time.perf_counter() - inicio, 4, caminho)
+        finally:
+            gravando.rollback()
+            gravando.close()
 
     def test_uma_escolha_grande_chega_inteira_ao_servidor(self):
         ids = self._dados()

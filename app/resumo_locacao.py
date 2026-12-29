@@ -21,6 +21,7 @@ from app.utils import (
 from app.validacao import dias_desde, rotulo_do_modo_de_entrega
 
 LIMITE_DE_CLIENTES_NA_BUSCA = 30
+LIMITE_DO_TEXTO_DA_BUSCA = 200         # caracteres: cada palavra é procurada em cada cliente (o mesmo corte do relatório de clientes)
 LIMITE_DE_CONTRATOS = 500              # na tela e no documento: um cliente com mais que isso estreita pelo período
 LIMITE_DO_RESUMO_DOS_ITENS = 110       # caracteres da lista de equipamentos que aparece na tela de escolha
 LIMITE_DA_DESCRICAO = 300              # caracteres da descrição de um contrato na soma final
@@ -41,8 +42,9 @@ class EscolhaInvalida(Exception):
 def buscar_clientes(conn, texto):
     """Os clientes que combinam com o texto (nome, apelido ou CPF/CNPJ, sem diferença de acento ou maiúscula; várias palavras somam), com quantos contratos cada um tem, em ordem de nome.
     Devolve (lista dos primeiros, quantos combinaram). Texto vazio: nenhum."""
+    texto = " ".join(str(texto or "").split())[:LIMITE_DO_TEXTO_DA_BUSCA]
     palavras = sem_acento(texto).split()
-    digitos = "".join(c for c in str(texto or "") if c.isdigit())
+    digitos = "".join(c for c in texto if c.isdigit())
     if not palavras:
         return [], 0
     achados = []
@@ -168,15 +170,13 @@ def _linha_de_contrato(l, itens, valores, relatorios):
 # ------------------------------------------------------------------------------------------------------------------------ reunir os dados
 def _ids(valores):
     """Os números da lista da tela, sem repetir e sem o que não é número."""
-    saida = []
+    saida = {}                             # guarda a ordem e acha o repetido na hora (numa lista, milhares de números viravam segundos)
     for v in valores or []:
         try:
-            n = int(v)
+            saida[int(v)] = None
         except (TypeError, ValueError):
             continue
-        if n not in saida:
-            saida.append(n)
-    return saida
+    return list(saida)
 
 
 def montar_resumo(conn, cliente_id, contratos, relatorios=(), antigos=(), agora=None):

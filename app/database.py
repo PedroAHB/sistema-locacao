@@ -874,6 +874,7 @@ def _backfill_leituras_horimetro(conn):
 
 
 CHAVE_CIDADE_FORA_DO_ENDERECO = "migracao_cidade_fora_do_endereco"
+LIMITE_PARA_ARRUMAR_O_ENDERECO = 500          # um texto maior que isto (só num arquivo estragado ou feito de propósito) fica como está: procurar nele poderia parar o sistema
 
 
 def _tirar_cidade_repetida_do_endereco(conn):
@@ -893,12 +894,12 @@ def _tirar_cidade_repetida_do_endereco(conn):
         "SELECT id, endereco, cidade FROM clientes WHERE origem='migrado' AND endereco IS NOT NULL AND cidade IS NOT NULL"
     ).fetchall():
         palavras = c["cidade"].split()
-        if not palavras:
+        if not palavras or len(c["endereco"]) > LIMITE_PARA_ARRUMAR_O_ENDERECO or len(c["cidade"]) > LIMITE_PARA_ARRUMAR_O_ENDERECO:
             continue
-        fim = re.search(r"\s*[,;/\-–]\s*" + r"\s+".join(re.escape(p) for p in palavras) + r"\s*$", c["endereco"], re.IGNORECASE)
+        fim = re.search(r"[,;/\-–]\s*" + r"\s+".join(re.escape(p) for p in palavras) + r"\s*$", c["endereco"], re.IGNORECASE)
         if not fim:
             continue
-        novo = c["endereco"][:fim.start()].rstrip(" ,;/-–")
+        novo = c["endereco"][:fim.start()].rstrip().rstrip(" ,;/-–")
         if len(novo) >= 3:
             conn.execute("UPDATE clientes SET endereco=? WHERE id=?", (novo, c["id"]))
     conn.execute(
@@ -909,7 +910,7 @@ def _tirar_cidade_repetida_do_endereco(conn):
 
 CHAVE_CEP_FORA_DO_ENDERECO = "migracao_cep_fora_do_endereco"
 # "..., SP, CEP: 13.020-000", "... SP CEP: 30123-456", "..., CEP: 10.234.567" (o CEP escrito de vários jeitos, depois do rótulo CEP)
-_RE_CEP_ROTULADO_NO_FIM = re.compile(r"(?:^|[\s,;\-–])CEP\s*[:.\-]?\s*(?P<numero>[\d.\-\s]*\d)\s*$", re.IGNORECASE)
+_RE_CEP_ROTULADO_NO_FIM = re.compile(r"(?:^|[\s,;\-–])CEP(?:\s*:)?(?P<numero>[\d.\-\s]*\d)\s*$", re.IGNORECASE)          # um só trecho aceita os espaços: com dois, muitos espaços seguidos levavam minutos
 # "..., SP, 18.040-471" (sem o rótulo, mas no formato de CEP e separado por vírgula)
 _RE_CEP_SOLTO_NO_FIM = re.compile(r"[,;]\s*(?P<numero>\d{2}\.\d{3}-\d{3}|\d{5}-\d{3})\s*$")
 
@@ -943,7 +944,7 @@ def _tirar_cep_de_dentro_do_endereco(conn):
     for c in conn.execute(
         "SELECT id, endereco FROM clientes WHERE origem='migrado' AND endereco IS NOT NULL AND (cep IS NULL OR TRIM(cep)='')"
     ).fetchall():
-        achado = _cep_no_fim_do_endereco(c["endereco"])
+        achado = _cep_no_fim_do_endereco(c["endereco"]) if len(c["endereco"]) <= LIMITE_PARA_ARRUMAR_O_ENDERECO else None
         if achado:
             conn.execute("UPDATE clientes SET endereco=?, cep=? WHERE id=?", (achado[0], achado[1], c["id"]))
     conn.execute(

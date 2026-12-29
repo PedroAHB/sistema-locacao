@@ -3,7 +3,7 @@ import logging
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
 
-from app.auth import COOKIE_SESSAO, MAXIMO_SENHA, MINIMO_SENHA, trocar_senha
+from app.auth import COOKIE_SESSAO, MAXIMO_SENHA, MINIMO_SENHA, por_cookie_da_sessao, trocar_senha
 from app.utils import base_ctx, redirect_msg
 
 logger = logging.getLogger("locacao")
@@ -32,6 +32,9 @@ def trocar(request: Request, senha_atual: str = Form(""), nova_senha: str = Form
         return redirect_msg("/conta", resultado.erro, "danger")
     logger.warning("[ATIVIDADE] Senha trocada por %s: na tela Minha conta; %s.", usuario,
                    "1 outra sessão da conta encerrada" if resultado.encerradas == 1 else f"{resultado.encerradas} outras sessões da conta encerradas")
+    aviso = "Senha trocada. Use a senha nova na próxima vez que entrar."
     if resultado.encerradas:
-        return redirect_msg("/conta", f"Senha trocada. Os outros acessos abertos com a conta {usuario} ({resultado.encerradas}) foram encerrados: neles será preciso entrar de novo com a senha nova.")
-    return redirect_msg("/conta", "Senha trocada. Use a senha nova na próxima vez que entrar.")
+        aviso = f"Senha trocada. Os outros acessos abertos com a conta {usuario} ({resultado.encerradas}) foram encerrados: neles será preciso entrar de novo com a senha nova."
+    resposta = redirect_msg("/conta", aviso)
+    por_cookie_da_sessao(resposta, resultado.token)
+    return resposta

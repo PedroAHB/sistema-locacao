@@ -168,7 +168,7 @@ class TestRestaurarPelaCopia(_Conferencias, unittest.TestCase):
             for senha in ("", " ", "qualquer-senha-1"):
                 self.assertIsNone(auth.autenticar(self.nomes[0], senha), "conta sem senha não pode deixar entrar")
             self.assertEqual(auth.redefinir_senha(self.nomes[0], "senha-nova-de-teste-9"), 0)
-            self.assertEqual(auth.autenticar(self.nomes[0], "senha-nova-de-teste-9"), self.nomes[0])
+            self.assertEqual(auth.autenticar(self.nomes[0], "senha-nova-de-teste-9")[0], self.nomes[0])
         self.assertEqual(backup_mod.contas_sem_senha(novo), self.nomes[1:])
 
     def test_o_backup_da_pasta_continua_trazendo_as_senhas(self):

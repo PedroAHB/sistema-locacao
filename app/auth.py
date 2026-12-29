@@ -123,8 +123,9 @@ def _confere_hash(senha: str, hash_salvo: str) -> bool:
 
 
 def autenticar(nome_usuario: str, senha: str, aparelho: str = ""):
-    """Confere usuário/senha contra o banco. Retorna o nome do usuário (já com a
-    grafia salva, ex.: 'admin') se bater, ou None.
+    """Confere usuário/senha contra o banco. Retorna (nome do usuário, hash da senha conferida)
+    se bater, ou None. O nome vem com a grafia salva (ex.: 'admin'); o hash vai para criar_sessao, que
+    só abre a sessão se a senha ainda for essa (ela pode mudar enquanto esta conta demorada roda).
 
     Antes de tudo, confere o bloqueio por tentativas erradas (ver segundos_bloqueado)
     — enquanto bloqueado, nem chega a consultar o banco/conferir o hash, então uma
@@ -157,18 +158,21 @@ def _conferir_senha(nome_usuario, senha, aparelho):
         _confere_hash(senha, _HASH_SEM_USUARIO)
     if row and _confere_hash(senha, row["senha_hash"]):
         _registrar_sucesso(nome_usuario, aparelho)
-        if hash_desatualizado(row["senha_hash"]):
+        vigente = row["senha_hash"]
+        if hash_desatualizado(vigente):
             novo = hash_senha(senha)          # antes de abrir a gravação: a conta do PBKDF2 não segura o banco travado
             try:
                 conn = get_connection()
                 try:
-                    conn.execute("UPDATE usuarios SET senha_hash=? WHERE nome_usuario=? AND senha_hash=?", (novo, row["nome_usuario"], row["senha_hash"]))
+                    regravou = conn.execute("UPDATE usuarios SET senha_hash=? WHERE nome_usuario=? AND senha_hash=?", (novo, row["nome_usuario"], vigente)).rowcount
                     conn.commit()
+                    if regravou:
+                        vigente = novo
                 finally:
                     conn.close()
             except sqlite3.Error:
                 pass          # banco ocupado: a pessoa entra do mesmo jeito e o hash é regravado no próximo login
-        return row["nome_usuario"]
+        return row["nome_usuario"], vigente
     return None
 
 
@@ -176,21 +180,27 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def criar_sessao(nome_usuario: str) -> str:
-    """Abre uma sessão para o usuário e devolve o token (que vai só no cookie). As vencidas de todo mundo
+def criar_sessao(nome_usuario: str, hash_conferido=None):
+    """Abre uma sessão para o usuário e devolve o token (que vai só no cookie). Com `hash_conferido` (de autenticar; o login sempre
+    manda), só abre se a senha gravada ainda for essa: None = a senha mudou enquanto era conferida. As vencidas de todo mundo
     são apagadas de passagem, para a tabela não crescer."""
     token = secrets.token_hex(32)
     agora = int(time.time())
     conn = get_connection()
     # vencidas de todo mundo, inclusive as abertas quando o prazo ainda era maior que o de hoje, e as criadas com data do futuro (o relógio estava errado: ver usuario_da_sessao)
     conn.execute("DELETE FROM sessoes WHERE expira_em <= ? OR criado_em + ? <= ? OR criado_em > ?", (agora, DURACAO_SESSAO, agora, agora + _TOLERANCIA_DO_RELOGIO))
-    conn.execute(
-        "INSERT INTO sessoes (token_hash, usuario, criado_em, expira_em) VALUES (?, ?, ?, ?)",
-        (_hash_token(token), nome_usuario, agora, agora + DURACAO_SESSAO),
-    )
+    abriu = conn.execute(
+        """INSERT INTO sessoes (token_hash, usuario, criado_em, expira_em) SELECT ?, ?, ?, ?
+           WHERE ? IS NULL OR EXISTS (SELECT 1 FROM usuarios WHERE nome_usuario=? AND ativo=1 AND senha_hash=?)""",
+        (_hash_token(token), nome_usuario, agora, agora + DURACAO_SESSAO, hash_conferido, nome_usuario, hash_conferido),
+    ).rowcount
     conn.commit()
     conn.close()
-    return token
+    return token if abriu else None
+
+
+def por_cookie_da_sessao(resposta, token):
+    resposta.set_cookie(COOKIE_SESSAO, token, httponly=True, samesite="lax", max_age=DURACAO_SESSAO)
 
 
 def usuario_da_sessao(token: str):
@@ -228,7 +238,7 @@ _SENHAS_FACEIS = frozenset({
     "senha123", "senha1234", "senha12345", "mudar123", "mudar@123", "locacao", "locacao1", "locacao123", "locacao@123",
 })
 
-ResultadoTroca = namedtuple("ResultadoTroca", "erro atual_errada encerradas")   # erro: texto para a tela (None = trocou); encerradas: sessões fechadas
+ResultadoTroca = namedtuple("ResultadoTroca", "erro atual_errada encerradas token", defaults=(None,))   # erro: texto para a tela (None = trocou); encerradas: sessões fechadas; token: o da sessão nova
 
 
 def texto_de_espera(segundos: int) -> str:
@@ -262,20 +272,24 @@ def problema_na_senha_nova(senha_nova: str, nome_usuario: str = ""):
     return None
 
 
-def _gravar_senha_nova(nome_usuario: str, senha_nova: str, manter_token=None):
-    """Grava o hash da senha nova e apaga as sessões abertas dessa conta (menos a do `manter_token`, se houver): quem estava com a senha antiga
-    em outro computador, ou quem a descobriu, perde o acesso. Devolve quantas sessões foram encerradas, ou None se a conta não existe."""
+def _gravar_senha_nova(nome_usuario: str, senha_nova: str, hash_conferido=None, token_atual=None, token_novo=None):
+    """Grava o hash da senha nova e apaga as sessões abertas dessa conta: quem estava com a senha antiga em outro computador, ou quem a descobriu,
+    perde o acesso. A sessão do `token_atual`, se houver, continua, mas passa a ser a do `token_novo`: uma cópia do cookie antigo deixa de valer.
+    Com `hash_conferido`, só grava se a senha de agora ainda for a que foi conferida (outra troca pode ter terminado antes).
+    Devolve quantas sessões foram encerradas, ou None se não gravou (a conta não existe ou a senha dela já era outra)."""
     novo_hash = hash_senha(senha_nova)          # antes de abrir a gravação: a conta do PBKDF2 não segura o banco travado
     conn = get_connection()
     try:
         conta = conn.execute("SELECT nome_usuario FROM usuarios WHERE nome_usuario=? COLLATE NOCASE", ((nome_usuario or "").strip(),)).fetchone()
         if not conta:
             return None
-        conn.execute("UPDATE usuarios SET senha_hash=? WHERE nome_usuario=?", (novo_hash, conta["nome_usuario"]))
-        if manter_token:
-            apagadas = conn.execute("DELETE FROM sessoes WHERE usuario=? COLLATE NOCASE AND token_hash<>?", (conta["nome_usuario"], _hash_token(manter_token))).rowcount
-        else:
-            apagadas = conn.execute("DELETE FROM sessoes WHERE usuario=? COLLATE NOCASE", (conta["nome_usuario"],)).rowcount
+        if not conn.execute("UPDATE usuarios SET senha_hash=? WHERE nome_usuario=? AND senha_hash=COALESCE(?, senha_hash)",
+                            (novo_hash, conta["nome_usuario"], hash_conferido)).rowcount:
+            return None
+        manter = _hash_token(token_novo) if token_atual and token_novo else ""
+        if manter:
+            conn.execute("UPDATE sessoes SET token_hash=? WHERE token_hash=? AND usuario=? COLLATE NOCASE", (manter, _hash_token(token_atual), conta["nome_usuario"]))
+        apagadas = conn.execute("DELETE FROM sessoes WHERE usuario=? COLLATE NOCASE AND token_hash<>?", (conta["nome_usuario"], manter)).rowcount
         conn.commit()
         return apagadas
     finally:
@@ -285,7 +299,7 @@ def _gravar_senha_nova(nome_usuario: str, senha_nova: str, manter_token=None):
 def trocar_senha(nome_usuario: str, senha_atual: str, senha_nova: str, confirmacao: str, token_atual=None, aparelho: str = ""):
     """A própria pessoa troca a senha (tela "Minha conta"). Confere a senha atual com o mesmo bloqueio por tentativas do login (errar a atual 5 vezes
     bloqueia a conta por um tempo nesse aparelho, para quem pegou um computador aberto não descobrir a senha por aqui). Ao trocar, as outras sessões da conta são
-    encerradas; a de quem trocou (`token_atual`) continua. Devolve um ResultadoTroca."""
+    encerradas; quem trocou (`token_atual`) continua dentro, com o token novo que vai no ResultadoTroca devolvido."""
     if not senha_atual or not senha_nova or not confirmacao:
         return ResultadoTroca("Preencha a senha atual, a nova senha e a confirmação.", False, 0)
     if senha_nova != confirmacao:
@@ -297,16 +311,18 @@ def trocar_senha(nome_usuario: str, senha_atual: str, senha_nova: str, confirmac
     if espera > 0:
         return ResultadoTroca(f"Muitas tentativas erradas seguidas. Aguarde {texto_de_espera(espera)} e tente de novo.", False, 0)
     try:
-        if not autenticar(nome_usuario, senha_atual, aparelho):
+        conferido = autenticar(nome_usuario, senha_atual, aparelho)
+        if not conferido:
             return ResultadoTroca("A senha atual está incorreta.", True, 0)
     except LoginOcupado:
         return ResultadoTroca("Muita gente entrando ao mesmo tempo. Espere alguns segundos e tente de novo.", False, 0)
     if senha_nova == senha_atual:
         return ResultadoTroca("A nova senha precisa ser diferente da atual.", False, 0)
-    encerradas = _gravar_senha_nova(nome_usuario, senha_nova, token_atual)
+    token_novo = secrets.token_hex(32)
+    encerradas = _gravar_senha_nova(nome_usuario, senha_nova, conferido[1], token_atual, token_novo)
     if encerradas is None:
-        return ResultadoTroca("Não encontrei a sua conta. Saia do sistema, entre de novo e tente outra vez.", False, 0)
-    return ResultadoTroca(None, False, encerradas)
+        return ResultadoTroca("A senha desta conta mudou enquanto você fazia a troca. Nada foi alterado agora: entre de novo com a senha mais nova.", False, 0)
+    return ResultadoTroca(None, False, encerradas, token_novo)
 
 
 def redefinir_senha(nome_usuario: str, senha_nova: str):

@@ -4,7 +4,8 @@ O servidor sobe de verdade num banco temporário, com senhas SÓ DE TESTE e inve
 
 - a tela abre para quem está logado, tem os três campos e um link no menu; sem login volta para o login e nada muda;
 - trocar: a senha nova passa a valer no login e a antiga deixa de valer; só o hash fica guardado;
-- as OUTRAS sessões da conta são encerradas e a de quem trocou continua; sessões de outra conta não são tocadas;
+- as OUTRAS sessões da conta são encerradas e quem trocou continua dentro, com uma sessão nova; sessões de outra conta não são tocadas;
+- o que já estava em andamento com a senha ou a sessão antiga (um login, outra troca, um envio que ainda não terminou de chegar) não vale depois da troca;
 - senha atual errada: recusa, não muda nada e conta para o mesmo bloqueio do login (5 erros = bloqueio);
 - regras da senha nova (tamanho, espaço nas pontas, caracteres de controle, igual à atual ou ao usuário, fácil demais, confirmação diferente): recusa com a mensagem certa;
 - nenhuma senha vai para o endereço, para o log de atividade nem para o registro de acesso.
@@ -13,10 +14,12 @@ Rodar com:
     python -m unittest tests.test_trocar_senha
 """
 import http.client
+import socket
 import sys
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -37,13 +40,19 @@ class _Base(BaseComServidor):
         self._sql("UPDATE usuarios SET senha_hash=?, ativo=1 WHERE nome_usuario='admin'", auth.hash_senha(SENHA_ADMIN))
         self._sql("UPDATE usuarios SET senha_hash=?, ativo=1 WHERE nome_usuario='operador'", auth.hash_senha(SENHA_OPERADOR))
         self._sql("DELETE FROM sessoes WHERE token_hash<>?", auth._hash_token(self.token))       # só fica a sessão de teste de admin
+        agora = int(time.time())
+        self._sql("INSERT OR REPLACE INTO sessoes (token_hash, usuario, criado_em, expira_em) VALUES (?, 'admin', ?, ?)", auth._hash_token(self.token), agora, agora + 3600)
 
     def _hash(self, usuario="admin"):
         return self._um("SELECT senha_hash FROM usuarios WHERE nome_usuario=?", usuario)
 
     def _trocar(self, atual, nova, confirmar=None, token=None):
         dados = {"senha_atual": atual, "nova_senha": nova, "confirmar_senha": nova if confirmar is None else confirmar}
-        return self._pedido("POST", "/conta/senha", dados, {"Cookie": f"locacao_sessao={token}"} if token else None)
+        r = self._pedido("POST", "/conta/senha", dados, {"Cookie": f"{auth.COOKIE_SESSAO}={token}"} if token else None)
+        novo = r.cabecalhos.get("set-cookie", "")
+        if not token and novo.startswith(f"{auth.COOKIE_SESSAO}="):
+            self.token = novo.split(";")[0].split("=", 1)[1]                   # como o navegador, que passa a usar o cookie novo
+        return r
 
     def _entrar(self, usuario, senha):
         """(status, Location) do login de verdade."""
@@ -136,11 +145,15 @@ class TestTrocar(_Base):
 
     def test_encerra_as_outras_sessoes_da_conta_e_mantem_a_de_quem_trocou(self):
         outras = [self._token_de("admin"), self._token_de("admin")]            # a conta aberta em outros dois lugares (inclusive com a grafia do login em minúsculas)
-        do_outro = self._token_de("operador")
+        do_outro, antiga = self._token_de("operador"), self.token
         r = self._trocar(SENHA_ADMIN, NOVA)
         self.assertIn("(2)", r.msg)
         self.assertFalse(any(self._tem_sessao(t) for t in outras))
-        self.assertTrue(self._tem_sessao(self.token))                          # quem trocou continua entrado
+        self.assertNotEqual(self.token, antiga)
+        self.assertFalse(self._tem_sessao(antiga))                             # uma cópia da sessão de antes da troca também deixa de valer
+        self.assertTrue(self._tem_sessao(self.token))                          # quem trocou continua entrado, com a sessão nova
+        for trecho in ("HttpOnly", "Max-Age=604800", "SameSite=lax"):
+            self.assertIn(trecho, r.cabecalhos["set-cookie"])
         self.assertEqual(self._pedido("GET", "/clientes").status, 200)
         self.assertTrue(self._tem_sessao(do_outro))                            # a sessão de OUTRA conta não é tocada
 
@@ -155,6 +168,66 @@ class TestTrocar(_Base):
         self.assertEqual(r.tipo, "success", r.msg)
         self.assertEqual(self._entrar("operador", NOVA), (303, "/"))
         self.assertEqual(self._entrar("admin", SENHA_ADMIN), (303, "/"))       # admin segue com a dela
+
+
+class TestAoMesmoTempo(_Base):
+    """O que já estava em andamento com a senha ou a sessão antiga quando a senha mudou."""
+    DO_DONO = "senha-do-dono-inventada-7"
+
+    def _redefinir_durante(self, funcao):
+        """Logo depois da primeira vez que `funcao` (de app/auth.py) termina a conta demorada, a senha é redefinida, como pelo Redefinir Senha.bat."""
+        original, feito = getattr(auth, funcao), []
+
+        def no_meio(*args):
+            resultado = original(*args)
+            if not feito:
+                feito.append(1)
+                auth.redefinir_senha("admin", self.DO_DONO)
+            return resultado
+        return mock.patch.object(auth, funcao, no_meio)
+
+    def test_login_em_andamento_com_a_senha_antiga_nao_entra(self):
+        with self._redefinir_durante("_confere_hash"):
+            self.assertEqual(self._entrar("admin", SENHA_ADMIN), (303, "/login?erro=1"))
+        self.assertEqual(self._um("SELECT COUNT(*) FROM sessoes WHERE usuario='admin'"), 0)
+        self.assertEqual(self._entrar("admin", self.DO_DONO), (303, "/"))
+
+    def test_troca_em_andamento_nao_desfaz_uma_troca_mais_nova(self):
+        with self._redefinir_durante("hash_senha"):
+            r = self._trocar(SENHA_ADMIN, NOVA)
+        self.assertEqual((r.caminho, r.tipo), ("/conta", "danger"))
+        self.assertIn("Nada foi alterado", r.msg)
+        self.assertNotIn("set-cookie", r.cabecalhos)
+        self.assertEqual(self._entrar("admin", NOVA), (303, "/login?erro=1"))
+        self.assertEqual(self._entrar("admin", self.DO_DONO), (303, "/"))
+
+    def _enviar_em_duas_partes(self, tipo, corpo, no_meio):
+        """Manda o cabeçalho e quase todo o corpo, roda `no_meio` e só então manda a última letra."""
+        with socket.create_connection(("127.0.0.1", self.porta), timeout=20) as s:
+            s.sendall((f"POST /fornecedores/novo HTTP/1.1\r\nHost: 127.0.0.1:{self.porta}\r\nCookie: {auth.COOKIE_SESSAO}={self.token}\r\n"
+                       f"Content-Type: {tipo}\r\nContent-Length: {len(corpo)}\r\nConnection: close\r\n\r\n").encode() + corpo[:-1])
+            time.sleep(0.4)                                                    # o servidor já conferiu a sessão e espera o resto
+            no_meio()
+            s.sendall(corpo[-1:])
+            resposta = b""
+            while parte := s.recv(65536):
+                resposta += parte
+        return resposta.decode("utf-8", "replace").split("\r\n\r\n")[0]
+
+    def test_envio_que_termina_de_chegar_depois_da_troca_nao_grava(self):
+        nome = f"Fornecedor {self._n()}"
+        partes = f'--x\r\nContent-Disposition: form-data; name="razao_social"\r\n\r\n{nome}\r\n--x--\r\n'.encode()
+        quantos = "SELECT COUNT(*) FROM fornecedores WHERE razao_social=?"
+        for tipo, corpo in (("application/x-www-form-urlencoded", urlencode({"razao_social": nome}).encode()), ("multipart/form-data; boundary=x", partes)):
+            with self.subTest(tipo=tipo):
+                self.setUp()
+                cabecalho = self._enviar_em_duas_partes(tipo, corpo, lambda: auth.redefinir_senha("admin", self.DO_DONO))
+                self.assertIn(" 303 ", cabecalho.splitlines()[0])
+                self.assertIn("location: /login", cabecalho.lower())
+                self.assertEqual(self._um(quantos, nome), 0)
+        self.setUp()
+        self._enviar_em_duas_partes("application/x-www-form-urlencoded", urlencode({"razao_social": nome}).encode(), lambda: None)
+        self.assertEqual(self._um(quantos, nome), 1)                           # sem a troca no meio, o mesmo envio grava
 
 
 class TestRecusas(_Base):

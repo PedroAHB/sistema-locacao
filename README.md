@@ -2009,7 +2009,7 @@ senha inicial do `admin` é definida pela variável de ambiente `LOCACAO_SENHA_A
 preta na primeira execução — nada disso fica no repositório. As **sessões** (quem está logado) ficam no
 banco, guardando só o hash do token: reiniciar o sistema não desconecta ninguém, e a cópia do
 backup que sai do computador vai sem as senhas embaralhadas e sem as sessões (`copia_sem_senhas`, em `app/backup.py`). Cada pessoa troca a própria senha em **Minha conta** (mínimo de 8 caracteres, sem as mais fáceis de adivinhar; ao trocar, as outras
-sessões da conta caem) e, se esquecer, o `Redefinir Senha.bat` define uma nova no computador do sistema; as duas ações ficam na tela Atividade e nenhuma senha vai para o endereço,
+sessões da conta caem, a de quem trocou ganha um código novo, e o que estava em andamento com a senha antiga é recusado) e, se esquecer, o `Redefinir Senha.bat` define uma nova no computador do sistema; as duas ações ficam na tela Atividade e nenhuma senha vai para o endereço,
 para os registros nem para o log. O repositório é **público**: antes de enviar uma mudança, confira com `git status`
 que não vai nenhum arquivo com dado real (planilha de clientes, banco, backup, foto de tela), e nunca escreva
 dado de cliente em código, teste ou comentário. `tests/test_seguranca_parte1.py` barra CPF e CNPJ com cara de verdadeiros.

@@ -25,7 +25,7 @@ from app.auth import COOKIE_SESSAO, usuario_da_sessao
 from app.database import (
     init_db, otimizar_banco, DATA_DIR, iniciar_controle_de_conexoes, encerrar_controle_de_conexoes,
     marcar_pedido_de_gravacao, desmarcar_pedido_de_gravacao, marcar_envio_do_pedido, desmarcar_envio_do_pedido, EnvioRepetido,
-    registrar_destino_do_envio, destino_do_envio, codigo_do_envio_atual,
+    registrar_destino_do_envio, destino_do_envio, codigo_do_envio_atual, leitura_somente,
 )
 from app.confirmacao import ConfirmacaoAusente, MENSAGEM_DE_CONFIRMACAO_AUSENTE
 from app.erros_do_banco import classificar as classificar_erro_do_banco, deve_avisar_na_atividade
@@ -108,8 +108,23 @@ if not acesso_log.handlers:
     _manipulador_de_acesso.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
     acesso_log.addHandler(_manipulador_de_acesso)
 
+
+class SessaoEncerrada(Exception):
+    """A sessão deixou de valer enquanto o envio chegava (ver conferir_a_sessao_de_novo)."""
+
+
+async def conferir_a_sessao_de_novo(request: Request):
+    """A entrada (_conferir_entrada) confere a sessão quando o pedido COMEÇA a chegar. Um envio segurado aberto terminaria de chegar, e gravaria, depois de a senha ser
+    trocada ou de a pessoa sair. Por isso, no pedido que grava, a sessão é conferida outra vez aqui: com o formulário já lido inteiro, logo antes da rota."""
+    if request.method not in METODOS_QUE_GRAVAM or getattr(request.state, "usuario", None) is None:
+        return
+    with leitura_somente():
+        if usuario_da_sessao(request.cookies.get(COOKIE_SESSAO)) is None:
+            raise SessaoEncerrada
+
+
 # sem /docs, /redoc e /openapi.json: a lista técnica de todas as rotas do sistema não precisa estar à mostra (e só abriria depois do login, de qualquer forma)
-app = FastAPI(title="Sistema de Locação", docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(conferir_textos_do_formulario)])
+app = FastAPI(title="Sistema de Locação", docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(conferir_textos_do_formulario), Depends(conferir_a_sessao_de_novo)])
 
 
 class _ArquivosEstaticos(StaticFiles):
@@ -516,6 +531,11 @@ async def numero_grande_demais(request: Request, exc: OverflowError):
 
 # o mesmo para uma conta com número grande demais para o formato do dinheiro (26 dígitos num valor pago ou numa quantidade): erro de conta, não do banco
 app.add_exception_handler(InvalidOperation, numero_grande_demais)
+
+
+@app.exception_handler(SessaoEncerrada)
+async def sessao_encerrada(request: Request, exc: SessaoEncerrada):
+    return RedirectResponse(url=endereco_do_login(request), status_code=303)
 
 
 @app.exception_handler(TextoInvalido)

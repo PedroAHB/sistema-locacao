@@ -3,7 +3,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.auth import COOKIE_SESSAO, DURACAO_SESSAO, LoginOcupado, autenticar, criar_sessao, encerrar_sessao, segundos_bloqueado
+from app.auth import COOKIE_SESSAO, LoginOcupado, autenticar, criar_sessao, encerrar_sessao, por_cookie_da_sessao, segundos_bloqueado
 from app.seguranca import destino_depois_do_login
 
 router = APIRouter()
@@ -25,16 +25,14 @@ def login_confirmar(request: Request, nome_usuario: str = Form(...), senha: str 
     if espera > 0:
         return RedirectResponse(url=f"/login?erro=bloqueado&espera={espera}{de_novo}", status_code=303)
     try:
-        usuario = autenticar(nome_usuario, senha, aparelho)
+        conferido = autenticar(nome_usuario, senha, aparelho)
     except LoginOcupado:
         return RedirectResponse(url=f"/login?erro=ocupado{de_novo}", status_code=303)
-    if not usuario:
+    token = criar_sessao(*conferido) if conferido else None         # None também quando a senha foi trocada enquanto era conferida
+    if not token:
         return RedirectResponse(url=f"/login?erro=1{de_novo}", status_code=303)
-    token = criar_sessao(usuario)
     resposta = RedirectResponse(url=volta or "/", status_code=303)
-    resposta.set_cookie(
-        COOKIE_SESSAO, token, httponly=True, samesite="lax", max_age=DURACAO_SESSAO,
-    )
+    por_cookie_da_sessao(resposta, token)
     return resposta
 
 

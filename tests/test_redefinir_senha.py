@@ -113,7 +113,7 @@ class TestRedefinir(_Base):
         self._rodar(_Falas(respostas=["1"], senhas=[NOVA, NOVA]))
         auth._TENTATIVAS_FALHAS.clear()
         self.addCleanup(auth._TENTATIVAS_FALHAS.clear)
-        self.assertEqual(auth.autenticar("admin", NOVA), "admin")
+        self.assertEqual(auth.autenticar("admin", NOVA)[0], "admin")
         self.assertIsNone(auth.autenticar("admin", SENHA_ADMIN))
 
     def test_so_o_hash_e_guardado_e_a_senha_nao_aparece_na_tela(self):

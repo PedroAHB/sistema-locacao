@@ -120,7 +120,7 @@ class TestSessoesNoBanco(unittest.TestCase):
     def test_o_cookie_do_navegador_tambem_dura_uma_semana(self):
         from unittest import mock
         from app.routers import auth as rota
-        with mock.patch.object(rota, "autenticar", return_value="admin"), mock.patch.object(rota, "criar_sessao", return_value="tok"):
+        with mock.patch.object(rota, "autenticar", return_value=("admin", "hash")), mock.patch.object(rota, "criar_sessao", return_value="tok"):
             resposta = rota.login_confirmar(mock.Mock(client=None), nome_usuario="admin", senha="qualquer")
         cookie = resposta.headers["set-cookie"]
         self.assertIn(f"{auth.COOKIE_SESSAO}=tok", cookie)

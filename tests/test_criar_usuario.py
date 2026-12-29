@@ -35,7 +35,7 @@ class TestCriarUsuario(_Base):
         falas = _Falas(respostas=["  maria.souza "], senhas=[NOVA, NOVA])
         self.assertEqual(self._rodar(falas), 0)
         self.assertEqual(self._usuarios(), ["admin", "operador", "maria.souza"])
-        self.assertEqual(auth.autenticar("maria.souza", NOVA), "maria.souza")
+        self.assertEqual(auth.autenticar("maria.souza", NOVA)[0], "maria.souza")
         self.assertNotIn(NOVA, self._sql("SELECT senha_hash FROM usuarios WHERE nome_usuario='maria.souza'")[0][0])
         self.assertIn("Usuários que já existem: admin, operador", falas.texto())
         self.assertIn("Pronto. O usuário maria.souza foi criado", falas.texto())

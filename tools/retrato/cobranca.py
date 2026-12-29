@@ -208,6 +208,8 @@ def rodar_cenarios(amb, n, semente):
                 else:
                     extra = sum((custo(lote["precos"], t, lote["inicio"], dia) for t, lote in saiu), Fraction(0))
                     novo = Item(subst, [{"q": q, "inicio": dia, "precos": precos[subst]}], extra_devido=extra)
+                if itens[k].extra and not itens[k].em_posse():      # troca encadeada: os dias ainda não cobrados da primeira peça seguem com a que entrou
+                    novo.extra, itens[k].extra = novo.extra + itens[k].extra, Fraction(0)
                 itens.append(novo)
                 esperado.append((ev, [(k, None)]))
             r = pedido("POST", f"/locacoes/{loc}/relatorio/novo", form)

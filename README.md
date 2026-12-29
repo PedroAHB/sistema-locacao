@@ -1508,7 +1508,7 @@ recusa — com uma mensagem, sem gravar nada e sem cortar o texto — o que pass
 - **Textos:** títulos, descrições, categorias, nomes e responsáveis até **120** caracteres;
   endereços e motivos até **200**; observações e textos longos (problema, causa, serviço realizado,
   peças, condição dos equipamentos) até **500**; números e códigos (contrato, relatório,
-  patrimônio, número de controle) até **40**; telefone e CNPJ dos dados da empresa até **30**;
+  patrimônio, número de controle) até **40**; telefone e CNPJ dos dados da empresa até **30**; telefone de cliente e de fornecedor (com a anotação) até **150** e e-mail até **254**;
 - **UF:** só as 27 siglas de estado (`sp` vira `SP`); em branco continua valendo;
 - **Frete e acréscimo do contrato:** até R$ 1.000.000,00; **valores e preços:** até R$ 100.000.000,00;
 - **Datas à frente de hoje:** a data de um relatório (remessa, devolução, troca, assistência) mais de
@@ -1830,7 +1830,7 @@ formulário; `tests/test_edicao_simultanea.py` recusa uma rota `.../editar` sem 
   continua logada, a tela reaparece como estava. Sem resposta em 3 s ou com a rede caída a tela reaparece (o servidor continua exigindo o login em qualquer pedido). Nunca age na tela de login nem em
   recarregar ou abrir de novo. Escolha do dono em 20/11/2026 entre três opções (esta, `no-store`, ou deixar como estava). `tests/test_scripts_das_telas.py` (classe `TestVoltarDepoisDeSair`) cobre cada caso.
 - **Limite de tamanho nos campos de texto** (COD-08 da análise do frontend de 16/11/2026): antes só inscrição, CEP e UF do cliente tinham `maxlength`; um nome de 400 letras era aceito no campo e
-  recusado pelo servidor depois de enviar. Agora todo campo de texto cujo servidor limita o tamanho (README 9.1: 120, 200, 500, 40 e 30) leva `maxlength="{{ limite_do_campo('nome-do-campo') }}"`;
+  recusado pelo servidor depois de enviar. Agora todo campo de texto cujo servidor limita o tamanho (README 9.1: 120, 200, 500, 40, 30, 150 e 254) leva `maxlength="{{ limite_do_campo('nome-do-campo') }}"`;
   o número vem de UMA tabela, `LIMITE_POR_CAMPO` em `app/validacao.py` (por `name` do campo, com as mesmas constantes que as rotas usam: `LIMITE_NOME`, `LIMITE_ENDERECO`, `LIMITE_MOTIVO`,
   `LIMITE_OBSERVACOES`, `LIMITE_CODIGO`, `LIMITE_CONTATO`). Campo de texto novo: ponha o nome na tabela se o servidor limita o tamanho, ou justifique em `EXCECOES` de
   `tests/test_limite_dos_campos.py` se não limita (busca, documento, e-mail, telefone...); sem uma das duas coisas o teste falha. Um cadastro antigo com texto maior que o limite abre sem ser cortado

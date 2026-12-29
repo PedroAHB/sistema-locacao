@@ -409,10 +409,12 @@ def _tirar_dos_lotes(fila, ev, cobrado, remessa_por_relatorio, remessa_por_item)
 
 def _passar_aos_substitutos(ev, item, consumidos, substitutos, precos_originais, filas, pendentes_da_saida):
     """Uma troca tirou `consumidos` do item: os itens que entraram no lugar ganham os lotes deles (ver _lotes_do_substituto) e, se for outro
-    equipamento, ficam devendo os dias da peça que saiu (`pendentes_da_saida`, cobrados na primeira cobrança do substituto)."""
-    for s in substitutos.get((ev["relatorio_id"], ev["item_id"]), []):
-        if s["id"] not in filas:
-            continue
+    equipamento, ficam devendo os dias da peça que saiu (`pendentes_da_saida`, cobrados na primeira cobrança do substituto). Se a peça que saiu já
+    era substituta e ainda devia os dias da que ela substituiu, essa dívida segue com o primeiro que entrou, quando não sobra nenhuma dela com o cliente."""
+    entraram = [s for s in substitutos.get((ev["relatorio_id"], ev["item_id"]), []) if s["id"] in filas]
+    if entraram and ev["item_id"] in pendentes_da_saida and not any(l["restante"] > 0 for l in filas[ev["item_id"]]):
+        pendentes_da_saida.setdefault(entraram[0]["id"], []).extend(pendentes_da_saida.pop(ev["item_id"]))
+    for s in entraram:
         novos, saidas = _lotes_do_substituto(s, item, consumidos, ev["data_hora"], precos_originais[s["id"]])
         if saidas:
             pendentes_da_saida.setdefault(s["id"], []).extend(saidas)
@@ -539,8 +541,8 @@ def calcular_valores_devolucoes(conn, locacao_id, extra=None, excluir_relatorio_
     - o item que ENTRA NO LUGAR de outro numa troca (ver _lotes_do_substituto): o mesmo equipamento continua a
       cobrança do item original (mesmo preço, mesmo início: sem custo extra); um equipamento diferente é cobrado
       pelos preços dele a partir do dia da troca, MAIS os dias em que a peça que saiu ficou com o cliente (do início
-      dela até a troca, pelos preços dela), somados na primeira cobrança do substituto. A explicação da cobrança diz
-      qual dia foi usado. Item de troca de antes desta regra (sem a ligação com o relatório da troca) segue como era:
+      dela até a troca, pelos preços dela), somados na primeira cobrança do substituto (se o substituto também for trocado, passam
+      para o que entrou no lugar dele). A explicação da cobrança diz qual dia foi usado. Item de troca de antes desta regra (sem a ligação com o relatório da troca) segue como era:
       desde o início do contrato.
 
     `extra` simula um relatório ainda não gravado ({"tipo", "data_hora", "movimentos": [{item_id,

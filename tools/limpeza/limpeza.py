@@ -25,7 +25,7 @@ from datetime import datetime
 from pathlib import Path
 from statistics import median
 
-from app.validacao import cnpj_valido, cpf_valido      # a mesma conta do dígito verificador que o sistema usa nos cadastros
+from app.validacao import cnpj_valido, cpf_valido, separar_anotacoes      # as mesmas contas (dígito verificador, anotação do telefone) que o sistema usa nos cadastros
 
 PASSOS = ("contrato_vazio", "documentos", "telefones", "fila_clientes", "fila_contratos", "fila_ruido", "atividade")
 
@@ -94,7 +94,6 @@ def documentos_validos_no_texto(texto):
     return list(dict.fromkeys(d for d in candidatos if documento_valido(d)))
 
 
-_RE_ANOTACAO = re.compile(r"\(([^)]*[A-Za-zÀ-ÿ][^)]*)\)")
 _RE_NUMERO_COM_DDD_ENTRE_PARENTESES = re.compile(r"^\((\d{2})\)\s*(\d{4,5})[.\-\s]?(\d{4})$")
 _RE_NUMERO_COM_DDD_SOLTO = re.compile(r"^(\d{2})\s+(\d{4,5})[.\-\s]?(\d{4})$")
 _RE_NUMERO_SEM_DDD = re.compile(r"^(\d{4,5})[.\-\s]?(\d{4})$")
@@ -104,8 +103,9 @@ def telefone_padronizado(texto):
     """A escrita padrão de um telefone ("(19) 99700-1122 (Paulo)"), ou None quando o texto não segue um formato conhecido (então não se mexe nele).
     Só troca a pontuação: nunca acrescenta, tira nem troca dígito (nem o 9 do celular antigo), e a anotação entre parênteses vai para o fim, como estava."""
     bruto = (texto or "").strip()
-    anotacoes = [a.strip() for a in _RE_ANOTACAO.findall(bruto) if a.strip()]
-    numero = re.sub(r"\s+", " ", _RE_ANOTACAO.sub(" ", bruto)).strip()
+    sem_anotacoes, anotacoes = separar_anotacoes(bruto)
+    anotacoes = [a.strip() for a in anotacoes if a.strip()]
+    numero = re.sub(r"\s+", " ", sem_anotacoes).strip()
     for padrao in (_RE_NUMERO_COM_DDD_ENTRE_PARENTESES, _RE_NUMERO_COM_DDD_SOLTO, _RE_NUMERO_SEM_DDD):
         achou = padrao.match(numero)
         if achou:
@@ -118,7 +118,7 @@ def telefone_padronizado(texto):
 
 def digitos_do_telefone(texto):
     """Os últimos 8 dígitos do número (sem DDD, sem o 9 a mais, sem anotação): serve para reconhecer o mesmo telefone escrito de jeitos diferentes."""
-    numero = re.sub(r"\D", "", _RE_ANOTACAO.sub(" ", texto or ""))
+    numero = re.sub(r"\D", "", separar_anotacoes(texto or "")[0])
     return numero[-8:] if len(numero) >= 8 else None
 
 

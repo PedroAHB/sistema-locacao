@@ -73,7 +73,7 @@
           <details class="tel-editar">
             <summary class="btn btn-ghost btn-sm">Editar</summary>
             <form method="post" autocomplete="off" action="/clientes/{{ cliente.id }}/telefone/{{ t.id }}/editar" class="tel-form">
-              <input type="tel" name="telefone" value="{{ t.numero_edit }}" aria-label="Telefone" placeholder="Telefone" required>
+              <input type="tel" name="telefone" value="{{ t.numero_edit }}" aria-label="Telefone" placeholder="Telefone" maxlength="{{ limite_do_campo('telefone') }}" required>
               <input type="text" name="pessoa" value="{{ t.pessoa }}" aria-label="Pessoa do telefone (opcional)" placeholder="Pessoa (opcional)" maxlength="{{ limite_do_campo('pessoa') }}">
               <button class="btn btn-primary btn-sm" type="submit">Salvar</button>
             </form>
@@ -86,7 +86,7 @@
       </div>
     {% else %}<p class="faint">Nenhum telefone cadastrado. Use “Adicionar telefone”, abaixo.</p>{% endfor %}
     <form method="post" autocomplete="off" action="/clientes/{{ cliente.id }}/telefone" class="tel-form tel-form-novo so-na-tela">
-      <input type="tel" name="telefone" aria-label="Adicionar telefone" placeholder="Adicionar telefone" required>
+      <input type="tel" name="telefone" aria-label="Adicionar telefone" placeholder="Adicionar telefone" maxlength="{{ limite_do_campo('telefone') }}" required>
       <input type="text" name="pessoa" aria-label="Pessoa do novo telefone (opcional)" placeholder="Pessoa (opcional)" maxlength="{{ limite_do_campo('pessoa') }}">
       <button class="btn btn-ghost btn-sm" type="submit">+</button>
     </form>

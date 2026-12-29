@@ -31,7 +31,7 @@ from app.utils.cadastros import (
 from app.utils.contratos import PENDENCIA_CLIENTE, detalhe_da_pendencia_da_locacao, validar_data_do_contrato_antigo
 from app.utils.guia_da_revisao import MOTIVO_CONTRATO_COM_PENDENCIA, MOTIVO_ITEM_NAO_MAPEADO, MOTIVO_SEM_ITENS
 from app.validacao import (
-    LIMITE_CODIGO, LIMITE_CONTATO, LIMITE_ENDERECO, LIMITE_NOME, LIMITE_OBSERVACOES, TETO_VALOR, validar_tamanho, validar_telefone, validar_uf,
+    LIMITE_CODIGO, LIMITE_CONTATO, LIMITE_ENDERECO, LIMITE_NOME, LIMITE_OBSERVACOES, LIMITE_TELEFONE, TETO_VALOR, validar_tamanho, validar_telefone, validar_uf,
 )
 
 LIMITE_DE_LINHAS = 100_000              # por aba: uma planilha maior que isso quase sempre tem linhas vazias formatadas até o fim
@@ -354,7 +354,8 @@ def _conferir_clientes(conn, linhas, r, por_documento, por_nome):
             continue
         textos = (("O nome", nome, LIMITE_NOME), ("O apelido", _texto(reg["apelido"]), LIMITE_NOME), ("O endereço", _texto(reg["endereco"]), LIMITE_ENDERECO),
                   ("A cidade", _texto(reg["cidade"]), LIMITE_ENDERECO), ("As observações", _texto(reg["observacoes"]), LIMITE_OBSERVACOES),
-                  ("O motivo da restrição", _texto(reg["restricao_motivo"]), LIMITE_ENDERECO), ("A inscrição", _texto(reg["inscricao"]), LIMITE_CODIGO))
+                  ("O motivo da restrição", _texto(reg["restricao_motivo"]), LIMITE_ENDERECO), ("A inscrição", _texto(reg["inscricao"]), LIMITE_CODIGO),
+                  ("O telefone", _texto(reg["telefone"]), LIMITE_TELEFONE), ("O telefone 2", _texto(reg["telefone2"]), LIMITE_TELEFONE))
         erro = next((e for e in (validar_tamanho(t, rot, lim) for rot, t, lim in textos) if e), None)
         if erro:
             r.problema("clientes", numero, _com(erro, "A linha fica de fora."), True)

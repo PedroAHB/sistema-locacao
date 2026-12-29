@@ -27,7 +27,7 @@ from urllib.parse import unquote_plus
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app import validacao
-from app.validacao import LIMITE_CODIGO, LIMITE_CONTATO, LIMITE_ENDERECO, LIMITE_MOTIVO, LIMITE_NOME, LIMITE_OBSERVACOES, LIMITE_POR_CAMPO, limite_do_campo
+from app.validacao import LIMITE_CODIGO, LIMITE_CONTATO, LIMITE_EMAIL, LIMITE_ENDERECO, LIMITE_MOTIVO, LIMITE_NOME, LIMITE_OBSERVACOES, LIMITE_POR_CAMPO, LIMITE_TELEFONE, limite_do_campo
 from tests.ajuda_cliente import dados_do_cliente
 from tests.ajuda_limites import campos_com_limite_errado, campos_de_texto
 from tests.ajuda_navegador import pagina_minima, precisa_de_node, rodar_na_tela
@@ -40,13 +40,13 @@ MODELOS = sorted((RAIZ / "app" / "templates").glob("*.html"))
 EXCECOES = {
     "q": "caixa de busca das listas (o servidor só procura; não grava)", "q_pagar": "caixa de busca do Financeiro", "q_receber": "caixa de busca do Financeiro", "busca": "caixa de busca",
     "obra": "filtro da lista de contratos (só procura)", "cpf_cnpj": "o servidor confere os dígitos do documento, não o tamanho do texto", "cnpj_cpf": "o servidor confere os dígitos do documento",
-    "email": "o servidor confere o formato do e-mail", "telefone": "o servidor conta os números (8 a 13) e deixa a anotação junto livre", "nome_usuario": "login (usuários fixos)",
+    "nome_usuario": "login (usuários fixos)",
     "pasta": "caminho da cópia de segurança: o servidor confere se a pasta existe", "equipamento": "nome de um equipamento do catálogo, escolhido da lista",
     "valor": "escolha da correção na Fila (equipamento do catálogo, ou o número do contrato, que já tem 40)", "{{ c.nome }}": "campo de filtro montado a partir da definição de cada relatório",
     "inscricao_identidade": "já tinha limite próprio (40)", "cep": "já tem limite próprio (9, com o hífen)", "uf": "já tem limite próprio (2)", "obra_uf": "já tem limite próprio (2)",
 }
 CONSTANTES = {"LIMITE_NOME": LIMITE_NOME, "LIMITE_ENDERECO": LIMITE_ENDERECO, "LIMITE_OBSERVACOES": LIMITE_OBSERVACOES, "LIMITE_CODIGO": LIMITE_CODIGO, "LIMITE_CONTATO": LIMITE_CONTATO,
-              "LIMITE_MOTIVO": LIMITE_MOTIVO}
+              "LIMITE_MOTIVO": LIMITE_MOTIVO, "LIMITE_EMAIL": LIMITE_EMAIL, "LIMITE_TELEFONE": LIMITE_TELEFONE}
 
 
 class TestATabela(unittest.TestCase):
@@ -56,11 +56,11 @@ class TestATabela(unittest.TestCase):
             (LIMITE_ENDERECO, {"endereco", "cidade", "empresa_endereco", "obra_rua"}), (LIMITE_MOTIVO, {"motivo", "motivo_estoque", "excecao_motivo"}),
             (LIMITE_OBSERVACOES, {"observacoes", "problema", "causa", "causa_provavel", "servico_realizado", "pecas_utilizadas", "condicao_equipamentos", "resultado"}),
             (LIMITE_CODIGO, {"numero_contrato", "numero_controle", "novo_numero_controle", "numero_original", "numero_relatorio", "patrimonio", "patrimonio_novo", "patrimonio_retirado"}),
-            (LIMITE_CONTATO, {"empresa_telefone", "empresa_cnpj", "unidade"}),
+            (LIMITE_CONTATO, {"empresa_telefone", "empresa_cnpj", "unidade"}), (LIMITE_TELEFONE, {"telefone"}), (LIMITE_EMAIL, {"email"}),
         ]
         esperado = {nome: limite for limite, nomes in grupos for nome in nomes}
         self.assertEqual(LIMITE_POR_CAMPO, esperado)
-        self.assertEqual({120, 200, 500, 40, 30}, set(LIMITE_POR_CAMPO.values()), "os números do README 9.1")
+        self.assertEqual({120, 200, 500, 40, 30, 150, 254}, set(LIMITE_POR_CAMPO.values()), "os números do README 9.1")
 
     def test_campo_que_nao_esta_na_tabela_nao_tem_limite_pedido(self):
         with self.assertRaises(KeyError):

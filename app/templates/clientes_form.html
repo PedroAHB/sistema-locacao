@@ -43,7 +43,7 @@
     {% if not cliente %}
     <div class="field">
       <label for="campo-telefone">Telefone</label>
-      <input id="campo-telefone" type="tel" name="telefone" placeholder="(19) 9....-....">
+      <input id="campo-telefone" type="tel" name="telefone" placeholder="(19) 9....-...." maxlength="{{ limite_do_campo('telefone') }}">
     </div>
     {% endif %}
     <div class="field">

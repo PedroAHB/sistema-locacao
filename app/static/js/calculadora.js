@@ -99,8 +99,8 @@ function recalcular(){
   document.querySelectorAll("#linhas .calc-line").forEach(linha => {
     if(linha.dataset.protegido){  // item com movimentação: valor gravado, só leitura
       const fixo = linha._orig.valor_calculado || 0;
-      // item entregue por remessa (quantidade 0 na linha): o valor nasce na devolução
-      linha.querySelector(".l-valor").value = (fixo === 0 && linha._orig.quantidade === 0) ? "—" : moeda(fixo);
+      // item entregue por remessa (quantidade 0 na linha) ou que entrou numa troca: o valor nasce na devolução
+      linha.querySelector(".l-valor").value = (fixo === 0 && (linha._orig.quantidade === 0 || linha._orig.troca_relatorio_id)) ? "—" : moeda(fixo);
       subtotal += fixo;
       atualizarHorimetro(linha, linha._orig.equipamento_id);
       return;

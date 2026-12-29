@@ -277,6 +277,11 @@ class TestNadaSomeEmSilencio(_BaseDoBanco):
         self.assertEqual(self._um("SELECT COUNT(*) FROM clientes WHERE cpf_cnpj=?", CPF_2), 1)
         self.assertEqual((r.contagens["clientes_novos"], r.contagens["clientes_existentes"]), (3, 1))
 
+    def test_telefone_comprido_demais_deixa_a_linha_de_fora(self):
+        r = self._importar(planilha(clientes=[["Nome", "Telefone", "Telefone 2"], ["Primeiro", "(a" * 500, None], ["Segundo", None, "(a" * 500], ["Terceiro", "(11) 99999-1234", None]]))
+        self.assertEqual([(p.linha, "o máximo é 150" in p.texto) for p in r.graves], [(2, True), (3, True)])
+        self.assertEqual(r.contagens["clientes_novos"], 1)
+
     def test_reimportar_nao_repete_o_aviso_de_quem_ja_esta_cadastrado(self):
         conteudo = planilha(clientes=[["Nome", "CPF/CNPJ", "UF"], ["Doc Curto", "123", "XX"]])
         self.assertEqual(len(self._importar(conteudo).avisos), 2)

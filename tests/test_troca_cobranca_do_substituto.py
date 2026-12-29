@@ -410,6 +410,80 @@ class TestTrocaEncadeada(Base):
         self.assertEqual(self._valor(r, s2, total), 240.0 + 285.71)
         self.assertIn("28/09/2026", self._texto(r, s2, total))
         self.assertIn("contados desde 20/09/2026", self._texto(r, s2, total))
+    # Trocar o substituto por OUTRO equipamento (ou por um igual) tirava da conta os dias da PRIMEIRA peça: a cobrança deles ficava à espera de uma devolução do
+    # substituto, que já tinha saído (achado da auditoria de 28/12/2026: um aluguel de 30 dias saía sem os 10 primeiros)
+    def _segunda_troca(self, equip, precos, qtd_da_primeira=1, qtd_da_segunda=1):
+        """`qtd_da_primeira` Roçadeiras (20/09) viram Diesel em 25/09, e `qtd_da_segunda` delas viram `equip` em 28/09. Devolve (Diesel, o que entrou por último)."""
+        a = self._item(self.bet, qtd_da_primeira, ROÇADEIRA)
+        troca1 = self._relatorio("troca_total", "2026-09-25 10:00", [(a, qtd_da_primeira)])
+        b = self._item(self.diesel, qtd_da_primeira, DIESEL, troca_relatorio_id=troca1, troca_item_original_id=a)
+        troca2 = self._relatorio("troca_parcial", "2026-09-28 10:00", [(b, qtd_da_segunda)])
+        return b, self._item(equip, qtd_da_segunda, precos, troca_relatorio_id=troca2, troca_item_original_id=b)
+
+    def test_duas_trocas_por_equipamentos_diferentes_cobram_as_tres_pecas(self):
+        outra = self._equip("Terceira", ROÇADEIRA)
+        _, c = self._segunda_troca(outra, ROÇADEIRA)
+        total = self._relatorio("devolucao_total", "2026-09-30 10:00", [(c, 1)])
+        r = self._calcular()
+        # 5 dias da primeira (1 semana) + 3 dias da Diesel (3 diárias) + 2 dias da terceira (2 diárias)
+        self.assertEqual(self._valor(r, c, total), 250.0 + 360.0 + 2 * 60.0)
+        self.assertEqual(r["saida_da_troca"][self._mov_do_item(c, total)], 250.0 + 360.0)
+        texto = self._texto(r, c, total)
+        self.assertLess(texto.index("saiu na troca de 25/09/2026: 5 dias"), texto.index("saiu na troca de 28/09/2026: 3 dias"))
+
+    def test_trocar_o_substituto_por_um_igual_nao_perde_a_primeira_peca(self):
+        _, c = self._segunda_troca(self.diesel, DIESEL)
+        total = self._relatorio("devolucao_total", "2026-09-30 10:00", [(c, 1)])
+        # 5 dias da primeira (1 semana) + 5 dias de Diesel, contados desde a primeira troca (1 semana)
+        self.assertEqual(self._valor(self._calcular(), c, total), 250.0 + 470.0)
+
+    def test_tres_trocas_seguidas_cobram_as_quatro_pecas(self):
+        outra, quarta = self._equip("Terceira", ROÇADEIRA), self._equip("Quarta", ROÇADEIRA)
+        _, c = self._segunda_troca(outra, ROÇADEIRA)
+        troca3 = self._relatorio("troca_total", "2026-09-29 10:00", [(c, 1)])
+        d = self._item(quarta, 1, ROÇADEIRA, troca_relatorio_id=troca3, troca_item_original_id=c)
+        total = self._relatorio("devolucao_total", "2026-09-30 10:00", [(d, 1)])
+        self.assertEqual(self._valor(self._calcular(), d, total), 250.0 + 360.0 + 60.0 + 60.0)
+
+    def test_segunda_troca_de_so_uma_parte_cobra_a_primeira_uma_vez_so(self):
+        outra = self._equip("Terceira", ROÇADEIRA)
+        b, c = self._segunda_troca(outra, ROÇADEIRA, qtd_da_primeira=2)
+        total = self._relatorio("devolucao_total", "2026-09-30 10:00", [(b, 1), (c, 1)])
+        r = self._calcular()
+        # a Diesel que ficou leva os 5 dias das 2 primeiras (2 semanas) e os 5 dias dela (1 semana); a terceira leva só os 3 dias da Diesel que ela substituiu
+        self.assertEqual(self._valor(r, b, total), 2 * 250.0 + 470.0)
+        self.assertEqual(self._valor(r, c, total), 360.0 + 2 * 60.0)
+
+    def test_trocar_o_resto_do_substituto_depois_leva_a_primeira_junto(self):
+        outra = self._equip("Terceira", ROÇADEIRA)
+        b, c = self._segunda_troca(outra, ROÇADEIRA, qtd_da_primeira=2)
+        troca3 = self._relatorio("troca_total", "2026-09-29 10:00", [(b, 1)])
+        d = self._item(outra, 1, ROÇADEIRA, troca_relatorio_id=troca3, troca_item_original_id=b)
+        total = self._relatorio("devolucao_total", "2026-09-30 10:00", [(c, 1), (d, 1)])
+        r = self._calcular()
+        self.assertEqual(self._valor(r, c, total), 360.0 + 2 * 60.0)
+        self.assertEqual(self._valor(r, d, total), 2 * 250.0 + 470.0 + 60.0)       # 5 dias das 2 primeiras, 4 dias da Diesel (1 semana) e 1 dia da última
+
+    def test_nao_devolvido_depois_de_duas_trocas_cobra_as_tres_pecas(self):
+        outra = self._equip("Terceira", ROÇADEIRA)
+        _, c = self._segunda_troca(outra, ROÇADEIRA)
+        self.conn.execute("UPDATE locacoes SET status_operacional='encerrado', encerramento_automatico=0, data_devolucao_real='2026-09-30' WHERE id=?", (self.loc,))
+        nao_devolvido = self._calcular()["nao_devolvido"]
+        self.assertEqual(nao_devolvido["total"], 250.0 + 360.0 + 2 * 60.0)
+        self.assertEqual(list(nao_devolvido["por_item"]), [c])
+
+    def test_a_remessa_da_primeira_peca_continua_com_o_que_ela_cobrou(self):
+        outra = self._equip("Terceira", ROÇADEIRA)
+        a = self._item(self.bet, 1, ROÇADEIRA)
+        remessa = self._relatorio("remessa", "2026-09-22 09:00", [(a, 1)], precos_da_remessa=ROÇADEIRA)
+        self._relatorio("devolucao_parcial", "2026-09-23 10:00", [(a, 1)])
+        troca1 = self._relatorio("troca_total", "2026-09-25 10:00", [(a, 1)])
+        b = self._item(self.diesel, 1, DIESEL, troca_relatorio_id=troca1, troca_item_original_id=a)
+        troca2 = self._relatorio("troca_total", "2026-09-28 10:00", [(b, 1)])
+        c = self._item(outra, 1, ROÇADEIRA, troca_relatorio_id=troca2, troca_item_original_id=b)
+        self._relatorio("devolucao_total", "2026-09-30 10:00", [(c, 1)])
+        r = self._calcular()
+        self.assertEqual((r["remessa_por_relatorio"], r["remessa_por_item"]), ({remessa: 3 * 60.0}, {a: 3 * 60.0}))      # 3 dias, de 22 a 25/09
 
 
 class TestDeAntesDaRegra(Base):

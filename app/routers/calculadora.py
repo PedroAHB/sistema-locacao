@@ -389,11 +389,12 @@ def gerar(
 def _itens_protegidos(conn, locacao_id):
     """Itens que a Calculadora não pode mudar: os que já têm movimentação em algum relatório
     (remessa, devolução, troca...) — os relatórios apontam para o id do item, e o que mudou por
-    eles só se ajusta por outro relatório — e os que perderam o equipamento do catálogo."""
+    eles só se ajusta por outro relatório —, os que entraram numa troca (não têm movimentação própria, mas
+    os dias da peça que saiu são cobrados neles) e os que perderam o equipamento do catálogo."""
     return {
         r["id"] for r in conn.execute(
             """SELECT li.id FROM locacao_itens li
-               WHERE li.locacao_id=? AND (li.equipamento_id IS NULL
+               WHERE li.locacao_id=? AND (li.equipamento_id IS NULL OR li.troca_relatorio_id IS NOT NULL
                      OR EXISTS (SELECT 1 FROM relatorio_movimentacoes rm WHERE rm.locacao_item_id=li.id))""",
             (locacao_id,),
         ).fetchall()

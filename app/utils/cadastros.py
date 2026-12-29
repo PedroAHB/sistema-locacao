@@ -7,6 +7,7 @@ import unicodedata
 
 from app.database import ate_alguem_gravar
 from app.utils.apresentacao import plural
+from app.validacao import LIMITE_EMAIL, separar_anotacoes, validar_tamanho
 
 
 def normalizar_documento(cpf_cnpj):
@@ -218,9 +219,6 @@ def excluir_equipamento(conn, equip_id, confirmado=False):
     return None, {"nome": equip["nome"], "vinculos": vinculos}
 
 
-_RE_TELEFONE_NOME = re.compile(r"\(([^)]*[A-Za-zÀ-ÿ][^)]*)\)")
-
-
 _RE_TELEFONE_DDD = re.compile(r"\((\d{2,3})\)")
 
 
@@ -338,9 +336,12 @@ def digitos_da_busca(q):
 
 def validar_email(email: str):
     """E-mail vazio é sempre válido (campo opcional). Só confere o formato
-    básico (algo@algo.algo), não se o endereço existe de fato."""
+    básico (algo@algo.algo), não se o endereço existe de fato. O tamanho é conferido antes do formato: um texto enorme travava o sistema."""
     if not email or not email.strip():
         return None
+    erro = validar_tamanho(email, "O e-mail", LIMITE_EMAIL)
+    if erro:
+        return erro
     if not _RE_EMAIL.match(email.strip()):
         return f'"{email}" não parece um e-mail válido.'
     return None
@@ -358,8 +359,8 @@ def partes_telefone(bruto: str):
     if not bruto:
         return None, None, "", None
 
-    notas = [n.strip() for n in _RE_TELEFONE_NOME.findall(bruto) if n.strip()]
-    resto = _RE_TELEFONE_NOME.sub(" ", bruto)
+    resto, anotacoes = separar_anotacoes(bruto)
+    notas = [n.strip() for n in anotacoes if n.strip()]
     ddd_match = _RE_TELEFONE_DDD.search(resto)
     ddd = ddd_match.group(1)[:2] if ddd_match else None
     resto = _RE_TELEFONE_DDD.sub(" ", resto)
@@ -404,7 +405,7 @@ def link_whatsapp(ddd, local):
 def ultimos_digitos_do_telefone(texto):
     """Os 8 últimos dígitos do número, sem a anotação entre parênteses ("(vivo)", "(Paulo)") e sem o DDD nem o 9 a mais: serve para reconhecer o mesmo telefone escrito de jeitos diferentes
     ("(19) 99900-2639" e "(19) 9900-2639" são o mesmo). None quando o texto não tem 8 dígitos. É a mesma regra da limpeza dos dados (tools/limpeza, digitos_do_telefone)."""
-    numero = re.sub(r"\D", "", re.sub(r"\([^)]*[A-Za-zÀ-ÿ][^)]*\)", " ", texto or ""))
+    numero = re.sub(r"\D", "", separar_anotacoes(texto or "")[0])
     return numero[-8:] if len(numero) >= 8 else None
 
 

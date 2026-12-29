@@ -23,7 +23,8 @@ Financeiro passa por aqui primeiro:
 - validar_textos(*campos)           vários textos de uma vez, cada um (rótulo, texto, limite): devolve o primeiro erro
 - validar_uf(texto)                 uma das 27 siglas de estado (ou em branco): (mensagem de erro, sigla em maiúscula)
 - validar_horimetro(leitura, rotulo) leitura de horímetro até 200.000 h
-- validar_telefone(texto)           de 8 a 13 números (letras de anotação, como "(Paulo)", continuam permitidas)
+- validar_telefone(texto)           de 8 a 13 números (letras de anotação, como "(Paulo)", continuam permitidas), em até 150 caracteres
+- separar_anotacoes(texto)          tira do telefone as anotações entre parênteses: (texto sem elas, [anotações])
 - cpf_valido(digitos), cnpj_valido(digitos)   a conta do dígito verificador (só os números)
 - aviso_de_documento(texto)         a frase de aviso quando um CPF ou CNPJ completo tem o dígito errado (só avisa, nunca recusa), ou None
 - validar_forma_pagamento(texto, atual)  Boleto, Dinheiro, PIX ou TED (ou em branco): (mensagem de erro, forma já no padrão)
@@ -55,6 +56,7 @@ LIMITE_NOME = 120               # o maior nome que existe hoje tem 104
 LIMITE_ENDERECO = 200           # endereço e cidade (o maior endereço que existe hoje tem 152)
 LIMITE_OBSERVACOES = 500        # o maior texto de observações que existe hoje tem 302
 LIMITE_CODIGO = 40              # número de contrato, de relatório, patrimônio, número de controle
+LIMITE_EMAIL = 254              # o maior endereço de e-mail que existe
 LIMITE_CONTATO = 30             # telefone e CNPJ dos dados da empresa, unidade de medida
 LIMITE_HORIMETRO = 200_000      # horas: um motor dura algumas dezenas de milhares; acima disso, sobrou um zero
 LIMITE_INTERVALO_HORAS = 20_000     # plano de manutenção "a cada X horas"
@@ -64,6 +66,7 @@ UFS = ("AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "
        "SC", "SP", "SE", "TO")
 TELEFONE_MINIMO = 8             # fixo sem DDD
 TELEFONE_MAXIMO = 13            # +55 com DDD e o 9º dígito
+LIMITE_TELEFONE = 150           # o número mais a anotação entre parênteses (o nome de quem atende vai até LIMITE_NOME)
 LIMITE_QUANTIDADE_TOTAL = 1_000_000
 TIPOS_PESSOA = ("PF", "PJ", "PENDENTE")
 TIPOS_PRECIFICACAO = ("pacote_periodo", "por_peca_dia")
@@ -79,6 +82,7 @@ LIMITE_POR_CAMPO = {
     **dict.fromkeys(("observacoes", "problema", "causa", "causa_provavel", "servico_realizado", "pecas_utilizadas", "condicao_equipamentos", "resultado"), LIMITE_OBSERVACOES),
     **dict.fromkeys(("numero_contrato", "numero_controle", "novo_numero_controle", "numero_original", "numero_relatorio", "patrimonio", "patrimonio_novo", "patrimonio_retirado"), LIMITE_CODIGO),
     **dict.fromkeys(("empresa_telefone", "empresa_cnpj", "unidade"), LIMITE_CONTATO),
+    "telefone": LIMITE_TELEFONE, "email": LIMITE_EMAIL,
 }
 
 
@@ -295,6 +299,25 @@ def validar_nome(texto, informe, rotulo="O nome"):
     return validar_tamanho(texto, rotulo, LIMITE_NOME)
 
 
+_RE_PARENTESES = re.compile(r"\(([^)]*)\)")
+_RE_LETRA = re.compile(r"[A-Za-zÀ-ÿ]")
+
+
+def separar_anotacoes(texto):
+    """O telefone sem as anotações entre parênteses que têm letra, como "(vivo)" (cada uma vira um espaço; o DDD entre parênteses fica), e a lista delas.
+    Só procura até o último ")": sem isso, um texto com muitos "(" sem fechar era relido inteiro a partir de cada um e travava o sistema."""
+    anotacoes = []
+
+    def tirar(achado):
+        if not _RE_LETRA.search(achado[1]):
+            return achado[0]
+        anotacoes.append(achado[1])
+        return " "
+
+    fim = texto.rfind(")") + 1
+    return _RE_PARENTESES.sub(tirar, texto[:fim]) + texto[fim:], anotacoes
+
+
 def validar_telefone(texto):
     """Telefone digitado: conta só os números, de 8 a 13 (fixo sem DDD até +55 com DDD e o 9º dígito); as letras de
     anotação junto do número, como "(19) 99999.1122 (Paulo)", continuam permitidas. Dois telefones no mesmo campo
@@ -312,7 +335,7 @@ def validar_telefone(texto):
     if n > TELEFONE_MAXIMO:
         return (f'O telefone "{visto}" tem {n} números; o máximo é {TELEFONE_MAXIMO}. '
                 "Se são dois telefones, cadastre cada um separado.")
-    return None
+    return validar_tamanho(texto, "O telefone", LIMITE_TELEFONE)
 
 
 def cpf_valido(digitos):

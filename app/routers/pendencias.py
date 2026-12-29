@@ -28,7 +28,7 @@ ORDENS = {"": "Ordem do guia", "recentes": "Contratos mais recentes primeiro", "
 _TEXTO_DO_TELEFONE_EM_COMUM = "%Eles têm telefone em comum%"
 
 # a limpeza dos dados (tools/limpeza) cita outros cadastros e contratos no texto como [cliente:123] e [contrato:456]
-_CITACAO = re.compile(r"\[(cliente|contrato):(\d+)\]")
+_CITACAO = re.compile(r"\[(cliente|contrato):(\d{1,18})\]")          # até 18 dígitos: o maior número que cabe no banco; mais que isso não é uma citação, é texto da planilha
 
 # de onde sai cada linha da tela: o item da fila, o item de contrato e o contrato dele, e o cliente (o próprio, ou o do contrato)
 _DE = """FROM revisao_pendente p
@@ -353,7 +353,7 @@ def _sem_as_aspas_do_registro(original):
     if len(original) >= 2 and original[0] == original[-1] and original[0] in "'\"":
         try:
             valor = ast.literal_eval(original)
-        except (ValueError, SyntaxError):
+        except Exception:          # noqa: BLE001 — o texto pode vir direto da planilha, e cada texto estranho dá um erro diferente: fica como veio
             return original
         if isinstance(valor, str):
             return valor

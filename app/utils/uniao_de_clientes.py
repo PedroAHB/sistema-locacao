@@ -24,7 +24,7 @@ ROTULOS_DOS_CAMPOS = {"apelido": "Apelido", "endereco": "Endereço", "cidade": "
                       "tipo_pessoa": "Tipo (PF/PJ)", "restricao": "Restrição", "documento_original": "Documento da planilha", "restricao_motivo": "Motivo da restrição"}
 LIMITE_DAS_OBSERVACOES_DO_OUTRO = 150        # quanto das observações do cadastro que sai vai para a nota do que fica (o resto continua no cadastro inativo)
 LIMITE_DE_DIGITOS_DIFERENTES = 3             # dois documentos do mesmo tamanho que diferem em até 3 dígitos parecem o mesmo documento com erro de digitação: a pessoa escolhe qual está certo
-_CITACAO_DE_CLIENTE = re.compile(r"\[cliente:(\d+)\]")
+_CITACAO_DE_CLIENTE = re.compile(r"\[cliente:(\d{1,18})\]")          # até 18 dígitos, como na Fila de revisão (app/routers/pendencias.py)
 
 
 def _cliente(conn, ident):

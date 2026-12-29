@@ -332,7 +332,8 @@ def rodar_servidor(app, porta, resultado):
     passaria sem barulho)."""
     import uvicorn
     try:
-        uvicorn.run(app, host=HOST, port=porta, log_level="warning", log_config=configuracao_de_log_do_uvicorn())
+        from app.conexoes import ConexaoComLimite
+        uvicorn.run(app, host=HOST, port=porta, http=ConexaoComLimite, log_level="warning", log_config=configuracao_de_log_do_uvicorn())
         resultado["erro"] = "o uvicorn terminou sem erro (alguém mandou parar?)"
     except SystemExit as e:
         resultado["erro"] = f"o uvicorn encerrou com o código {e.code} (porta ocupada ou erro ao iniciar; veja as linhas acima no servidor.log)"

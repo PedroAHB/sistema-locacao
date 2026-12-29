@@ -1,7 +1,7 @@
 """Telas da importação por planilha (Configurações → Importar planilha): baixar a planilha modelo, conferir o arquivo enviado e confirmar a importação.
 
 O arquivo enviado na conferência fica guardado em data/importacoes/<código>.xlsx até a confirmação (o código vai escondido no formulário); a confirmação lê o MESMO
-arquivo de novo, faz um backup do banco e só então grava. Arquivos esquecidos (conferidos e nunca confirmados) somem depois de VALIDADE_HORAS. As regras da importação
+arquivo de novo, faz um backup do banco e só então grava. Arquivos esquecidos (conferidos e nunca confirmados) somem depois de VALIDADE_HORAS, e só os GUARDADAS mais novos ficam. As regras da importação
 moram em app/importacao.py.
 """
 import logging
@@ -24,6 +24,7 @@ logger = logging.getLogger("locacao")
 VOLTAR = "/config/importar-planilha"
 _CODIGO = re.compile(r"^[0-9a-f]{32}$")
 VALIDADE_HORAS = 24
+GUARDADAS = 5
 LIMITE_DE_PROBLEMAS_NA_TELA = 300
 
 
@@ -35,12 +36,13 @@ def _pasta():
 
 def _apagar_os_esquecidos():
     limite = time.time() - VALIDADE_HORAS * 3600
-    for arquivo in _pasta().glob("*.xlsx"):
-        try:
-            if arquivo.stat().st_mtime < limite:
+    try:
+        da_mais_nova = sorted(((a.stat().st_mtime, a) for a in _pasta().glob("*.xlsx")), reverse=True)
+        for posicao, (quando, arquivo) in enumerate(da_mais_nova):
+            if posicao >= GUARDADAS or quando < limite:
                 arquivo.unlink()
-        except OSError:
-            pass
+    except OSError:            # outra pessoa conferindo ou importando ao mesmo tempo: a próxima conferência limpa
+        pass
 
 
 def _usuario(request):
@@ -59,21 +61,22 @@ def modelo():
 
 
 @router.post("/conferir", response_class=HTMLResponse)
-async def conferir_planilha(request: Request, arquivo: UploadFile = File(...)):
+def conferir_planilha(request: Request, arquivo: UploadFile = File(...)):
     from app.main import templates
-    conteudo = await arquivo.read(LIMITE_DO_ARQUIVO_BYTES + 1)
+    conteudo = arquivo.file.read(LIMITE_DO_ARQUIVO_BYTES + 1)
     try:
         planilha = ler_planilha(conteudo)
     except PlanilhaInvalida as erro:
         return redirect_msg(VOLTAR, str(erro), "danger")
     conn = get_connection()
+    conn.rollback()            # a conferência só lê: solta a vez de gravar, para os outros poderem salvar enquanto uma planilha grande é conferida
     try:
         resultado = conferir(planilha, conn)
     finally:
         conn.close()
-    _apagar_os_esquecidos()
     codigo = secrets.token_hex(16)
     (_pasta() / f"{codigo}.xlsx").write_bytes(conteudo)
+    _apagar_os_esquecidos()
     novos = resultado.contagens["equipamentos_novos"] + resultado.contagens["clientes_novos"] + resultado.contagens["contratos_novos"]
     ctx = base_ctx(request, "config")
     ctx.update({"r": resultado, "c": resultado.contagens, "codigo": codigo, "nome_do_arquivo": (arquivo.filename or "planilha.xlsx")[:120], "tem_novos": novos > 0,
@@ -86,7 +89,7 @@ async def conferir_planilha(request: Request, arquivo: UploadFile = File(...)):
 def confirmar(request: Request, codigo: str = Form("")):
     arquivo = _pasta() / f"{codigo}.xlsx" if _CODIGO.fullmatch(codigo or "") else None
     if arquivo is None or not arquivo.exists():
-        return redirect_msg(VOLTAR, "A conferência não vale mais (passou do prazo ou já foi importada). Envie a planilha de novo.", "danger")
+        return redirect_msg(VOLTAR, "A conferência não vale mais (passou do prazo, já foi importada ou há conferências mais novas). Envie a planilha de novo.", "danger")
     try:
         planilha = ler_planilha(arquivo.read_bytes())
     except PlanilhaInvalida as erro:

@@ -1487,6 +1487,8 @@ novo: a tela **Configurações → Importar planilha** traz o catálogo de equip
 - **Nada some em silêncio**: o que não foi encontrado (cliente, data ilegível, equipamento fora do catálogo, contrato sem equipamento) entra e vai para a
   **Fila de revisão** (seção [4.12](#412-fila-de-revisão)), onde se corrige com calma.
 - Os textos respeitam os mesmos limites das telas (seção [9.1](#91-limites-dos-campos)). A planilha pode ter até 100.000 linhas por aba e 20 MB.
+- O sistema lê **uma planilha por vez**, por até 3 minutos; os outros computadores continuam trabalhando enquanto isso. Uma planilha grande ou complicada demais é recusada
+  com um aviso. A conferência vale por um dia, e só as **5 mais novas** ficam guardadas: se aparecer que ela não vale mais, envie a planilha de novo.
 
 A importação fica anotada em **Configurações → Atividade**. Se algo saiu diferente do esperado, o backup `antes-importacao` volta o banco ao estado de
 antes (seção [6](#como-restaurar-um-backup-recuperar-os-dados)).

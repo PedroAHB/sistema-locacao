@@ -14,8 +14,15 @@ Regras (as mesmas que valem para quem digita nas telas):
   contratos feitos no sistema a partir de agora;
 - textos respeitam os mesmos limites das telas (README 9.1).
 """
+import ctypes
 import io
+import os
+import pickle
 import re
+import struct
+import subprocess
+import sys
+import threading
 import unicodedata
 import zipfile
 from dataclasses import dataclass, field
@@ -25,6 +32,7 @@ import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from app.database import BASE_DIR
 from app.utils.cadastros import (
     categoria_na_grafia_cadastrada, formatar_cep, normalizar_documento, salvar_telefone, validar_cep, validar_documento,
 )
@@ -36,6 +44,10 @@ from app.validacao import (
 
 LIMITE_DE_LINHAS = 100_000              # por aba: uma planilha maior que isso quase sempre tem linhas vazias formatadas até o fim
 LIMITE_DO_ARQUIVO_BYTES = 20 * 1024 * 1024
+LIMITE_DE_LETRAS_POR_CELULA = 32_767     # o limite do próprio Excel
+LIMITE_DE_LETRAS = 200_000_000           # na planilha toda (100 mil linhas cheias nas três abas dão uns 90 milhões)
+LIMITE_DE_SEGUNDOS = 180                 # para ler a planilha: a maior que cabe nos limites acima leva uns 30 segundos
+LIMITE_DE_MEMORIA_BYTES = 1024 ** 3
 
 # cada aba: (chave interna, título da coluna na planilha, obrigatório, explicação que vai na aba de instruções)
 COLUNAS = {
@@ -204,19 +216,54 @@ def _sempre_igual(conteudo):
 
 
 # ------------------------------------------------------------------------------------------------------------ ler
+GRANDE_DEMAIS = ("A planilha é grande ou complicada demais para o sistema ler. Confira se não há milhares de linhas vazias formatadas no fim das abas, "
+                 "ou divida os dados em planilhas menores, e envie de novo.")
+_uma_por_vez = threading.Lock()
+
+
 def ler_planilha(conteudo):
-    """{aba: [(número da linha, {chave: valor})]} das abas Catálogo, Clientes e Locações de `conteudo` (bytes de um .xlsx). As colunas são achadas pelo título (sem
-    acento, sem diferença de maiúscula, com ou sem o *), em qualquer ordem; linha toda em branco é pulada. Levanta PlanilhaInvalida."""
+    """O que _ler devolve, lido num processo separado, com tempo e memória limitados, uma planilha por vez: o .xlsx é um arquivo de fora, e um de poucos KB feito de propósito prende a
+    leitura por horas ou ocupa gigabytes. Num processo separado, o resto do sistema continua respondendo e a leitura pode ser encerrada. Levanta PlanilhaInvalida."""
     if not conteudo or not conteudo.startswith(b"PK"):
         raise PlanilhaInvalida("O arquivo não é uma planilha do Excel (.xlsx). Salve a planilha como \"Pasta de Trabalho do Excel (.xlsx)\" e envie de novo.")
     if len(conteudo) > LIMITE_DO_ARQUIVO_BYTES:
         raise PlanilhaInvalida("O arquivo passa de 20 MB. Confira se não há milhares de linhas vazias formatadas no fim das abas.")
+    if not _uma_por_vez.acquire(timeout=10):
+        raise PlanilhaInvalida("O sistema está lendo outra planilha agora. Espere ela terminar e envie de novo.")
     try:
-        wb = openpyxl.load_workbook(io.BytesIO(conteudo), read_only=True, data_only=True)
-    except Exception as erro:            # zip quebrado, arquivo de outro programa renomeado para .xlsx...
-        raise PlanilhaInvalida(f"Não consegui ler a planilha ({type(erro).__name__}). Abra o arquivo no Excel, salve de novo como .xlsx e envie.") from erro
+        r = subprocess.run([sys.executable, "-m", "app.importacao", str(LIMITE_DE_SEGUNDOS), str(LIMITE_DE_MEMORIA_BYTES)], input=conteudo, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           cwd=BASE_DIR, timeout=LIMITE_DE_SEGUNDOS, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        raise PlanilhaInvalida(GRANDE_DEMAIS) from None
+    finally:
+        _uma_por_vez.release()
+    if r.returncode != 0:
+        raise PlanilhaInvalida(GRANDE_DEMAIS)
+    abas, erro = pickle.loads(r.stdout)
+    if erro:
+        raise PlanilhaInvalida(erro)
+    return abas
+
+
+def _limitar_este_processo(segundos, memoria):
+    """O Windows encerra este processo se ele passar de `segundos` de processador, e nega memória além de `memoria` bytes (vale mesmo que o sistema, que também conta o tempo, seja fechado)."""
+    if os.name != "nt":
+        return
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateJobObjectW.restype = k.GetCurrentProcess.restype = ctypes.c_void_p
+    grupo = ctypes.c_void_p(k.CreateJobObjectW(None, None))
+    # JOBOBJECT_EXTENDED_LIMIT_INFORMATION: 0x2 = JOB_OBJECT_LIMIT_PROCESS_TIME (em décimos de microssegundo), 0x100 = JOB_OBJECT_LIMIT_PROCESS_MEMORY
+    limites = struct.pack("@qqLPPLPLL6Q4P", segundos * 10_000_000, 0, 0x2 | 0x100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, memoria, 0, 0, 0)
+    if not (k.SetInformationJobObject(grupo, 9, limites, len(limites)) and k.AssignProcessToJobObject(grupo, ctypes.c_void_p(k.GetCurrentProcess()))):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def _ler(conteudo):
+    """{aba: [(número da linha, {chave: valor})]} das abas Catálogo, Clientes e Locações de `conteudo` (bytes de um .xlsx). As colunas são achadas pelo título (sem
+    acento, sem diferença de maiúscula, com ou sem o *), em qualquer ordem; linha toda em branco é pulada. Levanta PlanilhaInvalida."""
+    wb = openpyxl.load_workbook(io.BytesIO(conteudo), read_only=True, data_only=True, keep_links=False)
     abas_do_arquivo = {chave_de_texto(nome): wb[nome] for nome in wb.sheetnames}
-    saida = {}
+    saida, letras = {}, 0
     try:
         for aba, colunas in COLUNAS.items():
             ws = abas_do_arquivo.get(chave_de_texto(NOMES_DAS_ABAS[aba]))
@@ -232,6 +279,10 @@ def ler_planilha(conteudo):
                     raise PlanilhaInvalida(f"A aba {NOMES_DAS_ABAS[aba]} passa de {LIMITE_DE_LINHAS:,} linhas.".replace(",", "."))
                 registro = {chave: (valores[i] if i is not None and i < len(valores) else None) for chave, i in posicoes.items()}
                 if any(_texto(v) for v in registro.values()):
+                    tamanhos = [len(v) for v in registro.values() if isinstance(v, str)]
+                    letras += sum(tamanhos)
+                    if letras > LIMITE_DE_LETRAS or max(tamanhos, default=0) > LIMITE_DE_LETRAS_POR_CELULA:
+                        raise PlanilhaInvalida(GRANDE_DEMAIS)
                     registros.append((numero, registro))
             saida[aba] = registros
     finally:
@@ -541,3 +592,17 @@ def importar(planilha, conn):
                 pendencias += 1
     r.contagens["pendencias"] = pendencias
     return r
+
+
+if __name__ == "__main__":            # o processo separado que ler_planilha abre: recebe o arquivo pela entrada e devolve (abas, erro) pela saída
+    _limitar_este_processo(int(sys.argv[1]), int(sys.argv[2]))
+    _resposta = None, None
+    try:
+        _resposta = _ler(sys.stdin.buffer.read()), None
+    except PlanilhaInvalida as _erro:
+        _resposta = None, str(_erro)
+    except MemoryError:
+        _resposta = None, GRANDE_DEMAIS
+    except Exception as _erro:            # zip quebrado, arquivo de outro programa renomeado para .xlsx...
+        _resposta = None, f"Não consegui ler a planilha ({type(_erro).__name__}). Abra o arquivo no Excel, salve de novo como .xlsx e envie."
+    pickle.dump(_resposta, sys.stdout.buffer)

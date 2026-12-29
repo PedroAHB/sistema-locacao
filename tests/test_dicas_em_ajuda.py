@@ -42,7 +42,7 @@ TEXTOS = [
     ('config.html', 'ajuda-acesso-em-rede',
      'Esse endereço muda se este computador se reconectar à rede (Wi-Fi, por exemplo) — se parar de funcionar para os outros, volte a esta tela e confira se o endereço mudou. O sistema libera sozinho a entrada dos outros computadores da mesma rede (Wi-Fi ou cabo): na primeira vez que for aberto pelo ícone da Área de Trabalho, o Windows pede permissão de administrador — responda <strong>Sim</strong>. Só computadores da mesma rede conseguem entrar. Se você respondeu Não e quer liberar depois, dê duplo clique em <strong>Liberar Acesso em Rede.bat</strong> (pasta Ferramentas).'),
     ('config.html', 'ajuda-exportar-backup',
-     '<strong>Exportar Backup</strong> cria uma cópia nova na hora e baixa esse arquivo, que contém tudo o que foi lançado até o clique — leve-o a outro computador (por pendrive, por exemplo) para usar os mesmos dados por lá, sem precisar de rede.'),
+     '<strong>Exportar Backup</strong> cria uma cópia nova na hora e baixa esse arquivo, que contém tudo o que foi lançado até o clique — leve-o a outro computador (por pendrive, por exemplo) para usar os mesmos dados por lá, sem precisar de rede. O arquivo não leva as senhas de ninguém.'),
     ('config.html', 'ajuda-atividade-do-sistema',
      'Ações sensíveis, com data e quem fez: exclusões, contratos marcados como não devolvidos, restrições liberadas, exceções de estoque, correções do Caixa, devolução de dinheiro ao cliente, exportações, backups e trocas de senha.'),
     ('dashboard.html', 'ajuda-pendentes-de-devolucao',

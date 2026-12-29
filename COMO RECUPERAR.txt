@@ -43,8 +43,9 @@ CASO 1: O COMPUTADOR FOI PERDIDO (você está num computador novo)
    A janela preta NÃO deve mostrar "Senha inicial gerada". Se mostrar, o backup não foi
    colocado: feche a janela e refaça o passo 4.
 
-6. Entre com o seu usuário e a senha de sempre (as mesmas de antes: elas vieram no
-   backup). Se alguém esqueceu a senha, use "Redefinir Senha.bat" (pasta Ferramentas).
+6. Crie as senhas. Por segurança, a cópia do pendrive NÃO leva as senhas de ninguém.
+   Na pasta "Ferramentas", dê duplo clique em "Redefinir Senha.bat" e crie uma senha
+   nova; repita uma vez para cada usuário. Depois entre com o usuário e a senha nova.
 
 7. Confira: olhe o Dashboard, a lista de Clientes, os Contratos e o Financeiro.
    Anote a data e a hora do backup. Lance de novo o que foi feito depois dela.
@@ -85,7 +86,11 @@ SE O "Restaurar Backup.bat" NÃO FUNCIONAR (jeito manual)
 
 UMA OBSERVAÇÃO SOBRE AS SENHAS
 ------------------------------
-Copiar o backup ANTES da primeira abertura (como fazem os passos acima) traz de volta as
-senhas de sempre. Se você abrir o sistema vazio primeiro e depois usar Configurações >
-Importar Backup, valem as senhas NOVAS, mostradas uma única vez na janela preta da
-primeira abertura (anote-as; se perdeu, use "Redefinir Senha.bat").
+A cópia do pendrive (e a baixada em Configurações) não leva as senhas: assim, quem achar
+o pendrive não consegue descobri-las. Depois de restaurar por ela, crie uma senha nova
+para cada usuário no "Redefinir Senha.bat".
+Os backups da pasta "data\backups" do computador do sistema são completos: restaurar por
+um deles traz de volta as senhas de sempre.
+Se você abrir o sistema vazio primeiro e depois usar Configurações > Importar Backup,
+valem as senhas NOVAS, mostradas uma única vez na janela preta da primeira abertura
+(anote-as; se perdeu, use "Redefinir Senha.bat").

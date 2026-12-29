@@ -62,7 +62,7 @@
       </form>
       <form method="post" action="/config/exportar">
         <button class="btn btn-primary" type="submit">Exportar Backup</button>
-        {% call ajuda("ajuda-exportar-backup", "Exportar Backup") %}<strong>Exportar Backup</strong> cria uma cópia nova na hora e baixa esse arquivo, que contém tudo o que foi lançado até o clique — leve-o a outro computador (por pendrive, por exemplo) para usar os mesmos dados por lá, sem precisar de rede.{% endcall %}
+        {% call ajuda("ajuda-exportar-backup", "Exportar Backup") %}<strong>Exportar Backup</strong> cria uma cópia nova na hora e baixa esse arquivo, que contém tudo o que foi lançado até o clique — leve-o a outro computador (por pendrive, por exemplo) para usar os mesmos dados por lá, sem precisar de rede. O arquivo não leva as senhas de ninguém.{% endcall %}
       </form>
       <button class="btn btn-ghost" type="button" id="btn-mostrar-importar">Importar Backup</button>
     </div>
@@ -71,7 +71,7 @@
       <div class="field">
         <div class="titulo-com-ajuda">
           <label for="pasta-da-copia">Segunda cópia: pasta do pendrive ou HD externo</label>
-          {% call ajuda("ajuda-copiar-para-pasta", "Copiar backup para pendrive") %}Um backup que só existe neste computador se perde junto com ele. Conecte o pendrive (ou HD externo), escreva a pasta de destino — por exemplo <strong>E:\Backups</strong>, que precisa já existir — e clique em <strong>Copiar backup para pendrive</strong>. O sistema cria um backup novo na hora, copia para lá e confere a cópia (tamanho, integridade e selo de conferência). Junto vão o <strong>programa</strong> (um arquivo .zip por versão) e o roteiro <strong>COMO RECUPERAR.txt</strong>: com o pendrive em mãos dá para recuperar tudo sozinho. A cada clique entra um arquivo de backup novo, com data e hora no nome; nada é apagado do pendrive. Pastas de rede não são aceitas.{% endcall %}
+          {% call ajuda("ajuda-copiar-para-pasta", "Copiar backup para pendrive") %}Um backup que só existe neste computador se perde junto com ele. Conecte o pendrive (ou HD externo), escreva a pasta de destino — por exemplo <strong>E:\Backups</strong>, que precisa já existir — e clique em <strong>Copiar backup para pendrive</strong>. O sistema cria um backup novo na hora, copia para lá e confere a cópia (tamanho, integridade e selo de conferência). Junto vão o <strong>programa</strong> (um arquivo .zip por versão) e o roteiro <strong>COMO RECUPERAR.txt</strong>: com o pendrive em mãos dá para recuperar tudo sozinho. A cópia não leva as senhas: se um dia o sistema for restaurado por ela, cada usuário ganha uma senha nova no <strong>Redefinir Senha.bat</strong>. A cada clique entra um arquivo de backup novo, com data e hora no nome; nada é apagado do pendrive. Pastas de rede não são aceitas.{% endcall %}
         </div>
         <input type="text" id="pasta-da-copia" name="pasta" value="{{ pasta_da_copia }}" placeholder="E:\Backups" autocomplete="off" required>
       </div>

@@ -4,6 +4,7 @@ da empresa). Roda sozinho: uma cópia sempre que o sistema é aberto (se a últi
 já não for recente) e outra periodicamente enquanto ele fica em uso. Cada cópia é
 conferida (PRAGMA integrity_check) logo depois de criada, e uma falha nunca derruba
 o sistema nem para a rotina: é registrada na Atividade e tentada de novo."""
+import contextlib
 import functools
 import hashlib
 import logging
@@ -12,6 +13,7 @@ import shutil
 import sqlite3
 import threading
 import time
+import uuid
 import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -209,6 +211,52 @@ def criar_backup(prefixo=None, com_selo=True):
         raise
     _apagar_copia(parcial, e_o_arquivo=False)
     return destino
+
+
+@contextlib.contextmanager
+def copia_sem_senhas(origem):
+    """O arquivo que pode SAIR deste computador (baixado, ou copiado para o pendrive): uma cópia do backup `origem` sem as senhas embaralhadas e sem os logins abertos (decisão do dono,
+    29/12/2026). O backup da pasta continua completo, para restaurar aqui mesmo. O VACUUM reescreve o arquivo: sem ele o texto apagado continuaria nas páginas livres. A cópia só recebe
+    selo novo se o do original confere; um backup que não confere levanta BackupDanificado, em vez de sair como bom. Usar com `with`: a cópia é apagada no fim."""
+    origem = Path(origem)
+    situacao = conferir_selo(origem)[0]
+    if situacao in ("nao_confere", "ilegivel"):
+        raise BackupDanificado(f"O backup {origem.name} não passou na conferência ({situacao}).")
+    copia = BACKUP_DIR / f"{origem.stem}_{uuid.uuid4().hex[:8]}{SUFIXO_PARCIAL}"      # .parcial: fora da lista, e separado na abertura se uma queda o deixar para trás
+    try:
+        de = sqlite3.connect(f"file:{quote(origem.as_posix(), safe='/:')}?immutable=1", uri=True)
+        para = sqlite3.connect(copia)
+        try:
+            de.backup(para)
+            para.execute("PRAGMA journal_mode=DELETE")
+            tabelas = {linha[0] for linha in para.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "usuarios" in tabelas:
+                para.execute("UPDATE usuarios SET senha_hash=''")
+            if "sessoes" in tabelas:
+                para.execute("DELETE FROM sessoes")
+            para.commit()
+            para.execute("VACUUM")
+        finally:
+            para.close()
+            de.close()
+        if situacao == "confere":
+            selar_backup(copia)
+        if not arquivo_integro(copia):
+            raise BackupDanificado(f"A cópia do backup {origem.name} não passou na conferência de integridade.")
+        yield copia
+    finally:
+        _apagar_copia(copia)
+
+
+def contas_sem_senha(caminho):
+    """Os usuários ativos que ficaram sem senha num arquivo de backup: é uma cópia que saiu do computador (ver copia_sem_senhas). Só lê o arquivo."""
+    conn = sqlite3.connect(f"file:{quote(Path(caminho).as_posix(), safe='/:')}?immutable=1", uri=True)
+    try:
+        return [linha[0] for linha in conn.execute("SELECT nome_usuario FROM usuarios WHERE senha_hash='' AND ativo=1 ORDER BY id")]
+    except sqlite3.Error:          # backup antigo, de antes da tabela de usuários
+        return []
+    finally:
+        conn.close()
 
 
 def gravar_no_disco(caminho):
@@ -512,14 +560,16 @@ def iniciar_backup_periodico(intervalo_horas=INTERVALO_PERIODICO_HORAS):
 
 
 def copiar_para_pasta(pasta):
-    """Cria um backup NOVO agora (prefixo "pendrive") e o copia para `pasta` (pendrive, HD externo, outro disco), conferindo a cópia
+    """Cria um backup NOVO agora (prefixo "pendrive") e o copia, sem as senhas (copia_sem_senhas), para `pasta` (pendrive, HD externo, outro disco), conferindo a cópia
     lá (mesmo tamanho e integrity_check). Devolve o caminho do arquivo copiado. Em qualquer falha apaga o que ficou pela metade na
     pasta de destino e levanta o erro (OSError, sqlite3.Error ou BackupDanificado)."""
     origem = criar_backup(prefixo="pendrive")
     destino = Path(pasta) / origem.name
     try:
-        shutil.copyfile(origem, destino)
-        if destino.stat().st_size != origem.stat().st_size or not arquivo_integro(destino) or conferir_selo(destino)[0] != "confere":
+        with copia_sem_senhas(origem) as copia:
+            tamanho = copia.stat().st_size
+            shutil.copyfile(copia, destino)
+        if destino.stat().st_size != tamanho or not arquivo_integro(destino) or conferir_selo(destino)[0] != "confere":
             raise BackupDanificado(f"A cópia em {destino} não passou na conferência (tamanho, integridade e selo) e foi apagada.")
     except Exception:
         _apagar_copia(destino)

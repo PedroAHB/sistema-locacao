@@ -64,8 +64,15 @@ class TestExportarCriaBackupNovo(unittest.TestCase):
         conn.close()
 
     def _exportar(self):
+        """(o arquivo como a pessoa o recebe, o backup que ficou na lista)"""
+        antes = set(self.backups.glob("*.db"))
         resposta = config_router.exportar_banco()
-        return Path(resposta.path), resposta
+        baixado = self.pasta / f"baixado_{len(list(self.pasta.glob('baixado_*')))}.db"
+        baixado.write_bytes(resposta.body)
+        novos = set(self.backups.glob("*.db")) - antes
+        na_lista = novos.pop() if novos else max(antes)          # duas exportações no mesmo segundo têm o mesmo nome
+        self.assertIn(na_lista.name, resposta.headers["content-disposition"])
+        return baixado, na_lista
 
     def test_o_arquivo_baixado_tem_o_que_foi_gravado_ate_o_clique(self):
         self._cliente("Lançado antes do backup automático")
@@ -85,20 +92,18 @@ class TestExportarCriaBackupNovo(unittest.TestCase):
         self._cliente("Cliente")
         antigo = backup_mod.criar_backup()
 
-        exportado, _ = self._exportar()
+        _, na_lista = self._exportar()
 
-        self.assertNotEqual(exportado, antigo)
+        self.assertNotEqual(na_lista, antigo)
         self.assertTrue(antigo.exists(), "o backup que já existia não deve ser apagado nem substituído")
 
     def test_o_nome_diz_que_e_uma_exportacao_e_a_copia_fica_na_lista_de_backups(self):
         self._cliente("Cliente")
 
-        exportado, resposta = self._exportar()
+        _, na_lista = self._exportar()
 
-        self.assertIn("exportacao", exportado.name)
-        self.assertEqual(exportado.parent, self.backups)
-        self.assertEqual(resposta.filename, exportado.name)
-        self.assertIn(exportado, list(self.backups.glob("*.db")))
+        self.assertIn("exportacao", na_lista.name)
+        self.assertEqual(_nomes_de_clientes(na_lista), ["Cliente"])
 
     def test_exporta_mesmo_sem_nenhum_backup_anterior(self):
         self._cliente("Único cliente")
@@ -129,9 +134,8 @@ class TestExportarCriaBackupNovo(unittest.TestCase):
         segundo, _ = self._exportar()
 
         self.assertEqual(_nomes_de_clientes(segundo), ["Primeiro", "Segundo"])
-        # a exportação anterior, se ainda existir com outro nome, continua a foto do momento dela
-        if primeiro != segundo:
-            self.assertEqual(_nomes_de_clientes(primeiro), ["Primeiro"])
+        # a exportação anterior continua a foto do momento dela
+        self.assertEqual(_nomes_de_clientes(primeiro), ["Primeiro"])
 
 
 class TestRotaETexto(unittest.TestCase):

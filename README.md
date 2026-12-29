@@ -1328,9 +1328,15 @@ Junto com o backup o sistema coloca na mesma pasta **o programa** (um arquivo
 (sempre o mais novo): com o pendrive em mãos dá para recuperar tudo sozinho, mesmo sem acesso ao
 GitHub. O roteiro é o mesmo da seção abaixo, em texto simples.
 
+**A cópia não leva as senhas.** O arquivo que sai do computador (pelo pendrive, pelo **"Exportar
+Backup"** ou pelo **"Baixar"** da lista) vai sem as senhas embaralhadas e sem os logins abertos, para
+quem achar o pendrive não poder descobri-las. Os backups da pasta `data\backups` continuam completos.
+Se um dia você restaurar o sistema pela cópia, crie uma senha nova para cada usuário no
+`Redefinir Senha.bat`.
+
 Cada clique guarda um arquivo novo, com data e hora no nome; o sistema nunca apaga nada
 da pasta do pendrive (apague as cópias antigas de lá quando quiser). Só são aceitas
-pastas deste computador ou de pendrive/HD externo — **pastas de rede não** (por decisão da
+pastas deste computador ou de pendrive/HD externo, fora da pasta do sistema — **pastas de rede não** (por decisão da
 empresa, nada sai para rede ou nuvem). Faça isso com regularidade (por exemplo, uma vez
 por semana).
 
@@ -1357,7 +1363,7 @@ qualquer recusa, o banco atual continua como estava e o motivo por inteiro fica 
 
 **Importar num computador novo e vazio** mantém os usuários que o sistema criou na primeira abertura (as
 senhas novas, mostradas uma única vez na janela preta): as senhas de sempre **não voltam** por esse caminho.
-Para um computador novo, prefira `Restaurar Backup.bat`, que traz de volta os usuários e as senhas do backup.
+Para um computador novo, prefira `Restaurar Backup.bat`, que traz de volta os usuários do backup (e as senhas, se ele for um dos completos, da pasta `data\backups`).
 Se, apesar de tudo, o banco não abrir mais, a janela preta e o `data\logs\servidor.log` dizem **qual
 backup usar** e o que fazer (o sistema não restaura nada sozinho).
 
@@ -1376,7 +1382,8 @@ arquivo **`COMO RECUPERAR.txt`**, na pasta do sistema):
    novo**) e pede para você digitar **SIM**. O banco de agora **não é apagado**: fica na pasta `data` com o
    nome `locacao_com_problema_(data e hora).db`, junto com os arquivos auxiliares dele;
 4. Abra o sistema normalmente — os dados do backup escolhido estarão em uso, com os usuários e as
-   senhas do backup.
+   senhas do backup. Se o backup é a cópia do pendrive ou uma baixada, ela não traz as senhas: o programa avisa, e você cria
+   uma para cada usuário no `Redefinir Senha.bat`.
 
 **Jeito manual** (se o `.bat` não funcionar):
 
@@ -1999,8 +2006,8 @@ O sistema tem login sem autocadastro: nasce com o usuário `admin`, e os outros 
 em texto: só um hash com sal (PBKDF2) no banco de dados, que também fica de fora do GitHub. A
 senha inicial do `admin` é definida pela variável de ambiente `LOCACAO_SENHA_ADMIN` ou, se ela não existir, gerada ao acaso e mostrada uma única vez na janela
 preta na primeira execução — nada disso fica no repositório. As **sessões** (quem está logado) ficam no
-banco, guardando só o hash do token: reiniciar o sistema não desconecta ninguém, e uma cópia do banco
-ou do backup não dá acesso à conta de ninguém. Cada pessoa troca a própria senha em **Minha conta** (mínimo de 8 caracteres, sem as mais fáceis de adivinhar; ao trocar, as outras
+banco, guardando só o hash do token: reiniciar o sistema não desconecta ninguém, e a cópia do
+backup que sai do computador vai sem as senhas embaralhadas e sem as sessões (`copia_sem_senhas`, em `app/backup.py`). Cada pessoa troca a própria senha em **Minha conta** (mínimo de 8 caracteres, sem as mais fáceis de adivinhar; ao trocar, as outras
 sessões da conta caem) e, se esquecer, o `Redefinir Senha.bat` define uma nova no computador do sistema; as duas ações ficam na tela Atividade e nenhuma senha vai para o endereço,
 para os registros nem para o log. O repositório é **público**: antes de enviar uma mudança, confira com `git status`
 que não vai nenhum arquivo com dado real (planilha de clientes, banco, backup, foto de tela), e nunca escreva

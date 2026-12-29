@@ -5,7 +5,8 @@ Uso: dê duplo clique em "Restaurar Backup.bat" (na pasta Ferramentas, dentro da
 
 Faz os passos que dão trabalho e que o passo a passo manual esquecia: o banco de agora NÃO é apagado (fica na pasta data com o nome locacao_com_problema_AAAAMMDD_HHMMSS.db) e os
 arquivos auxiliares dele (locacao.db-wal e locacao.db-shm) vão junto, para não ficarem ao lado do banco restaurado (um desses arquivos esquecidos estraga a restauração: o banco
-fica "malformed" ou traz dados misturados do banco velho). Os usuários e as senhas voltam a ser os do backup.
+fica "malformed" ou traz dados misturados do banco velho). Os usuários e as senhas voltam a ser os do backup; a cópia baixada ou levada no pendrive não tem as senhas, e aí ele diz para
+criar senhas novas no "Redefinir Senha.bat".
 
 Opções (para quem sabe usar a linha de comando): --arquivo CAMINHO usa esse arquivo sem perguntar qual; --sim não pergunta a confirmação.
 """
@@ -254,6 +255,9 @@ def _restaurar(argv, entrada, saida, banco, pasta_de_backups):
     if not pode:
         saida("Este backup não pode ser usado. Nada foi alterado.")
         return 1
+    sem_senha = backups.contas_sem_senha(escolhido)
+    if sem_senha:
+        saida("  Este backup é uma cópia que saiu do computador e, por segurança, NÃO traz as senhas: depois de restaurar será preciso criar uma senha nova para cada usuário.")
     saida("")
     saida("Isto troca os dados de agora pelos deste backup. Nada é apagado: o banco de agora fica na pasta data com o nome locacao_com_problema_(data e hora).db.")
     saida(f"Tudo o que foi lançado DEPOIS de {quando:%d/%m/%Y às %H:%M} precisa ser lançado de novo.")
@@ -271,7 +275,10 @@ def _restaurar(argv, entrada, saida, banco, pasta_de_backups):
     saida("Pronto: o backup foi colocado no lugar do banco.")
     if resultado["guardado"]:
         saida(f"O banco que havia antes foi guardado como {resultado['guardado'].name} (na pasta data).")
-    saida("Os usuários e as senhas são os do backup.")
+    if sem_senha:
+        saida(f"Este backup não traz as senhas. Antes de entrar, abra o Redefinir Senha.bat (nesta mesma pasta) e crie uma senha nova para: {', '.join(sem_senha)}.")
+    else:
+        saida("Os usuários e as senhas são os do backup.")
     saida("Agora abra o sistema (Iniciar Sistema de Locacao.bat), entre e confira os dados.")
     saida(f"Lembre: o que foi lançado depois de {resultado['quando']:%d/%m/%Y às %H:%M} precisa ser lançado de novo.")
     return 0

@@ -8,12 +8,13 @@ import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import APIRouter, Request, Form, UploadFile, File
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import HTMLResponse, Response
 
 from app.backup import (
-    BACKUP_DIR, MANTER_DIAS, INTERVALO_PERIODICO_HORAS, criar_backup, arquivo_integro, conferir_selo, copiar_extras_para_pasta, copiar_para_pasta, gravar_no_disco,
+    BASE_DIR, BACKUP_DIR, MANTER_DIAS, INTERVALO_PERIODICO_HORAS, criar_backup, copia_sem_senhas, arquivo_integro, conferir_selo, copiar_extras_para_pasta, copiar_para_pasta, gravar_no_disco,
     marcar_copia_externa, mesma_unidade_do_sistema, objetos_de_fora_do_esquema, servico_de_sincronizacao_da_pasta,
 )
 from app.database import get_connection, esvaziar_reserva, atualizar_esquema_do_arquivo, ler_acessos_do_banco, DB_PATH, DATA_DIR
@@ -142,21 +143,29 @@ def gerar_backup(request: Request = None):
     return redirect_msg("/config", f"Backup criado: {destino.name}")
 
 
+def _baixar_sem_senhas(arquivo):
+    """A resposta que entrega um backup para fora do computador: a cópia sem as senhas e sem os logins abertos, com o mesmo nome do arquivo da lista."""
+    with copia_sem_senhas(arquivo) as copia:
+        conteudo = copia.read_bytes()
+    return Response(conteudo, media_type="application/octet-stream", headers={"Content-Disposition": f"attachment; filename*=utf-8''{quote(arquivo.name)}"})
+
+
 @router.post("/exportar")
 def exportar_banco(request: Request = None):
     """Cria um backup NA HORA e baixa esse arquivo, para o usuário levar a outro computador (por
     pendrive, por exemplo) sem precisar de rede. O arquivo contém tudo o que foi lançado até o clique:
     entregar o último backup que já existia (automático, de até algumas horas antes) faria quem muda de
-    computador perder o trabalho feito desde então. A cópia fica também na lista de backups, com
+    computador perder o trabalho feito desde então. O arquivo baixado sai sem as senhas; a cópia completa fica também na lista de backups, com
     "exportacao" no nome, e sai pela poda normal de MANTER_DIAS dias."""
     try:
         destino = criar_backup(prefixo="exportacao")
+        resposta = _baixar_sem_senhas(destino)
     except (OSError, sqlite3.Error) as erro:
         logger.error("[ATIVIDADE] Exportação de backup falhou (%s): %s", type(erro).__name__, erro)
         return redirect_msg("/config", MENSAGEM_BACKUP_FALHOU.format(detalhe=erro), "danger")
     logger.warning("[ATIVIDADE] Cópia completa do banco exportada para levar a outro computador por %s: %s.", _usuario(request), destino.name)
     _marcar_copia_externa()
-    return FileResponse(destino, filename=destino.name, media_type="application/octet-stream")
+    return resposta
 
 
 @router.post("/copiar-para-pasta")
@@ -175,7 +184,7 @@ def copiar_backup_para_pasta(request: Request, pasta: str = Form("")):
     if not destino.is_dir():
         return redirect_msg(
             "/config", f"Não encontrei a pasta {pasta}. Confira se o pendrive está conectado e se a letra do disco e o nome da pasta estão certos.", "danger")
-    if DATA_DIR.resolve() in [destino.resolve(), *destino.resolve().parents]:
+    if {DATA_DIR.resolve(), BASE_DIR.resolve()} & {destino.resolve(), *destino.resolve().parents}:
         return redirect_msg("/config", "Escolha uma pasta fora da pasta do sistema: uma cópia dentro dela não protege contra perder o computador.", "danger")
     try:
         copiado = copiar_para_pasta(destino)
@@ -231,9 +240,14 @@ def baixar_backup(nome: str, request: Request = None):
     caminho = BACKUP_DIR / Path(nome).name
     if caminho.parent.resolve() != BACKUP_DIR.resolve() or caminho.suffix != ".db" or not caminho.is_file():
         return redirect_msg("/config", "Arquivo de backup não encontrado.", "danger")
+    try:
+        resposta = _baixar_sem_senhas(caminho)
+    except (OSError, sqlite3.Error) as erro:
+        logger.error("[ATIVIDADE] Download do backup %s falhou (%s): %s", caminho.name, type(erro).__name__, erro)
+        return redirect_msg("/config", f"Não foi possível baixar este backup. Escolha outro da lista ou gere um novo. Detalhe técnico, para quem cuida do sistema: {erro}", "danger")
     logger.warning("[ATIVIDADE] Backup baixado por %s: %s.", _usuario(request), caminho.name)
     _marcar_copia_externa()
-    return FileResponse(caminho, filename=caminho.name, media_type="application/octet-stream")
+    return resposta
 
 
 def _importacao_recusada(request, motivo, mensagem):

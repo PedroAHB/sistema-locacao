@@ -65,7 +65,7 @@ def listar_backups(pasta, quantidade=QUANTOS_MOSTRAR):
 
 
 def situacao_do_backup(arquivo):
-    """(pode_usar, texto) do arquivo: inteiro, com as tabelas do sistema e com o selo de conferência batendo. Um backup de versão antiga (sem selo) pode ser usado, com o aviso."""
+    """(pode_usar, texto) do arquivo: inteiro, com as tabelas do sistema, sem nada que não seja dele e com o selo de conferência batendo. Um backup de versão antiga (sem selo) pode ser usado, com o aviso."""
     arquivo = Path(arquivo)
     if not arquivo.is_file():
         return False, "o arquivo não existe"
@@ -73,6 +73,9 @@ def situacao_do_backup(arquivo):
         return False, "DANIFICADO: não passou na conferência de integridade (não use)"
     if not backups._tem_as_tabelas_do_sistema(arquivo):
         return False, "não parece um backup deste sistema (faltam as tabelas principais)"
+    de_fora = backups.objetos_de_fora_do_esquema(arquivo)
+    if de_fora:
+        return False, f"ALTERADO: tem partes que não são do sistema ({', '.join(de_fora[:3])}) (não use)"
     estado, _detalhe = backups.conferir_selo(arquivo)
     if estado == "nao_confere":
         return False, "ALTERADO: o selo de conferência não bate com o conteúdo (não use)"

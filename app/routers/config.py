@@ -409,7 +409,7 @@ async def importar_banco(arquivo: UploadFile = File(...), confirmar: str = Form(
         de_fora = objetos_de_fora_do_esquema(caminho_tmp)
         if de_fora:
             return _importacao_recusada(
-                request, f"o arquivo tem gatilho ou visão que não é do sistema ({', '.join(de_fora[:5])})",
+                request, f"o arquivo tem partes que não são do sistema ({', '.join(de_fora[:5])})",
                 f"O arquivo escolhido tem partes que o sistema não reconhece ({', '.join(de_fora[:3])}). "
                 "Por segurança, não foi importado e os seus dados atuais continuam como estavam. Use um backup que o próprio sistema gerou.",
             )

@@ -143,7 +143,50 @@ class TestObjetosDeForaDoEsquema(_Base):
         (item,) = self._lista(self._com(f'CREATE TRIGGER "{nome}" AFTER INSERT ON clientes BEGIN SELECT 1; END'))
         self.assertLessEqual(len(item), len("gatilho ") + 40)
 
+    ESPIA = "CREATE TRIGGER trg_espia AFTER INSERT ON clientes BEGIN UPDATE clientes SET nome = 'x' WHERE id = NEW.id; END"
+    SESSOES = ("CREATE TABLE sessoes (token_hash TEXT PRIMARY KEY, usuario TEXT NOT NULL REFERENCES equipamentos(nome) ON UPDATE CASCADE, "
+               "criado_em INTEGER NOT NULL, expira_em INTEGER NOT NULL)")
+
+    def _disfarcado(self):
+        """O gatilho de fora com o tipo escrito em maiúsculas: o SQLite o roda do mesmo jeito, mas quem procura por 'trigger' não o acha."""
+        return self._com(self.ESPIA, "PRAGMA writable_schema=ON", "UPDATE sqlite_master SET type = 'TRIGGER' WHERE name = 'trg_espia'")
+
+    def test_gatilho_com_o_tipo_em_maiusculas_aparece_na_lista(self):
+        conteudo = self._disfarcado()
+        caminho = self.pasta / "roda.db"
+        caminho.write_bytes(conteudo)
+        conn = sqlite3.connect(caminho)
+        conn.execute("INSERT INTO clientes (nome, origem) VALUES ('Fulano', 'sistema')")
+        self.assertEqual(conn.execute("SELECT nome FROM clientes ORDER BY id DESC LIMIT 1").fetchone()[0], "x")      # o perigo é de verdade
+        conn.close()
+        self.assertEqual(self._lista(conteudo), ["parte desconhecida trg_espia"])
+
+    def test_tabela_com_regra_automatica_que_o_sistema_nao_tem_aparece_na_lista(self):
+        casos = {
+            "sessoes": ("DROP TABLE sessoes", self.SESSOES),                                                          # renomear um equipamento trocaria o dono do login
+            "nova": ("CREATE TABLE nova (id INTEGER PRIMARY KEY, c INTEGER REFERENCES clientes(id) ON DELETE CASCADE)",),
+            "outra": ("CREATE TABLE outra (id INTEGER PRIMARY KEY, nome TEXT UNIQUE ON CONFLICT REPLACE)",),            # gravar um nome repetido apagaria o registro que já existia
+            "busca": ("CREATE VIRTUAL TABLE busca USING fts5(texto)",),
+        }
+        for tabela, comandos in casos.items():
+            with self.subTest(tabela=tabela):
+                self.assertIn(f"tabela {tabela} (com regras que não são do sistema)", self._lista(self._com(*comandos)))
+
+    def test_tabela_a_mais_sem_regra_automatica_nao_impede(self):
+        from tools.limpeza.limpeza import _SQL_HISTORICO                          # a tabela que a ferramenta de limpeza deixa no banco
+        self.assertEqual(self._lista(self._com(_SQL_HISTORICO, "ANALYZE")), [])
+
     # ---- a importação
+    def test_importar_comando_disfarcado_ou_tabela_com_outras_regras_e_recusado(self):
+        for nome, conteudo in (("trg_espia", self._disfarcado()), ("sessoes", self._com("DROP TABLE sessoes", self.SESSOES))):
+            with self.subTest(nome=nome):
+                resposta = self._importar(conteudo)
+                self.assertEqual(_tipo(resposta), "danger")
+                self.assertIn(nome, _msg(resposta))
+                self.assertIn("não foi importado", _msg(resposta))
+                self._banco_atual_intacto()
+                self._sem_backup_de_seguranca()
+
     def test_importar_gatilho_de_fora_e_recusado_e_nada_muda(self):
         conteudo = self._com("CREATE TRIGGER trg_espia AFTER INSERT ON clientes BEGIN UPDATE clientes SET nome = 'x' WHERE id = NEW.id; END")
         with self.assertLogs("locacao", level="WARNING") as registro:

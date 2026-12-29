@@ -284,6 +284,33 @@ class TestRecusas(_Base):
             script.restaurar(de_outro, self.banco)
         self._banco_intacto()
 
+    def test_backup_com_comando_escondido_ou_tabela_com_outras_regras_e_recusado(self):
+        """A mesma conferência da tela Importar Backup. O selo não vê isso: ele confere os dados, e não os comandos e as regras das tabelas."""
+        espia = "CREATE TRIGGER trg_espia AFTER INSERT ON clientes BEGIN UPDATE clientes SET nome = 'x' WHERE id = NEW.id; END"
+        casos = {
+            "gatilho trg_espia": (espia,),
+            "parte desconhecida trg_espia": (espia, "PRAGMA writable_schema=ON", "UPDATE sqlite_master SET type = 'TRIGGER' WHERE name = 'trg_espia'"),
+            "tabela sessoes": ("DROP TABLE sessoes", "CREATE TABLE sessoes (token_hash TEXT PRIMARY KEY, usuario TEXT NOT NULL REFERENCES equipamentos(nome) ON UPDATE CASCADE, "
+                               "criado_em INTEGER NOT NULL, expira_em INTEGER NOT NULL)"),
+        }
+        for numero, (parte, comandos) in enumerate(casos.items()):
+            with self.subTest(parte=parte):
+                preparado = self.pasta / f"preparado_{numero}.db"
+                shutil.copyfile(self.backup, preparado)
+                conn = sqlite3.connect(preparado)
+                for comando in comandos:
+                    conn.execute(comando)
+                conn.commit()
+                conn.close()
+                self.assertEqual(backup_mod.conferir_selo(preparado)[0], "confere")
+                pode, texto = script.situacao_do_backup(preparado)
+                self.assertFalse(pode)
+                self.assertIn(parte, texto)
+                self.assertIn("não use", texto)
+                with self.assertRaises(script.RestauroRecusado):
+                    script.restaurar(preparado, self.banco)
+                self._banco_intacto()
+
     def test_arquivo_que_nao_existe_e_recusado(self):
         self.assertEqual(script.situacao_do_backup(self.pasta / "nao_existe.db"), (False, "o arquivo não existe"))
         with self.assertRaises(script.RestauroRecusado):

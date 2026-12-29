@@ -86,18 +86,47 @@ def _gatilhos_e_visoes_do_sistema():
         conn.close()
 
 
+def _ligacoes_automaticas(conn):
+    """{(tabela, coluna, tabela ligada, coluna ligada, ao mudar, ao apagar)} das ligações entre tabelas que mudam ou apagam linhas sozinhas (ON UPDATE / ON DELETE)."""
+    return {(tabela.lower(), de.lower(), para.lower(), str(coluna).lower(), ao_mudar, ao_apagar)
+            for tabela, de, para, coluna, ao_mudar, ao_apagar in conn.execute(
+                """SELECT m.name, f."from", f."table", f."to", f.on_update, f.on_delete FROM sqlite_master m, pragma_foreign_key_list(m.name) f
+                   WHERE m.type = 'table' AND (f.on_update != 'NO ACTION' OR f.on_delete != 'NO ACTION')""")}
+
+
+@functools.cache
+def _ligacoes_automaticas_do_sistema():
+    conn = sqlite3.connect(":memory:")
+    try:
+        with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
+            conn.executescript(f.read())
+        return _ligacoes_automaticas(conn)
+    finally:
+        conn.close()
+
+
 def objetos_de_fora_do_esquema(caminho):
-    """Os gatilhos e as visões do arquivo `caminho` que NÃO são os do sistema: de um nome que o sistema não tem, ou de um nome dele mas com outro conteúdo.
+    """O que o arquivo `caminho` tem que NÃO é do sistema e poderia mexer sozinho nos dados: gatilhos e visões (de um nome que o sistema não tem, ou de um nome dele mas com outro
+    conteúdo), tabelas com regras automáticas que as do sistema não têm e qualquer parte de tipo desconhecido (o SQLite roda um gatilho cujo tipo está escrito "TRIGGER").
     Lista vazia = tudo certo. Um gatilho é um "programinha" que o banco roda sozinho quando um dado entra ou muda; num backup de outra origem, um gatilho
     escondido poderia mexer nos valores depois da importação. A visão do caixa (v_fluxo_caixa) o sistema apaga e refaz a cada abertura, então o conteúdo dela
-    não importa. Cada item sai escrito para a pessoa ler (ex.: "gatilho trg_x")."""
+    não importa. Uma tabela a mais, sem regra automática, não impede (a ferramenta de limpeza cria uma). Cada item sai escrito para a pessoa ler (ex.: "gatilho trg_x")."""
     do_sistema = _gatilhos_e_visoes_do_sistema()
     conn = sqlite3.connect(caminho)
+    conn.text_factory = lambda texto: texto.decode("utf-8", "replace")       # um nome ilegível também tem de aparecer na lista
     try:
         achados = []
-        for tipo, nome, sql in conn.execute("SELECT type, name, sql FROM sqlite_master WHERE type IN ('trigger', 'view') ORDER BY type, name"):
-            rotulo = ("gatilho " if tipo == "trigger" else "visão ") + str(nome)[:40]
-            if (tipo, nome) not in do_sistema:
+        tabelas_com_outra_ligacao = {ligacao[0] for ligacao in _ligacoes_automaticas(conn) - _ligacoes_automaticas_do_sistema()}
+        for tipo, nome, sql in conn.execute("SELECT type, name, sql FROM sqlite_master ORDER BY type, name"):
+            rotulo = {"trigger": "gatilho ", "view": "visão ", "table": "tabela "}.get(tipo, "parte desconhecida ") + str(nome)[:40]
+            if tipo == "index":
+                continue
+            if tipo == "table":
+                texto = _sql_sem_espacos_a_mais(sql).lower()
+                # nenhuma versão do sistema usou tabela virtual nem ON CONFLICT dentro de uma tabela (que apaga o registro repetido sem avisar)
+                if str(nome).lower() in tabelas_com_outra_ligacao or not texto.startswith("create table ") or "conflict" in texto:
+                    achados.append(rotulo + " (com regras que não são do sistema)")
+            elif (tipo, nome) not in do_sistema:
                 achados.append(rotulo)
             elif tipo == "trigger" and _sql_sem_espacos_a_mais(sql) != do_sistema[(tipo, nome)]:
                 achados.append(rotulo + " (com outro conteúdo)")

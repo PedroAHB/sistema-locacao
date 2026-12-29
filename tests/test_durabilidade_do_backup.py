@@ -14,7 +14,6 @@ Roda em pastas temporárias; nunca toca o banco real.
 Rodar com:
     python -m unittest tests.test_durabilidade_do_backup
 """
-import asyncio
 import io
 import os
 import sqlite3
@@ -108,7 +107,7 @@ class _Base(unittest.TestCase):
 class TestImportacaoNaoReescreveOBancoAoVivo(_Base):
     def _importar(self, conteudo):
         arquivo = UploadFile(file=io.BytesIO(conteudo), filename="backup.db")
-        return asyncio.run(config_router.importar_banco(arquivo=arquivo, confirmar="1"))
+        return config_router.importar_banco(arquivo=arquivo, confirmar="1")
 
     def _backup_com(self, nome_do_cliente):
         caminho = self.pasta / "a_importar.db"
@@ -123,12 +122,12 @@ class TestImportacaoNaoReescreveOBancoAoVivo(_Base):
         visto = {}
         original = config_router._trocar_o_arquivo_do_banco
 
-        def espiar(novo, destino):
+        def espiar(novo, destino, **mais):
             novo, destino = Path(novo), Path(destino)
             visto["mesma_pasta"] = novo.parent == destino.parent
             visto["tamanho_do_novo"] = novo.stat().st_size
             visto["clientes_do_banco_ao_vivo_na_hora"] = _clientes(destino)       # até aqui o banco ao vivo é o antigo, inteiro
-            return original(novo, destino)
+            return original(novo, destino, **mais)
 
         conteudo = self._backup_com("Cliente do backup")
         with mock.patch.object(config_router, "_trocar_o_arquivo_do_banco", espiar):

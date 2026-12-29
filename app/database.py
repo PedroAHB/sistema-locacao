@@ -142,6 +142,46 @@ def destino_do_envio(token, esperar_segundos=0.0):
         time.sleep(0.05)
 
 
+# A IMPORTAÇÃO DE UM BACKUP TROCA O ARQUIVO DO BANCO (app/routers/config.py) com o sistema em uso. Da cópia de segurança até a troca ninguém grava: o que fosse gravado nesse meio-tempo
+# iria para o arquivo que sai e se perderia, com a pessoa vendo "salvo". As telas continuam abrindo; só no instante da troca (milésimos) elas também esperam, porque o Windows não troca
+# um arquivo aberto. Vale para este programa: outro que grave no banco (Redefinir Senha.bat) é percebido na hora da troca, pela conferência dos usuários.
+ESPERA_DA_IMPORTACAO_SEGUNDOS = 5
+BANCO_SENDO_IMPORTADO = "database is locked (importacao de backup em andamento)"      # app/erros_do_banco.py tem a frase para a tela
+_gravacoes_liberadas, _leituras_liberadas = threading.Event(), threading.Event()
+_gravacoes_liberadas.set()
+_leituras_liberadas.set()
+_trocas_do_banco = {"feitas": 0}
+
+
+@contextmanager
+def gravacoes_paradas():
+    """Dentro do bloco ninguém começa a gravar. Quem já tinha começado termina: quem chama espera por eles (é o que faz o wal_checkpoint)."""
+    _gravacoes_liberadas.clear()
+    try:
+        yield
+    finally:
+        _gravacoes_liberadas.set()
+
+
+@contextmanager
+def leituras_paradas():
+    """Dentro do bloco ninguém abre o banco, nem para ler: é o instante da troca do arquivo. Se o bloco termina sem erro, a troca foi feita."""
+    _leituras_liberadas.clear()
+    try:
+        esvaziar_reserva()          # as conexões de leitura guardadas também seguram o arquivo
+        yield
+        _trocas_do_banco["feitas"] += 1
+    finally:
+        _leituras_liberadas.set()
+
+
+def _esperar_a_importacao():
+    """Quem vai gravar espera a importação terminar. Se ela demora, ou se os dados foram trocados durante a espera (a gravação era para os de antes), nada é gravado e a tela avisa."""
+    antes = _trocas_do_banco["feitas"]
+    if not _gravacoes_liberadas.is_set() and (not _gravacoes_liberadas.wait(ESPERA_DA_IMPORTACAO_SEGUNDOS) or _trocas_do_banco["feitas"] != antes):
+        raise sqlite3.OperationalError(BANCO_SENDO_IMPORTADO)
+
+
 class ConexaoDoSistema(sqlite3.Connection):
     """A conexão de um pedido: a do sqlite3, com uma `memoria` onde a conta que se repete no mesmo pedido guarda a resposta (ver ids_dos_contratos_nao_devolvidos). Cada pedido abre a
     sua conexão, então a memória nasce vazia e morre com ele; quem a usa confere `total_changes` para não devolver resposta de antes de uma gravação do próprio pedido."""
@@ -149,6 +189,15 @@ class ConexaoDoSistema(sqlite3.Connection):
         super().__init__(*args, **kwargs)
         self.memoria = {}
         self.guardado = {}
+        self.ja_gravava = False         # começou a transação antes de as gravações pararem (ver get_connection)
+
+    def commit(self):
+        """Grava, menos enquanto um backup é importado (ver gravacoes_paradas): aí só quem já tinha começado termina. É aqui que param o login e o "sair", que gravam por uma conexão comum."""
+        if self.in_transaction and not self.ja_gravava and not _gravacoes_liberadas.is_set():
+            self.rollback()
+            raise sqlite3.OperationalError(BANCO_SENDO_IMPORTADO)
+        self.ja_gravava = False
+        super().commit()
 
     def close(self):
         """Fecha. A conexão que gravou passa antes o diário (-wal) para o arquivo do banco: era o que o SQLite fazia sozinho quando a última conexão fechava, e com a reserva
@@ -291,6 +340,10 @@ def _abrir_conexao(caminho):
 
 def get_connection() -> sqlite3.Connection:
     lista, grava, caminho = _conexoes_do_pedido.get(), _pedido_de_gravacao.get(), str(DB_PATH)
+    if grava:
+        _esperar_a_importacao()
+    elif not _leituras_liberadas.is_set():
+        _leituras_liberadas.wait(ESPERA_DA_IMPORTACAO_SEGUNDOS)
     if lista is not None and not grava:
         conn = ConexaoEmprestada(caminho, _da_reserva(caminho) or _abrir_conexao(caminho))
     else:
@@ -300,6 +353,10 @@ def get_connection() -> sqlite3.Connection:
     if grava:
         # espera até 5 s por quem estiver gravando; se não der, "database is locked" (a conexão já está na lista: o middleware a fecha)
         conn.execute("BEGIN IMMEDIATE")
+        if not _gravacoes_liberadas.is_set():       # a importação começou enquanto esta conexão esperava a vez
+            conn.rollback()
+            raise sqlite3.OperationalError(BANCO_SENDO_IMPORTADO)
+        conn.ja_gravava = True
         _reivindicar_envio(conn)
     return conn
 
@@ -1044,6 +1101,15 @@ def _gravar_acessos(conn, acessos):
     for chave, valor in acessos["config"]:
         gravar_config(conn, chave, valor)
     conn.commit()
+
+
+def levar_acessos_para_o_arquivo(caminho, acessos):
+    """Põe os `acessos` (de ler_acessos_do_banco) num arquivo que já está no esquema de hoje."""
+    conn = sqlite3.connect(caminho)
+    try:
+        _gravar_acessos(conn, acessos)
+    finally:
+        conn.close()
 
 
 def atualizar_esquema_do_arquivo(caminho, acessos=None):

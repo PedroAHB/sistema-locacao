@@ -14,7 +14,6 @@ As senhas iniciais dos usuários dos bancos de teste vêm de variáveis de ambie
 Rodar com:
     python -m unittest discover -s tests
 """
-import asyncio
 import io
 import os
 import sqlite3
@@ -131,7 +130,7 @@ class _Base(unittest.TestCase):
         return UploadFile(file=io.BytesIO(conteudo), filename=nome)
 
     def _importar(self, conteudo, confirmar="1"):
-        return asyncio.run(config_router.importar_banco(arquivo=self._arquivo_com(conteudo), confirmar=confirmar))
+        return config_router.importar_banco(arquivo=self._arquivo_com(conteudo), confirmar=confirmar)
 
     def _backup_com(self, nome_do_cliente, base=None):
         caminho = self.pasta / "arquivo_a_importar.db"

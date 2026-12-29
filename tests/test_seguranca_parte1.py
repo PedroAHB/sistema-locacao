@@ -326,7 +326,7 @@ class TestImportacaoNoRegistro(unittest.TestCase):
         pedido.state.usuario = "admin"
         arquivo = UploadFile(file=BytesIO(b"isto nao e um banco de dados"), filename="meu\nbackup.db")
         with self.assertLogs("locacao", level="WARNING") as registro:
-            resposta = asyncio.run(config_router.importar_banco(arquivo=arquivo, confirmar="1", request=pedido))
+            resposta = config_router.importar_banco(arquivo=arquivo, confirmar="1", request=pedido)
         self.assertEqual(resposta.status_code, 303)
         linhas = [l for l in registro.output if "[ATIVIDADE]" in l]
         self.assertEqual(len(linhas), 1)

@@ -25,6 +25,13 @@ _OCUPADO = Problema(
     "Espere alguns segundos e tente de novo. Se continuar, reinicie o computador e avise quem cuida do sistema.",
     "O banco de dados está em uso por outro programa neste instante. Nada foi gravado. Espere alguns segundos e tente de novo.")
 
+_IMPORTANDO = Problema(
+    "importando", 503, "Um backup está sendo importado",
+    "Um backup está sendo importado neste momento e os dados do sistema vão ser trocados. O que você acabou de fazer não foi gravado. Espere a importação "
+    "terminar, abra a tela de novo e confira os dados antes de tentar outra vez.",
+    "Um backup está sendo importado neste momento e os dados do sistema vão ser trocados. Nada foi gravado. Espere a importação terminar, abra a tela de novo e "
+    "confira os dados antes de tentar outra vez.")
+
 _INACESSIVEL = Problema(
     "inacessivel", 503, "O sistema não consegue usar o banco de dados",
     "O arquivo do banco de dados não pôde ser aberto nem gravado. Pode estar bloqueado por outro programa (antivírus, cópia de segurança, "
@@ -44,6 +51,7 @@ _DANIFICADO = Problema(
 _PELA_MENSAGEM = (
     (("malformed", "not a database", "file is encrypted"), _DANIFICADO),
     (("database or disk is full", "disk is full"), _DISCO_CHEIO),
+    (("importacao de backup",), _IMPORTANDO),
     (("is locked", "database is busy", "busy"), _OCUPADO),
     (("unable to open database file", "readonly database", "read-only", "disk i/o error", "cannot open"), _INACESSIVEL),
 )

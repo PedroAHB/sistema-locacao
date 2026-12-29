@@ -7,6 +7,7 @@ o sistema nem para a rotina: é registrada na Atividade e tentada de novo."""
 import contextlib
 import functools
 import hashlib
+import itertools
 import logging
 import os
 import shutil
@@ -196,6 +197,21 @@ def apagar_os_logins(conn):
         conn.commit()
 
 
+def _nome_livre(prefixo, timestamp):
+    """(nome, destino, parcial) de um backup novo. O nome só vai até o segundo: se outro backup do mesmo segundo já o usa, este ganha um número (antes da data, que continua no fim),
+    para nunca ficar por cima dele. Criar o .parcial aqui reserva o nome para quem chegou primeiro."""
+    for numero in itertools.count(1):
+        nome = "_".join(parte for parte in ("locacao", prefixo, str(numero) if numero > 1 else None, timestamp) if parte) + ".db"
+        destino, parcial = BACKUP_DIR / nome, BACKUP_DIR / (nome + SUFIXO_PARCIAL)
+        try:
+            parcial.touch(exist_ok=False)
+        except FileExistsError:
+            continue
+        if not destino.exists():
+            return nome, destino, parcial
+        _apagar_copia(parcial)
+
+
 def criar_backup(prefixo=None, com_selo=True):
     """Copia o banco de dados atual para data/backups/, com timestamp no nome.
     Mesma função usada pelo botão manual (Configurações) e pelas rotinas automáticas.
@@ -212,10 +228,8 @@ def criar_backup(prefixo=None, com_selo=True):
     abertos não vão no backup (apagar_os_logins); no banco em uso eles continuam."""
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    nome = f"locacao_{prefixo}_{timestamp}.db" if prefixo else f"locacao_{timestamp}.db"
-    destino = BACKUP_DIR / nome
-    parcial = BACKUP_DIR / (nome + SUFIXO_PARCIAL)   # escrito aqui; só vira .db no fim, já conferido (uma queda no meio deixa só um .parcial, que a abertura separa)
-    _apagar_copia(parcial)
+    # escrito no .parcial; só vira .db no fim, já conferido (uma queda no meio deixa só um .parcial, que a abertura separa)
+    nome, destino, parcial = _nome_livre(prefixo, timestamp)
     origem_conn = sqlite3.connect(DB_PATH)
     try:
         destino_conn = sqlite3.connect(parcial)

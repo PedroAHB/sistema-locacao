@@ -1355,7 +1355,9 @@ outro computador, não recria usuários com senhas novas. Também continuam os d
 
 A troca é feita sem risco de deixar o banco pela metade: o arquivo novo é preparado ao lado do banco e
 só então trocado por nome, de uma vez. Se o computador desligar nesse instante, o banco fica inteiro (o
-antigo ou o novo). Se alguém estiver gravando no momento, o sistema recusa e pede para tentar de novo.
+antigo ou o novo). Enquanto o arquivo é conferido, os outros continuam usando o sistema. No fim, por alguns
+segundos, quem tentar **salvar** espera; se os dados já tiverem sido trocados, vê que nada foi gravado e que
+precisa abrir a tela de novo. Entra **uma importação por vez**: a segunda ao mesmo tempo recebe um aviso.
 Se **outro programa** estiver com o arquivo do banco aberto (um antivírus, um programa de cópia de segurança), o
 sistema tenta de novo por alguns segundos e, se não der, diz isso e pede para fechar esse programa; se o
 **computador estiver sem espaço**, diz isso (e não deixa arquivo pela metade na pasta temporária). Em

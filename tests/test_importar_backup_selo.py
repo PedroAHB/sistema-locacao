@@ -127,14 +127,10 @@ class TestSeloNaImportacao(_Base):
 
 class TestDiscoCheio(_Base):
     def test_sem_espaco_ao_preparar_o_arquivo_diz_isso_e_nao_deixa_nada_pela_metade(self):
-        original = Path.write_bytes
-
-        def encher(self_, dados):
-            if self_.name.startswith("locacao_importacao_"):
-                original(self_, dados[:100])                   # metade escrita, e o disco acabou
-                raise OSError(errno.ENOSPC, "No space left on device")
-            return original(self_, dados)
-        with mock.patch.object(Path, "write_bytes", encher):
+        def encher(origem, destino, *a):
+            destino.write(origem.read(100))                    # metade escrita, e o disco acabou
+            raise OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch.object(config_router.shutil, "copyfileobj", encher):
             resposta = self._importar(self._backup_com("Cliente do backup"))
 
         self.assertEqual(_tipo(resposta), "danger")

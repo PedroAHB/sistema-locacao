@@ -5,7 +5,9 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import threading
 import time
+import uuid
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -17,7 +19,9 @@ from app.backup import (
     BASE_DIR, BACKUP_DIR, MANTER_DIAS, INTERVALO_PERIODICO_HORAS, criar_backup, copia_sem_senhas, arquivo_integro, conferir_selo, copiar_extras_para_pasta, copiar_para_pasta, gravar_no_disco,
     marcar_copia_externa, mesma_unidade_do_sistema, objetos_de_fora_do_esquema, servico_de_sincronizacao_da_pasta,
 )
-from app.database import get_connection, esvaziar_reserva, atualizar_esquema_do_arquivo, ler_acessos_do_banco, DB_PATH, DATA_DIR
+from app.database import (
+    get_connection, gravacoes_paradas, leituras_paradas, atualizar_esquema_do_arquivo, ler_acessos_do_banco, levar_acessos_para_o_arquivo, DB_PATH, DATA_DIR,
+)
 from app.utils import base_ctx, redirect_msg, endereco_rede_local, filtrar_atividade, intervalo_periodo, ler_atividade_recente
 from app.utils.apresentacao import LIMITE_ATIVIDADE_RECENTE
 from app.validacao import LIMITE_CONTATO, LIMITE_ENDERECO, LIMITE_NOME, aviso_de_documento, validar_textos
@@ -314,14 +318,26 @@ def _levar_o_diario_para_o_banco():
     return False
 
 
-def _trocar_o_arquivo_do_banco(novo, destino, tentativas=5, espera=0.5):
+class AcessosMudaram(Exception):
+    """Outro programa (Redefinir Senha.bat) mudou os usuários do banco no meio da importação: a troca desfaria essa mudança."""
+
+
+def _trocar_o_arquivo_do_banco(novo, destino, tentativas=5, espera=0.5, acessos=None):
     """A troca em si: `novo` (já inteiro, gravado no disco, na mesma pasta de `destino`) passa a ser o banco. É uma troca de nome atômica: quem olha vê o banco
     antigo inteiro ou o novo inteiro, nunca um arquivo pela metade (mesmo que o computador desligue neste instante). No Windows a troca falha se OUTRO programa estiver com o
-    arquivo aberto (um antivírus costuma soltar em poucos segundos): tenta de novo algumas vezes antes de desistir."""
+    arquivo aberto (um antivírus costuma soltar em poucos segundos): tenta de novo algumas vezes antes de desistir.
+    `acessos`: os usuários que o arquivo novo leva; se os do banco já não são esses, levanta AcessosMudaram e nada é trocado."""
     for tentativa in range(tentativas):
         try:
-            esvaziar_reserva()          # as conexões de leitura guardadas também seguram o arquivo
-            os.replace(novo, destino)
+            with leituras_paradas():
+                if acessos is not None and ler_acessos_do_banco(destino) != acessos:
+                    raise AcessosMudaram
+                os.replace(novo, destino)
+                for sufixo in ("-wal", "-shm"):      # sobras do banco anterior (o diário dele já estava vazio), antes de alguém abrir o novo
+                    try:
+                        Path(str(destino) + sufixo).unlink(missing_ok=True)
+                    except OSError:
+                        pass
             return
         except OSError as erro:
             if tentativa == tentativas - 1 or not _em_uso_por_outro_programa(erro):
@@ -338,14 +354,19 @@ def _recusa_do_selo(request, situacao):
     )
 
 
-def _trocar_pelo_arquivo_importado(caminho_tmp, request):
+def _trocar_pelo_arquivo_importado(caminho_tmp, request, acessos):
     """O arquivo novo é escrito AO LADO do banco (mesma pasta) e só então trocado por cima: o banco ao vivo nunca é esvaziado e reescrito no lugar, então uma queda de energia no meio
     deixa o banco antigo inteiro ou o novo inteiro (antes o arquivo era copiado por cima e podia ficar pela metade). Devolve a resposta de recusa, ou None se a troca foi feita."""
     novo = DB_PATH.with_name(DB_PATH.name + ".novo")
     try:
         shutil.copyfile(caminho_tmp, novo)
         gravar_no_disco(novo)
-        _trocar_o_arquivo_do_banco(novo, DB_PATH)
+        _trocar_o_arquivo_do_banco(novo, DB_PATH, acessos=acessos)
+    except AcessosMudaram:
+        return _importacao_recusada(
+            request, "uma senha ou um usuário mudou durante a importação",
+            f"Uma senha foi trocada neste computador enquanto o backup era importado. {FRASE_NADA_IMPORTADO} Tente de novo.",
+        )
     except OSError as erro:
         return _importacao_recusada(
             request, f"não foi possível substituir o arquivo do banco ({_detalhe_do_erro(erro)})",
@@ -356,16 +377,54 @@ def _trocar_pelo_arquivo_importado(caminho_tmp, request):
             novo.unlink(missing_ok=True)
         except OSError:
             pass
-    for sufixo in ("-wal", "-shm"):      # sobras do banco anterior (o diário dele já estava vazio)
-        try:
-            Path(str(DB_PATH) + sufixo).unlink(missing_ok=True)
-        except OSError:
-            pass
     return None
 
 
+def _substituir_o_banco(caminho_tmp, request, acessos):
+    """Do fim das gravações até a troca (ver gravacoes_paradas): fecha o que estava sendo gravado, atualiza os usuários do arquivo se algum mudou desde `acessos` (os que ele já leva),
+    guarda a cópia de segurança e troca. Devolve a resposta de recusa, ou None se a troca foi feita."""
+    if not DB_PATH.exists():
+        return _trocar_pelo_arquivo_importado(caminho_tmp, request, None)
+    with gravacoes_paradas():
+        if not _levar_o_diario_para_o_banco():
+            return _importacao_recusada(
+                request, "o banco atual está em uso e as últimas gravações não puderam ser fechadas no arquivo",
+                "Não foi possível preparar a troca agora: tem alguém gravando no sistema. Nada foi importado e os seus dados atuais continuam como estavam. "
+                "Tente de novo daqui a instantes.",
+            )
+        try:
+            agora = ler_acessos_do_banco(DB_PATH)
+            if agora is not None and agora != acessos:          # uma senha trocada, um login ou um "sair" enquanto o arquivo era conferido
+                levar_acessos_para_o_arquivo(caminho_tmp, agora)
+            criar_backup(prefixo="pre_importacao")
+        except (OSError, sqlite3.Error):
+            logger.exception("Importação recusada: não foi possível guardar a cópia de segurança do banco atual")
+            return _importacao_recusada(
+                request, "não foi possível guardar a cópia de segurança do banco atual",
+                "Não foi possível guardar a cópia de segurança dos dados atuais (o disco está cheio?). "
+                "Nada foi importado e os seus dados atuais continuam como estavam.",
+            )
+        return _trocar_pelo_arquivo_importado(caminho_tmp, request, agora)
+
+
+_uma_importacao_por_vez = threading.Lock()
+
+
 @router.post("/importar")
-async def importar_banco(arquivo: UploadFile = File(...), confirmar: str = Form(""), request: Request = None):
+def importar_banco(arquivo: UploadFile = File(...), confirmar: str = Form(""), request: Request = None):
+    """Uma importação por vez, fora da fila dos outros pedidos (um `def` comum): as telas continuam abrindo enquanto o arquivo é conferido."""
+    if not confirmar.strip():
+        return redirect_msg("/config", "Marque a confirmação para importar um backup.", "danger")
+    if not _uma_importacao_por_vez.acquire(blocking=False):
+        return _importacao_recusada(request, "já havia outra importação em andamento",
+                                    "Outra importação de backup está em andamento. Este arquivo não foi importado. Espere a outra terminar e confira os dados antes de tentar de novo.")
+    try:
+        return _importar(arquivo, request)
+    finally:
+        _uma_importacao_por_vez.release()
+
+
+def _importar(arquivo, request):
     """Substitui o banco de dados atual por um arquivo importado (ex.: exportado
     de outro computador) — ação irreversível, por isso: exige a confirmação
     explícita, valida que o arquivo é realmente um banco do Sistema de Locação antes de tocar em qualquer coisa, confere se o arquivo não está danificado
@@ -373,18 +432,19 @@ async def importar_banco(arquivo: UploadFile = File(...), confirmar: str = Form(
     precisa de reinício para funcionar) e faz um backup de segurança do estado atual logo antes de
     substituir. Tudo isso acontece ANTES da troca: se qualquer etapa falhar, o banco atual continua
     exatamente como estava."""
-    if not confirmar.strip():
-        return redirect_msg("/config", "Marque a confirmação para importar um backup.", "danger")
-
-    conteudo = await arquivo.read()
-    if len(conteudo) > LIMITE_IMPORTACAO_BYTES:
-        return _importacao_recusada(request, f"arquivo grande demais ({len(conteudo)} bytes)", "Arquivo grande demais para ser um backup deste sistema.")
-    if len(conteudo) < 100 or not conteudo.startswith(b"SQLite format 3\x00"):
+    tamanho = arquivo.file.seek(0, os.SEEK_END)          # medido sem ler: o arquivo nunca vai inteiro para a memória
+    arquivo.file.seek(0)
+    if tamanho > LIMITE_IMPORTACAO_BYTES:
+        return _importacao_recusada(request, f"arquivo grande demais ({tamanho} bytes)", "Arquivo grande demais para ser um backup deste sistema.")
+    comeco = arquivo.file.read(100)
+    arquivo.file.seek(0)
+    if len(comeco) < 100 or not comeco.startswith(b"SQLite format 3\x00"):
         return _importacao_recusada(request, "o arquivo não é um banco SQLite", "O arquivo escolhido não é um backup deste sistema. Escolha um arquivo .db feito pelo próprio sistema.")
 
-    caminho_tmp = Path(tempfile.gettempdir()) / f"locacao_importacao_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
+    caminho_tmp = Path(tempfile.gettempdir()) / f"locacao_importacao_{uuid.uuid4().hex}.db"
     try:
-        caminho_tmp.write_bytes(conteudo)
+        with caminho_tmp.open("wb") as copia:
+            shutil.copyfileobj(arquivo.file, copia)
     except OSError as erro:
         _apagar_sobra_da_importacao(caminho_tmp)          # a cópia pela metade não fica na pasta temporária (justo quando o disco está cheio)
         return _importacao_recusada(request, f"não foi possível gravar a cópia temporária do arquivo ({_detalhe_do_erro(erro)})",
@@ -434,7 +494,8 @@ async def importar_banco(arquivo: UploadFile = File(...), confirmar: str = Form(
         # computador) não recria usuários com senhas novas nem desconecta quem está usando. Também ficam os de hoje os
         # valores deste computador (CONFIG_DESTE_COMPUTADOR em app/database.py): o arquivo não esconde a Atividade.
         try:
-            atualizar_esquema_do_arquivo(caminho_tmp, acessos=ler_acessos_do_banco(DB_PATH))
+            acessos = ler_acessos_do_banco(DB_PATH)
+            atualizar_esquema_do_arquivo(caminho_tmp, acessos=acessos)
         except Exception:
             logger.exception("Importação recusada: não foi possível atualizar o esquema do arquivo escolhido")
             return _importacao_recusada(
@@ -443,25 +504,7 @@ async def importar_banco(arquivo: UploadFile = File(...), confirmar: str = Form(
                 "e os seus dados atuais continuam como estavam.",
             )
 
-        if DB_PATH.exists():
-            try:
-                criar_backup(prefixo="pre_importacao")
-            except (OSError, sqlite3.Error):
-                logger.exception("Importação recusada: não foi possível guardar a cópia de segurança do banco atual")
-                return _importacao_recusada(
-                    request, "não foi possível guardar a cópia de segurança do banco atual",
-                    "Não foi possível guardar a cópia de segurança dos dados atuais (o disco está cheio?). "
-                    "Nada foi importado e os seus dados atuais continuam como estavam.",
-                )
-
-            if not _levar_o_diario_para_o_banco():
-                return _importacao_recusada(
-                    request, "o banco atual está em uso e as últimas gravações não puderam ser fechadas no arquivo",
-                    "Não foi possível preparar a troca agora: tem alguém gravando no sistema. Nada foi importado e os seus dados atuais continuam como estavam. "
-                    "Tente de novo daqui a instantes.",
-                )
-
-        recusa = _trocar_pelo_arquivo_importado(caminho_tmp, request)
+        recusa = _substituir_o_banco(caminho_tmp, request, acessos)
         if recusa is not None:
             return recusa
     finally:
@@ -470,7 +513,7 @@ async def importar_banco(arquivo: UploadFile = File(...), confirmar: str = Form(
 
     logger.warning(
         "[ATIVIDADE] Banco de dados SUBSTITUÍDO por um arquivo importado por %s: %.80r (%d bytes). A cópia de segurança do banco anterior foi guardada antes da troca.",
-        _usuario(request), arquivo.filename, len(conteudo))
+        _usuario(request), arquivo.filename, tamanho)
     if situacao_do_selo == "sem_selo":
         return redirect_msg(
             "/config",

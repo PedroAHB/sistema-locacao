@@ -10,6 +10,7 @@ Sobe o sistema inteiro num banco temporário (tests/ajuda_servidor.py); nunca to
 Rodar com:
     python -m unittest tests.test_importar_backup_mantem_usuarios
 """
+import logging
 import sqlite3
 import sys
 import tempfile
@@ -131,6 +132,48 @@ class TestImportarMantemUsuarios(_Base):
         depois = {u[1]: u[2] for u in self._usuarios()}
         self.assertEqual(depois, antes)
         self.assertTrue(autenticar("admin", "senha-so-de-teste-1"))                            # a senha de hoje continua sendo a que entra
+
+
+class TestImportarMantemOsMarcosDesteComputador(_Base):
+    """Desde quando a Atividade mostra e a data da última cópia para fora são DESTE computador: um arquivo importado não esconde a tela nem cala o aviso."""
+    MARCOS = ("atividade_desde", "copia_externa_ultima", "copia_backup_ultima")
+
+    def setUp(self):
+        super().setUp()
+        self._sql(f"DELETE FROM config WHERE chave IN {self.MARCOS}")
+        logging.getLogger("locacao").warning("[ATIVIDADE] Contrato Z-%s excluído por admin: teste da importação.", self._testMethodName)
+
+    def _marcos(self):
+        return {r[0]: r[1] for r in self._sql(f"SELECT chave, valor FROM config WHERE chave IN {self.MARCOS}")}
+
+    def _arquivo_com(self, **valores):
+        def alterar(c):
+            c.execute(f"DELETE FROM config WHERE chave IN {self.MARCOS}")
+            c.executemany("INSERT INTO config (chave, valor) VALUES (?, ?)", valores.items())
+        return self._backup_alterado(alterar)
+
+    def test_datas_do_arquivo_nao_escondem_a_atividade_nem_calam_o_aviso(self):
+        status, msg, _ = self._importar(self._arquivo_com(atividade_desde="9999-12-31 00:00:00", copia_externa_ultima="9999-12-31", copia_backup_ultima="31/12/9999 10:00"))
+        self.assertIn(MENSAGEM_DE_SUCESSO, msg)
+        self.assertEqual(self._marcos(), {})
+        self.assertIn(f"Contrato Z-{self._testMethodName}", self._pedido("GET", "/config/atividade").corpo)
+        self.assertTrue(backup_mod.copia_externa_atrasada())
+
+    def test_os_valores_de_hoje_continuam_depois_da_importacao(self):
+        hoje = {"atividade_desde": "2026-10-07 18:00:00", "copia_externa_ultima": "2026-12-01", "copia_backup_ultima": "02/12/2026 10:00"}
+        arquivo = self._arquivo_com(atividade_desde="2026-01-01 00:00:00", copia_externa_ultima="2020-01-01")
+        for chave, valor in hoje.items():
+            self._sql("INSERT INTO config (chave, valor) VALUES (?, ?)", chave, valor)
+        self.assertIn(MENSAGEM_DE_SUCESSO, self._importar(arquivo)[1])
+        self.assertEqual(self._marcos(), hoje)
+
+    def test_data_no_futuro_que_ja_esteja_no_banco_e_ignorada(self):
+        for valor in ("9999-12-31 00:00:00", "zzz"):
+            self._sql("INSERT INTO config (chave, valor) VALUES ('atividade_desde', ?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor", valor)
+            self.assertIn(f"Contrato Z-{self._testMethodName}", self._pedido("GET", "/config/atividade").corpo, valor)
+        self._sql("INSERT INTO config (chave, valor) VALUES ('copia_externa_ultima', '9999-12-31')")
+        self.assertIsNone(backup_mod.ultima_copia_externa())
+        self.assertTrue(backup_mod.copia_externa_atrasada())
 
 
 class TestAcessosDoBanco(_Base):

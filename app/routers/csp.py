@@ -20,7 +20,10 @@ _instantes = []
 
 def _sem_consulta(endereco) -> str:
     """O endereço sem o que vem depois do `?` e do `#`: a consulta de uma tela pode ter o nome de um cliente ou uma mensagem, e isso nunca vai para o registro."""
-    partes = urlsplit(str(endereco or ""))
+    try:
+        partes = urlsplit(str(endereco or ""))
+    except ValueError:                  # um endereço malfeito ("http://[") não é erro do sistema
+        return "(endereço malfeito)"
     origem = f"{partes.scheme}://{partes.netloc}" if partes.netloc else ""
     return (origem + partes.path)[:200] or str(endereco or "")[:40]
 
@@ -46,7 +49,7 @@ async def receber_aviso_da_trava_de_conteudo(request: Request):
         aviso = json.loads(corpo.decode("utf-8", "replace")).get("csp-report", {})
         campos = (aviso.get("effective-directive") or aviso.get("violated-directive") or "?", aviso.get("blocked-uri") or "?", aviso.get("document-uri") or "?",
                   aviso.get("source-file") or "", aviso.get("line-number") or 0)
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, RecursionError):
         return Response(status_code=204)
     diretiva, bloqueado, tela, arquivo, linha = campos
     if not isinstance(linha, int):

@@ -121,7 +121,7 @@ class TestRedefinir(_Base):
         self._rodar(falas)
         self.assertNotIn(NOVA, self._hash("admin"))
         self.assertNotIn(NOVA, falas.texto())
-        self.assertNotIn(NOVA, (database.DATA_DIR / "logs" / "app.log").read_text(encoding="utf-8"))
+        self.assertNotIn(NOVA, (database.DATA_DIR / "logs" / "atividade.log").read_text(encoding="utf-8"))
 
     def test_encerra_todas_as_sessoes_da_conta_e_so_dela(self):
         k1, k2, f1 = auth.criar_sessao("admin"), auth.criar_sessao("admin"), auth.criar_sessao("operador")
@@ -142,7 +142,7 @@ class TestRedefinir(_Base):
     def test_anota_na_tela_atividade(self):
         auth.criar_sessao("admin")
         self._rodar(_Falas(respostas=["1"], senhas=[NOVA, NOVA]))
-        (linha,) = ler_atividade_recente(database.DATA_DIR / "logs" / "app.log")
+        (linha,) = ler_atividade_recente(database.DATA_DIR / "logs" / "atividade.log")
         self.assertIn("Senha de admin redefinida pelo Redefinir Senha.bat", linha["mensagem"])
         self.assertIn("1 sessão(ões)", linha["mensagem"])
         self.assertRegex(linha["data_hora"], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
@@ -152,7 +152,7 @@ class TestRecusas(_Base):
     def _nada_mudou(self):
         self.assertTrue(auth._confere_hash(SENHA_ADMIN, self._hash("admin")))
         self.assertTrue(auth._confere_hash(SENHA_OPERADOR, self._hash("operador")))
-        self.assertFalse((database.DATA_DIR / "logs" / "app.log").exists())
+        self.assertFalse((database.DATA_DIR / "logs" / "atividade.log").exists())
 
     def test_usuario_que_nao_existe(self):
         for pedido in ("Ninguem", "0", "3", "", "-1"):

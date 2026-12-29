@@ -1005,8 +1005,13 @@ def otimizar_banco():
         return False
 
 
+# Valores de `config` que dizem respeito a ESTE computador, e não aos dados da empresa: desde quando a tela Atividade mostra e quando foi a última cópia para fora.
+# Um arquivo importado não os troca: com uma data escolhida, ele esconderia a Atividade de todos ou calaria o aviso de que falta cópia.
+CONFIG_DESTE_COMPUTADOR = ("atividade_desde", "copia_externa_ultima", "copia_backup_ultima")
+
+
 def ler_acessos_do_banco(caminho):
-    """Os usuários (com o hash das senhas) e as sessões de login de um banco, para levá-los a outro arquivo (ver
+    """Os usuários (com o hash das senhas), as sessões de login e os valores CONFIG_DESTE_COMPUTADOR de um banco, para levá-los a outro arquivo (ver
     atualizar_esquema_do_arquivo). Devolve None se o banco não tem usuário nenhum: aí não há o que manter."""
     conn = sqlite3.connect(caminho)
     conn.row_factory = sqlite3.Row
@@ -1018,13 +1023,14 @@ def ler_acessos_do_banco(caminho):
             return None
         ddl = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='usuarios'").fetchone()["sql"]
         sessoes = [dict(r) for r in conn.execute("SELECT * FROM sessoes").fetchall()] if _table_exists(conn, "sessoes") else []
-        return {"usuarios": usuarios, "usuarios_ddl": ddl, "sessoes": sessoes}
+        config = [tuple(r) for r in conn.execute("SELECT chave, valor FROM config") if r["chave"] in CONFIG_DESTE_COMPUTADOR] if _table_exists(conn, "config") else []
+        return {"usuarios": usuarios, "usuarios_ddl": ddl, "sessoes": sessoes, "config": config}
     finally:
         conn.close()
 
 
 def _gravar_acessos(conn, acessos):
-    """Põe no banco `conn` os usuários e as sessões de `acessos` no lugar dos que ele tinha."""
+    """Põe no banco `conn` os usuários, as sessões e os valores deste computador de `acessos` no lugar dos que ele tinha."""
     conn.execute("DROP TABLE IF EXISTS usuarios")
     conn.execute(acessos["usuarios_ddl"])
     for u in acessos["usuarios"]:
@@ -1034,6 +1040,9 @@ def _gravar_acessos(conn, acessos):
     for s in acessos["sessoes"]:
         colunas = ", ".join(s)
         conn.execute(f"INSERT INTO sessoes ({colunas}) VALUES ({', '.join('?' * len(s))})", tuple(s.values()))
+    conn.executemany("DELETE FROM config WHERE chave=?", [(chave,) for chave in CONFIG_DESTE_COMPUTADOR])
+    for chave, valor in acessos["config"]:
+        gravar_config(conn, chave, valor)
     conn.commit()
 
 

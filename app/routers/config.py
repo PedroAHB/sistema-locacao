@@ -22,7 +22,7 @@ from app.utils.apresentacao import LIMITE_ATIVIDADE_RECENTE
 from app.validacao import LIMITE_CONTATO, LIMITE_ENDERECO, LIMITE_NOME, aviso_de_documento, validar_textos
 from app.versao import versao_do_sistema
 
-LOG_PATH = DATA_DIR / "logs" / "app.log"
+LOG_PATH = DATA_DIR / "logs" / "atividade.log"
 logger = logging.getLogger("locacao")
 
 router = APIRouter(prefix="/config")
@@ -82,7 +82,8 @@ def atividade(request: Request, pessoa: str = "", busca: str = "", periodo: str 
     marco = conn.execute("SELECT valor FROM config WHERE chave='atividade_desde'").fetchone()
     pessoas = [r["nome_usuario"] for r in conn.execute("SELECT nome_usuario FROM usuarios ORDER BY nome_usuario COLLATE NOCASE").fetchall()]
     conn.close()
-    ctx["desde"] = marco["valor"] if marco else None
+    # só vale uma data que já passou: uma no futuro esconderia tudo, de todos
+    ctx["desde"] = marco["valor"] if marco and str(marco["valor"]) <= datetime.now().strftime("%Y-%m-%d %H:%M:%S") else None
     pessoa = pessoa if pessoa in pessoas else ""                      # só as pessoas que a tela oferece: um nome inventado no endereço vale "todas"
     inicio, fim = intervalo_periodo(periodo, periodo_inicio, periodo_fim)
     inicio, fim = (inicio if inicio and _DIA.fullmatch(inicio) else None), (fim if fim and _DIA.fullmatch(fim) else None)
@@ -416,7 +417,8 @@ async def importar_banco(arquivo: UploadFile = File(...), confirmar: str = Form(
         # prepara o arquivo importado para esta versão do sistema ANTES de trocar: um backup antigo ganha as
         # colunas e tabelas novas na hora (sem depender de reiniciar), e se isso falhar o banco atual não foi tocado.
         # Os usuários, as senhas e as sessões de HOJE passam para o arquivo importado: um backup antigo (ou de outro
-        # computador) não recria usuários com senhas novas nem desconecta quem está usando.
+        # computador) não recria usuários com senhas novas nem desconecta quem está usando. Também ficam os de hoje os
+        # valores deste computador (CONFIG_DESTE_COMPUTADOR em app/database.py): o arquivo não esconde a Atividade.
         try:
             atualizar_esquema_do_arquivo(caminho_tmp, acessos=ler_acessos_do_banco(DB_PATH))
         except Exception:

@@ -123,7 +123,7 @@ def entregar_arquivo(request, formato, tabela, csv_cabecalhos, csv_linhas):
         resposta = Response(content=conteudo, media_type=tipo, headers={"Content-Disposition": f'attachment; filename="{nome}"'})
     # a pessoa vem logo depois de "Exportação em X por": o nome do relatório (que pode ter " por " dentro, como "Contratos por período") só aparece depois dos dois-pontos
     logger.warning('[ATIVIDADE] Exportação em %s por %s: relatório "%s"%s, %s, arquivo %s.', NOMES_DOS_FORMATOS[formato], usuario, tabela.titulo,
-                   (" (" + "; ".join(tabela.filtros) + ")") if tabela.filtros else "", plural(tabela.quantidade(), "linha", "linhas"), nome)
+                   (" (" + "; ".join(tabela.filtros)[:400] + ")") if tabela.filtros else "", plural(tabela.quantidade(), "linha", "linhas"), nome)
     return resposta
 
 

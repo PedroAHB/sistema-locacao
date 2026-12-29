@@ -21,6 +21,7 @@ sys.path.insert(0, str(RAIZ))
 
 from app import database  # noqa: E402
 from app.auth import MINIMO_SENHA, hash_senha, problema_na_senha_nova  # noqa: E402
+from app.utils.apresentacao import arquivo_da_atividade  # noqa: E402
 from tools.redefinir_senha import listar_usuarios, pedir_senha_nova  # noqa: E402
 
 NOME_VALIDO = re.compile(r"^[A-Za-z0-9._-]{3,30}$")
@@ -36,13 +37,13 @@ def problema_no_nome(nome, usuarios):
 
 
 def anotar_na_atividade(nome_usuario):
-    """Uma linha no app.log, no mesmo formato que o sistema usa, para a tela Atividade mostrar. Nunca atrapalha a criação: se não der para escrever, só segue."""
+    """Uma linha no registro da Atividade, no mesmo formato que o sistema usa, para a tela Atividade mostrar. Nunca atrapalha a criação: se não der para escrever, só segue."""
     agora = datetime.datetime.now()
     linha = f"{agora:%Y-%m-%d %H:%M:%S},{agora.microsecond // 1000:03d} WARNING [ATIVIDADE] Usuário {nome_usuario} criado pelo Criar Usuario.bat, no computador do sistema.\n"
     try:
         pasta = database.DATA_DIR / "logs"
         pasta.mkdir(parents=True, exist_ok=True)
-        with open(pasta / "app.log", "a", encoding="utf-8") as f:
+        with open(arquivo_da_atividade(pasta), "a", encoding="utf-8") as f:
             f.write(linha)
     except OSError:
         pass

@@ -112,11 +112,12 @@ def main(argv=None):
     finally:
         conn.close()
     if "atividade" in passos:
-        log = dados / "logs" / "app.log"
-        if log.exists():
-            arquivo = dados / "logs" / "arquivo"
-            arquivo.mkdir(exist_ok=True)
-            shutil.copyfile(log, arquivo / f"app_ate_{lote}.log")
+        for nome in ("app", "atividade"):
+            log = dados / "logs" / f"{nome}.log"
+            if log.exists():
+                arquivo = dados / "logs" / "arquivo"
+                arquivo.mkdir(exist_ok=True)
+                shutil.copyfile(log, arquivo / f"{nome}_ate_{lote}.log")
     _mostrar(resumos, f"APLICADO (lote {lote})")
     (listas / f"resumo_{lote}.json").write_text(json.dumps(resumos, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     print(f"\nListas para conferir: {listas}\nPara desfazer: python tools/limpeza/executar.py --dados \"{dados}\" --desfazer {lote}")

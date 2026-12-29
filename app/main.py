@@ -9,7 +9,7 @@ from pathlib import Path
 
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
@@ -30,7 +30,7 @@ from app.confirmacao import ConfirmacaoAusente, MENSAGEM_DE_CONFIRMACAO_AUSENTE
 from app.erros_do_banco import classificar as classificar_erro_do_banco, deve_avisar_na_atividade
 from app.seguranca import acesso_de_fora_da_rede, cabecalhos_da_resposta, endereco_do_login, TextoInvalido, conferir_textos_do_formulario, limite_do_pedido, pedido_de_outro_site
 from app.utils import (
-    th_sort, url_com_aviso, FINANCEIRO_PILL, FINANCEIRO_LABELS, EQUIPAMENTO_STATUS_LABELS, CONTA_STATUS_LABELS,
+    arquivo_da_atividade, th_sort, url_com_aviso, FINANCEIRO_PILL, FINANCEIRO_LABELS, EQUIPAMENTO_STATUS_LABELS, CONTA_STATUS_LABELS,
     ENTIDADE_TIPO_LABELS, fmt_moeda, fmt_inteiro, fmt_decimal, plural, fmt_data, fmt_data_hora, numero_do_contrato,
 )
 from app.validacao import FORMAS_DE_PAGAMENTO, MODOS_DE_ENTREGA, limite_do_campo, rotulo_do_modo_de_entrega
@@ -45,30 +45,46 @@ mimetypes.add_type("text/javascript", ".js")
 
 # log local (nunca sai deste computador) — sem isso, um erro inesperado só aparecia
 # no terminal, que ninguém olha no dia a dia; guarda os últimos arquivos (até ~10MB
-# no total) para dar pra investigar depois de o sistema já ter sido fechado
+# no total) para dar pra investigar depois de o sistema já ter sido fechado. As ações
+# da tela Atividade ficam em outro arquivo, atividade.log, que nunca apaga nada
 LOG_DIR = DATA_DIR / "logs"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
+_MAIOR_ATIVIDADE = 4_000
 _QUEBRAS_DE_LINHA = re.compile(r"[\r\n\x0b\x0c\x85\u2028\u2029]+")
 
 
 class _AtividadeEmUmaLinha(logging.Filter):
     """A tela Atividade lê o log linha por linha: uma quebra de linha dentro de um nome ou de uma mensagem (de um cadastro antigo, por exemplo) partiria
-    a linha em duas e deixaria uma delas com cara de outra ação. Nas linhas de [ATIVIDADE] a quebra vira espaço (os erros com traceback não mudam)."""
+    a linha em duas e deixaria uma delas com cara de outra ação. Nas linhas de [ATIVIDADE] a quebra vira espaço e o texto comprido demais é cortado (os erros com
+    traceback não mudam)."""
 
     def filter(self, record):
         mensagem = record.getMessage()
-        if "[ATIVIDADE]" in mensagem and _QUEBRAS_DE_LINHA.search(mensagem):
-            record.msg, record.args = _QUEBRAS_DE_LINHA.sub(" ", mensagem), None
+        if "[ATIVIDADE]" in mensagem:
+            uma_linha = _QUEBRAS_DE_LINHA.sub(" ", mensagem)
+            if len(uma_linha) > _MAIOR_ATIVIDADE:
+                uma_linha = uma_linha[:_MAIOR_ATIVIDADE] + "… (texto cortado)"
+            if uma_linha != mensagem:
+                record.msg, record.args = uma_linha, None
         return True
 
 
+def _e_da_atividade(record):
+    return record.getMessage().startswith("[ATIVIDADE]")
+
+
 _manipulador_do_log = RotatingFileHandler(LOG_DIR / "app.log", maxBytes=2_000_000, backupCount=5, encoding="utf-8")
-_manipulador_do_log.addFilter(_AtividadeEmUmaLinha())
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=[_manipulador_do_log])
+_manipulador_do_log.addFilter(lambda record: not _e_da_atividade(record))
+# sem rodízio: os registros da Atividade ficam para sempre (decisão do dono, 29/12/2026), e nenhum erro nem pedido recusado os empurra para fora.
+# shortcut: a tela lê o arquivo inteiro a cada abertura; passar para uma tabela do banco se ele chegar a uns 50 MB (perto de 300 mil ações)
+_manipulador_da_atividade = logging.FileHandler(arquivo_da_atividade(LOG_DIR), encoding="utf-8")
+_manipulador_da_atividade.addFilter(_e_da_atividade)
+_manipulador_da_atividade.addFilter(_AtividadeEmUmaLinha())
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=[_manipulador_do_log, _manipulador_da_atividade])
 logger = logging.getLogger("locacao")
 
 # registro de ACESSO: uma linha por pedido (quando, método, endereço sem a busca, resposta, quem, quanto demorou, de que computador), em arquivo próprio
-# (data/logs/acesso.log) para não empurrar para fora do app.log as ações sensíveis que a tela Atividade lê. Não guarda o que foi digitado nem a consulta
+# (data/logs/acesso.log) para não empurrar os erros para fora do app.log. Não guarda o que foi digitado nem a consulta
 # do endereço (uma busca pode ter nome de cliente). Serve para investigar uma queda ou uma tela lenta.
 acesso_log = logging.getLogger("locacao.acesso")
 acesso_log.setLevel(logging.INFO)
@@ -80,7 +96,19 @@ if not acesso_log.handlers:
 
 # sem /docs, /redoc e /openapi.json: a lista técnica de todas as rotas do sistema não precisa estar à mostra (e só abriria depois do login, de qualquer forma)
 app = FastAPI(title="Sistema de Locação", docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(conferir_textos_do_formulario)])
-app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+
+
+class _ArquivosEstaticos(StaticFiles):
+    """O Windows recusa alguns caracteres em nome de arquivo (< > : | ? *) com um erro próprio; para quem pediu, é só um arquivo que não existe (404)."""
+
+    async def get_response(self, path, scope):
+        try:
+            return await super().get_response(path, scope)
+        except (OSError, ValueError):
+            raise HTTPException(404) from None
+
+
+app.mount("/static", _ArquivosEstaticos(directory=str(BASE_DIR / "static")), name="static")
 
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
@@ -96,14 +124,14 @@ async def erro_interno(request: Request, exc: Exception):
     problema = classificar_erro_do_banco(exc)
     if problema:
         return _responder_problema_do_banco(request, exc, problema)
-    logger.exception("Erro não tratado em %s %s", request.method, request.url.path)
+    logger.exception("Erro não tratado em %s %.200s", request.method, request.url.path)
     return templates.TemplateResponse(request, "erro.html", {"request": request}, status_code=500)
 
 
 def _responder_problema_do_banco(request, exc, problema):
     """Pedido de tela: a página de erro com a causa e o que fazer. Pedido que grava: volta para a tela de origem com o aviso (e diz que nada foi
     gravado). O detalhe do SQLite vai para o registro; na tela Atividade a causa aparece uma vez a cada 10 minutos, não a cada clique."""
-    logger.error("Banco de dados (%s) em %s %s: %s: %s", problema.chave, request.method, request.url.path, type(exc).__name__, exc)
+    logger.error("Banco de dados (%s) em %s %.200s: %s: %s", problema.chave, request.method, request.url.path, type(exc).__name__, exc)
     if deve_avisar_na_atividade(problema):
         logger.error("[ATIVIDADE] %s: o sistema não conseguiu usar o arquivo do banco de dados (%s).", problema.titulo, problema.chave)
     if request.method in ("GET", "HEAD"):
@@ -140,7 +168,7 @@ async def _codigo_de_envio(request):
 
 def _recusar_pedido_de_outro_site(request):
     """O pedido de gravação veio de uma página de outro endereço (ver pedido_de_outro_site): nada é feito. Quem usa o sistema normalmente nunca vê isto."""
-    logger.warning("Pedido recusado: %s %s veio de outro site (origem %.80r)", request.method, request.url.path, request.headers.get("origin"))
+    logger.warning("Pedido recusado: %s %.200s veio de outro site (origem %.80r)", request.method, request.url.path, request.headers.get("origin"))
     return templates.TemplateResponse(
         request, "erro.html", {"request": request, "titulo": "Pedido recusado",
                                "texto": "Este pedido não saiu de uma tela do sistema, por isso nada foi feito. Abra o sistema pelo endereço de sempre e tente de novo."},
@@ -179,7 +207,7 @@ def _devolver_o_corpo(corpo, receive):
 async def _recusar_pedido_grande_demais(request, tamanho, limite):
     """O corpo anunciado passa do limite da tela (ver limite_do_pedido). Sem login, a recusa sai na hora. Quem está logado tem o resto do envio recebido e jogado fora, sem guardar nada:
     se a resposta saísse antes, o navegador ainda estaria enviando e mostraria "conexão interrompida" no lugar do aviso."""
-    logger.warning("Pedido recusado: %s %s com %d bytes (o limite é %d)", request.method, request.url.path, tamanho, limite)
+    logger.warning("Pedido recusado: %s %.200s com %d bytes (o limite é %d)", request.method, request.url.path, tamanho, limite)
     if getattr(request.state, "usuario", None) is None:
         return PlainTextResponse("Pedido grande demais.", status_code=413)
     while (await request.receive()).get("more_body"):
@@ -303,7 +331,7 @@ def _registrar_acesso(request, status, inicio):
     origem = request.client.host if request.client else "-"
     acesso_log.info("%s %s %s %s %dms %s", request.method, caminho, status, usuario, ms, origem)
     if ms >= 2000:
-        logger.warning("Resposta lenta: %s %s levou %d ms (%s)", request.method, caminho, ms, usuario)
+        logger.warning("Resposta lenta: %s %.200s levou %d ms (%s)", request.method, caminho, ms, usuario)
 
 
 app.add_middleware(PorteiroDoSistema)
@@ -459,7 +487,7 @@ async def numero_grande_demais(request: Request, exc: OverflowError):
     """Um número com 20 dígitos no endereço ou no formulário não cabe no banco (SQLite guarda até 9 quintilhões) e dava erro 500. Um endereço assim
     é um registro que não existe: abre a lista da área com "não encontrado", como qualquer outro número que não existe; num formulário, volta para a
     tela com a mensagem."""
-    logger.warning("Número grande demais em %s %s: %s", request.method, request.url.path, exc)
+    logger.warning("Número grande demais em %s %.200s: %s", request.method, request.url.path, exc)
     if request.method == "GET":
         return _voltar_com_mensagem(request, "Registro não encontrado.", "danger", _lista_da_area(request))
     return _voltar_com_mensagem(request, "Um dos números informados é grande demais. Confira o formulário e tente de novo. Nada foi gravado.")
@@ -473,7 +501,7 @@ app.add_exception_handler(InvalidOperation, numero_grande_demais)
 async def texto_invalido(request: Request, exc: TextoInvalido):
     """Um campo do formulário veio com quebra de linha onde o campo é de uma linha só, ou com caractere de controle (um nulo, um "retorno de carro", um inversor
     de sentido do texto), que estragam telas, planilhas e o registro de atividade. Nada é gravado; a pessoa volta para a tela com o aviso."""
-    logger.warning("Texto recusado em %s %s (campo %.60r)", request.method, request.url.path, exc.args[0] if exc.args else "")
+    logger.warning("Texto recusado em %s %.200s (campo %.60r)", request.method, request.url.path, exc.args[0] if exc.args else "")
     if request.url.path == "/login":
         return RedirectResponse(url="/login?erro=1", status_code=303)
     return _voltar_com_mensagem(
@@ -492,7 +520,7 @@ async def problema_do_banco(request: Request, exc: sqlite3.DatabaseError):
 async def conflito_do_banco(request: Request, exc: sqlite3.IntegrityError):
     """Rede de segurança do banco: um número repetido que escapou da conferência (dois pedidos no mesmo instante) ou um cadastro ligado que deixou
     de existir. O banco já recusou e protegeu os dados; aqui a pessoa vê uma mensagem em vez da página de erro."""
-    logger.warning("Conflito do banco em %s %s: %s", request.method, request.url.path, exc)
+    logger.warning("Conflito do banco em %s %.200s: %s", request.method, request.url.path, exc)
     return _voltar_com_mensagem(
         request, "Não foi possível gravar: já existe um registro com esses dados (um número já usado, por exemplo), ou um cadastro ligado a ele "
                  "deixou de existir. Confira, recarregue a tela e tente de novo. Nada foi gravado.")

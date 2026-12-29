@@ -435,7 +435,7 @@ def marcar_copia_externa(conn):
 
 
 def ultima_copia_externa():
-    """A data (date) da última cópia levada para fora deste computador, ou None se nunca houve."""
+    """A data (date) da última cópia levada para fora deste computador, ou None se nunca houve. Data no futuro não conta: calaria o aviso para sempre."""
     conn = get_connection()
     try:
         linhas = dict(conn.execute("SELECT chave, valor FROM config WHERE chave IN (?, ?)", (CHAVE_COPIA_EXTERNA, _CHAVE_COPIA_PARA_PASTA)).fetchall())
@@ -443,9 +443,11 @@ def ultima_copia_externa():
         conn.close()
     for chave, formato in ((CHAVE_COPIA_EXTERNA, "%Y-%m-%d"), (_CHAVE_COPIA_PARA_PASTA, "%d/%m/%Y %H:%M")):
         try:
-            return datetime.strptime(linhas[chave], formato).date()
+            data = datetime.strptime(linhas[chave], formato).date()
         except (KeyError, TypeError, ValueError):
             continue
+        if data <= _limite_do_futuro().date():
+            return data
     return None
 
 

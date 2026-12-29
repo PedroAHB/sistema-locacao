@@ -75,7 +75,7 @@ class TestCriarUsuario(_Base):
 
     def test_anota_na_tela_atividade(self):
         self._rodar(_Falas(respostas=["carla"], senhas=[NOVA, NOVA]))
-        (linha,) = ler_atividade_recente(database.DATA_DIR / "logs" / "app.log")
+        (linha,) = ler_atividade_recente(database.DATA_DIR / "logs" / "atividade.log")
         self.assertIn("Usuário carla criado pelo Criar Usuario.bat", linha["mensagem"])
 
 

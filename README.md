@@ -572,7 +572,7 @@ Caixa), só exclui com a confirmação e deixa a exclusão registrada em **Ativi
 está com outro cliente, ele recusa e diz com quem. Se as peças já saíram e a quantidade **passa do estoque**, ou se a peça entrou em **manutenção** depois de voltar, a tela pede a
 caixa **"Confirmo que passa do estoque"** e o motivo, e a exceção fica na **Atividade**. Com a peça livre, nada muda.
 
-**O que fica na Atividade (Configurações → Atividade).** Além das exclusões com dinheiro, dos contratos marcados como não devolvidos, dos backups e das trocas de senha, a tela guarda (com o nome de quem fez, o número do contrato e "de tal valor para tal valor") os **ajustes manuais do pagamento do contrato** (Cortesia, Não aplicável e Não recebido, e o caminho de volta deles), o **ajuste da situação do contrato** para Não aplicável (e de volta para Automático) e a **troca do valor pago de um relatório** quando você o corrige e o valor muda. Só entra linha quando alguma coisa mudou de verdade: salvar de novo com o mesmo valor não escreve nada. Cortesia e Não aplicável com pagamento já registrado dizem na linha que o ajuste foi confirmado. A tela tem filtro por **Pessoa** (quem tem acesso ao sistema), por **Período** (hoje, semana, mês ou datas escolhidas, com os dois dias incluídos) e por um **trecho do texto** (número do contrato, nome, valor); os filtros valem juntos, "Limpar filtros" volta ao começo e a tela diz quantas linhas combinam. Aparecem as **200 mais recentes** das que combinam: para ver as mais antigas, escolha um período.
+**O que fica na Atividade (Configurações → Atividade).** Os registros ficam guardados **para sempre**, num arquivo só deles no computador do sistema. Além das exclusões com dinheiro, dos contratos marcados como não devolvidos, dos backups e das trocas de senha, a tela guarda (com o nome de quem fez, o número do contrato e "de tal valor para tal valor") os **ajustes manuais do pagamento do contrato** (Cortesia, Não aplicável e Não recebido, e o caminho de volta deles), o **ajuste da situação do contrato** para Não aplicável (e de volta para Automático) e a **troca do valor pago de um relatório** quando você o corrige e o valor muda. Só entra linha quando alguma coisa mudou de verdade: salvar de novo com o mesmo valor não escreve nada. Cortesia e Não aplicável com pagamento já registrado dizem na linha que o ajuste foi confirmado. A tela tem filtro por **Pessoa** (quem tem acesso ao sistema), por **Período** (hoje, semana, mês ou datas escolhidas, com os dois dias incluídos) e por um **trecho do texto** (número do contrato, nome, valor); os filtros valem juntos, "Limpar filtros" volta ao começo e a tela diz quantas linhas combinam. Aparecem as **200 mais recentes** das que combinam: para ver as mais antigas, escolha um período.
 
 **Data muito à frente de hoje.** A data do relatório (de qualquer tipo, ao lançar e ao corrigir) pode
 ser até **30 dias à frente de hoje**: o relatório é gravado e a ficha mostra o aviso amarelo "A data do
@@ -1344,7 +1344,8 @@ arquivo.
 O botão **"Importar Backup"** substitui todos os dados atuais pelos do arquivo escolhido (o
 estado de antes é guardado automaticamente, com o nome `pre_importacao`). **Os usuários e as senhas de hoje continuam
 valendo** (e quem está com o sistema aberto continua conectado): um backup antigo, ou de
-outro computador, não recria usuários com senhas novas.
+outro computador, não recria usuários com senhas novas. Também continuam os deste computador: desde quando a
+**Atividade** mostra os registros e a data da última cópia para fora (o aviso do Dashboard).
 
 A troca é feita sem risco de deixar o banco pela metade: o arquivo novo é preparado ao lado do banco e
 só então trocado por nome, de uma vez. Se o computador desligar nesse instante, o banco fica inteiro (o
@@ -1660,7 +1661,7 @@ apóstrofo). Tudo isso tem teste em `tests/test_seguranca_parte1.py`. **Trava de
 quantas linhas cada passo mudaria e escreve as listas para conferir em `data/limpeza_simulada`); `--aplicar` faz antes um backup (`locacao_antes-limpeza-dos-dados_...db`), aplica e
 anota cada linha mudada na tabela `limpeza_historico` (lote = data e hora); `--desfazer LOTE` devolve tudo ao que era. Os passos (`--passos a,b,c`): `contrato_vazio`, `documentos`,
 `telefones` (só a escrita: nenhum dígito muda), `fila_clientes`, `fila_contratos`, `fila_ruido` e `atividade` (o registro da tela Atividade começa a valer de agora em diante, pela chave
-`atividade_desde` em `config`; o `app.log` não é apagado e uma cópia vai para `data/logs/arquivo`). Nada é unido nem apagado além do contrato totalmente vazio; o que precisa de decisão
+`atividade_desde` em `config`; o `atividade.log` e o `app.log` não são apagados e uma cópia vai para `data/logs/arquivo`). Nada é unido nem apagado além do contrato totalmente vazio; o que precisa de decisão
 humana vai para a Fila de revisão com o texto "[cliente:123]" / "[contrato:456]", que a Fila mostra como link para o outro cadastro. Rodar de novo não repete nada.
 
 **Edição simultânea.** `app/edicao_simultanea.py` calcula a "versão" de um registro (um código curto das colunas que a tela de edição grava, mais, para contrato e relatório, a lista
@@ -1878,7 +1879,8 @@ a partir do FastAPI 0.142 o `include_router` guarda um `_IncludedRouter` e `app.
 
 | O que | Onde | Para quê |
 |---|---|---|
-| `app.log` | `data/logs/` | erros inesperados e as ações sensíveis (`[ATIVIDADE]`) que a tela Atividade mostra; rodízio de 2 MB × 5 |
+| `app.log` | `data/logs/` | erros inesperados e pedidos recusados; rodízio de 2 MB × 5 |
+| `atividade.log` | `data/logs/` | as ações sensíveis (`[ATIVIDADE]`) que a tela Atividade mostra; **nunca apaga nada** (cerca de 1 MB a cada 6 mil ações). Na primeira abertura depois de 29/12/2026 recebeu o que ainda estava nos `app.log` |
 | `acesso.log` | `data/logs/` | uma linha por pedido: quando, método, endereço **sem a busca**, resposta, quem, quanto demorou (ms) e de que computador; nunca o que foi digitado; rodízio de 1 MB × 5 |
 | `servidor.log` | `data/logs/` | início, queda e encerramento do servidor (e o motivo, com o erro completo), mais o que o `Iniciar Sistema de Locacao.bat` viu; rodízio de 1 MB × 3. Ao abrir, diz se o sistema anterior "parou SEM AVISO" e a hora da última batida de vida; janela fechada, saída do Windows e desligamento também ficam anotados |
 | `vivo.json` | `data/logs/` | a "batida de vida": a cada minuto o sistema regrava este arquivinho (processo, hora e estado: `rodando` ou `encerrado: <motivo>`). Não cresce. É com ele que a próxima abertura descobre quando o sistema anterior sumiu |

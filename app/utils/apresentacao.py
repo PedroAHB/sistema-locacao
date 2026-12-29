@@ -6,6 +6,7 @@ app/main.py, para que qualquer módulo — e os testes — use sem carregar o ap
 import hashlib
 import hmac
 import json
+import os
 import re
 import secrets
 import socket
@@ -332,8 +333,27 @@ _PADRAO_USUARIO_NA_MENSAGEM = re.compile(r" por (.+?)(?=:| com )")
 LIMITE_ATIVIDADE_RECENTE = 200
 
 
+def arquivo_da_atividade(pasta_dos_logs):
+    """Onde ficam os registros da Atividade: data/logs/atividade.log, só deles e sem apagar nada. Até 29/12/2026 eles ficavam no app.log, junto dos erros; na primeira
+    vez, o que ainda está nos app.log é copiado para cá, do mais antigo para o mais novo (os app.log não mudam)."""
+    pasta = Path(pasta_dos_logs)
+    destino = pasta / "atividade.log"
+    if destino.exists():
+        return destino
+    linhas = []
+    for antigo in [*(pasta / f"app.log.{n}" for n in range(5, 0, -1)), pasta / "app.log"]:
+        if antigo.exists():
+            with antigo.open("r", encoding="utf-8", errors="replace") as f:
+                linhas += [linha.rstrip("\n") + "\n" for linha in f if _PADRAO_LINHA_ATIVIDADE.match(linha.rstrip("\n"))]
+    if linhas:
+        provisorio = pasta / "atividade.log.tmp"          # só vira o arquivo de verdade depois de completo: uma queda no meio não deixa meio histórico
+        provisorio.write_text("".join(linhas), encoding="utf-8")
+        os.replace(provisorio, destino)
+    return destino
+
+
 def ler_atividade_recente(caminho_log, limite=LIMITE_ATIVIDADE_RECENTE, desde=None):
-    """Lê as ações sensíveis já registradas em data/logs/app.log (as marcadas com o prefixo
+    """Lê as ações sensíveis já registradas em data/logs/atividade.log (as marcadas com o prefixo
     "[ATIVIDADE]" — ver logger.warning em app/routers/locacoes.py e financeiro.py), mais recente
     primeiro, limitado às últimas `limite` linhas (sem paginação — é um atalho de consulta rápida,
     não um relatório). 'usuario' é só uma extração aproximada de dentro do texto da mensagem (todas

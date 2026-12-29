@@ -27,7 +27,7 @@ from app.utils.semelhanca import (
 from app.utils.apresentacao import (
     CAMPOS_DO_NUMERO, SEM_NUMERO, numero_do_contrato, numero_do_contrato_sql, fmt_moeda, fmt_inteiro, fmt_decimal, plural, fmt_data, fmt_data_hora, intervalo_periodo, lan_ip, endereco_rede_local, STATUS_LABELS, FINANCEIRO_PILL, FINANCEIRO_LABELS,
     EQUIPAMENTO_STATUS_LABELS, rotulo_da_situacao_do_equipamento, CONTA_STATUS_LABELS, ENTIDADE_TIPO_LABELS, marcou, pagina_valida, redirect_msg, url_com_aviso, json_para_tela, celula_de_csv, flash_ctx, resolver_ordenacao,
-    th_sort, _PADRAO_LINHA_ATIVIDADE, _PADRAO_USUARIO_NA_MENSAGEM, LIMITE_ATIVIDADE_RECENTE, ler_atividade_recente, filtrar_atividade, base_ctx,
+    th_sort, _PADRAO_LINHA_ATIVIDADE, _PADRAO_USUARIO_NA_MENSAGEM, LIMITE_ATIVIDADE_RECENTE, arquivo_da_atividade, ler_atividade_recente, filtrar_atividade, base_ctx,
 )  # noqa: F401
 from app.utils.cadastros import (
     normalizar_documento, classificar_documentos_duplicados, cadastro_com_mesmo_documento, cliente_com_mesmo_documento, fornecedor_com_mesmo_documento, equipamento_com_mesmo_nome,

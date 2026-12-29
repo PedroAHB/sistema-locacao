@@ -21,6 +21,7 @@ sys.path.insert(0, str(RAIZ))
 
 from app import database  # noqa: E402
 from app.auth import MINIMO_SENHA, problema_na_senha_nova, redefinir_senha  # noqa: E402
+from app.utils.apresentacao import arquivo_da_atividade  # noqa: E402
 
 TENTATIVAS_DA_SENHA = 3
 
@@ -35,14 +36,14 @@ def listar_usuarios():
 
 
 def anotar_na_atividade(nome_usuario, encerradas):
-    """Uma linha no app.log, no mesmo formato que o sistema usa, para a tela Atividade mostrar. Nunca atrapalha a troca: se não der para escrever, só segue."""
+    """Uma linha no registro da Atividade, no mesmo formato que o sistema usa, para a tela Atividade mostrar. Nunca atrapalha a troca: se não der para escrever, só segue."""
     agora = datetime.datetime.now()
     linha = (f"{agora:%Y-%m-%d %H:%M:%S},{agora.microsecond // 1000:03d} WARNING [ATIVIDADE] Senha de {nome_usuario} redefinida pelo Redefinir Senha.bat, no "
              f"computador do sistema: {encerradas} sessão(ões) da conta encerrada(s).\n")
     try:
         pasta = database.DATA_DIR / "logs"
         pasta.mkdir(parents=True, exist_ok=True)
-        with open(pasta / "app.log", "a", encoding="utf-8") as f:
+        with open(arquivo_da_atividade(pasta), "a", encoding="utf-8") as f:
             f.write(linha)
     except OSError:
         pass

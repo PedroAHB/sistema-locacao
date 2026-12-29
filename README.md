@@ -1230,8 +1230,8 @@ Se você responder **Não**, o sistema abre do mesmo jeito, só neste computador
 `data\rede_recusada.txt`); para liberar depois, dê duplo clique em **`Ferramentas\Liberar Acesso em Rede.bat`**.
 A liberação cria uma regra que aceita
 **só computadores da mesma rede** (Wi-Fi ou cabo, não importa se o Windows chama a rede de Pública
-ou Particular) e também limita a essa rede as regras do Python que o Windows criou sozinho quando
-perguntou "Permitir acesso". Quem está fora da rede (internet, rede de visita) continua sem acesso.
+ou Particular) e também limita a essa rede as regras do Python que o Windows criou sozinho, abertas para qualquer endereço, quando
+perguntou "Permitir acesso" (uma regra que já tem endereços escolhidos fica como está). Quem está fora da rede (internet, rede de visita) continua sem acesso.
 Além do Windows, o próprio sistema recusa (com a tela "Acesso só pela rede da empresa") qualquer
 endereço que não seja do computador ou de uma rede local (`SO_REDE_LOCAL` em `app/seguranca.py`). O sistema também só responde quando é chamado pelo
 endereço em números (o de Configurações), pelo nome do computador (por exemplo `http://PC-DA-LOJA:8740`) ou por `localhost`. Um nome com ponto, como o de um site, abre a
@@ -1312,7 +1312,7 @@ Os backups feitos pelo próprio sistema não têm esse problema: são conferidos
 O sistema avisa quando a pasta `data` está dentro de uma pasta do OneDrive, Dropbox, Google Drive, iCloud, Nextcloud,
 ownCloud, pCloud ou MEGA: o aviso amarelo aparece em **Configurações**, no quadro Backup, e um registro entra em
 **Atividade** a cada vez que o sistema abre. Se aparecer, mova a pasta do sistema para fora da nuvem (por exemplo
-`C:\Locacao`) ou tire a pasta `data` da sincronização. O Histórico de Arquivos do Windows e os antivírus não deixam
+`C:\Users\seu-usuario\Locacao`, onde outra conta do Windows não consegue trocar os arquivos) ou tire a pasta `data` da sincronização. O Histórico de Arquivos do Windows e os antivírus não deixam
 rastro no caminho da pasta, por isso o sistema não consegue avisar deles: confira você mesmo nas configurações desses
 programas. Para ter uma cópia fora do computador, use o botão abaixo.
 

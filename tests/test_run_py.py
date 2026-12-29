@@ -339,6 +339,55 @@ class LiberarRedeNoIniciar(unittest.TestCase):
         fim, chamadas, recusada, regra = self._rodar(dados_de_teste=True)
         self.assertEqual((fim.returncode, chamadas, recusada, regra), (0, [], False, False))
 
+    def _liberar(self, argumento="", quebra=False):
+        """Roda o Liberar Acesso em Rede.bat de verdade, sem pedir administrador e com os comandos do firewall trocados por funções de MENTIRA, que só anotam o que receberam."""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as pasta:
+            raiz, registro = Path(pasta) / "a pasta", Path(pasta) / "chamadas.txt"
+            (raiz / "Ferramentas").mkdir(parents=True)
+            (raiz / "data").mkdir()
+            (raiz / "data" / "rede_recusada.txt").write_bytes(b"recusada")
+            for nome in ("net", "powershell"):                                # um programa posto na pasta do sistema por outra pessoa: nunca pode ser chamado
+                (raiz / f"{nome}.bat").write_bytes(b'@echo INTRUSO>>"%STUB_REGISTRO%"\r\n@exit /b 0\r\n')
+            mentira = ("function Anotar { Add-Content $env:STUB_REGISTRO ($args -join ' ') };"
+                       "function Get-NetFirewallRule { [CmdletBinding()] param($DisplayName, $Direction, $Enabled, $Action) if ($DisplayName) { return };"
+                       " 'python.exe=Any', 'python antigo=10.0.0.5', 'Outro programa=Any' | ForEach-Object { $n, $e = $_ -split '='; [pscustomobject]@{ DisplayName = $n; Endereco = $e } } };"
+                       "function Get-NetFirewallAddressFilter { process { [pscustomobject]@{ RemoteAddress = $_.Endereco } } };"
+                       "function Remove-NetFirewallRule { process { } };"
+                       "function Set-NetFirewallRule { [CmdletBinding()] param([Parameter(ValueFromPipeline)]$r, $RemoteAddress) process { Anotar 'limitou' $r.DisplayName $RemoteAddress } };"
+                       "function New-NetFirewallRule { [CmdletBinding()] param($DisplayName, $Direction, $Action, $Protocol, $LocalPort, $RemoteAddress, $Profile)"
+                       " if ($env:STUB_QUEBRA) { throw 'recusado' }; Anotar 'criou' $Direction $Action $Protocol $LocalPort $RemoteAddress $Profile };")
+            texto = (FERRAMENTAS / "Liberar Acesso em Rede.bat").read_text(encoding="ascii")
+            for antes, depois in ((" -Verb RunAs", " -WindowStyle Hidden"), ('"$ErrorActionPreference = \'Stop\';"', f'"$ErrorActionPreference = \'Stop\';{mentira}"')):
+                self.assertEqual(texto.count(antes), 1, antes)
+                texto = texto.replace(antes, depois)
+            (raiz / "Ferramentas" / "Liberar.bat").write_bytes(texto.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
+            ambiente = {**os.environ, "STUB_REGISTRO": str(registro), "STUB_QUEBRA": "1" if quebra else ""}
+            fim = subprocess.run(["cmd", "/c", str(raiz / "Ferramentas" / "Liberar.bat"), *([argumento] if argumento else [])], cwd=raiz, env=ambiente, capture_output=True, stdin=subprocess.DEVNULL, timeout=90)
+            return fim.stdout, registro.read_text(encoding="utf-8-sig").splitlines() if registro.exists() else [], (raiz / "data" / "rede_recusada.txt").exists()
+
+    def test_o_liberar_cria_so_a_regra_do_sistema_e_nao_abre_mais_a_regra_de_outro_programa(self):
+        for argumento in ("/auto", ""):
+            with self.subTest(argumento):
+                saida, chamadas, recusada = self._liberar(argumento)
+                self.assertEqual(chamadas, ["criou Inbound Allow TCP 8740 LocalSubnet Any", "limitou python.exe LocalSubnet"], saida)
+                self.assertFalse(recusada)
+                self.assertEqual(b"Pronto. A porta 8740" in saida, argumento == "")
+
+    def test_o_liberar_que_nao_deu_certo_avisa_e_guarda_a_recusa(self):
+        for argumento in ("/auto", ""):
+            with self.subTest(argumento):
+                saida, chamadas, recusada = self._liberar(argumento, quebra=True)
+                self.assertEqual((chamadas, recusada), ([], True), saida)
+                self.assertEqual(b"nao foi liberado" in saida, argumento == "")
+
+    def test_so_os_comandos_fixos_do_firewall_rodam_como_administrador(self):
+        """O arquivo da pasta nunca se abre de novo como administrador, e o PowerShell é o do Windows, pelo caminho completo."""
+        texto = (FERRAMENTAS / "Liberar Acesso em Rede.bat").read_text(encoding="ascii")
+        self.assertNotIn("%~f0", texto)
+        self.assertIn(r"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe", texto)
+        comandos = [linha for linha in texto.splitlines() if not linha.startswith("rem ")]
+        self.assertFalse([linha for linha in comandos if re.match(r"\s*(net|netsh|powershell)\b", linha)])
+
     def test_o_liberar_a_mao_pergunta_com_pausa_e_o_automatico_fecha_sozinho_e_apaga_a_recusa(self):
         texto = (FERRAMENTAS / "Liberar Acesso em Rede.bat").read_text(encoding="ascii")
         self.assertIn('"%~1"=="/auto"', texto)

@@ -162,11 +162,25 @@ class TestCopiarParaPendrive(_Base):
         self.assertEqual(self._sql("SELECT valor FROM config WHERE chave='pasta_copia_backup'"), [])
 
     def test_pasta_de_rede_e_recusada(self):
-        for caminho in ("\\\\servidor\\backups", "//servidor/backups"):
-            with self.subTest(caminho=caminho):
+        """De qualquer jeito que ela seja escrita, e ANTES de olhar se a pasta existe: só olhar já faria este computador se apresentar ao outro."""
+        for caminho in ("\\\\servidor\\backups", "//servidor/backups", "/\\servidor\\backups", "\\/servidor/backups", "\\\\?\\UNC\\servidor\\backups", "\\??\\UNC\\servidor\\backups",
+                        ' "/\\servidor\\backups"', "Backups", "\\Backups", "E:Backups"):
+            with self.subTest(caminho=caminho), mock.patch.object(config_router, "Path", side_effect=AssertionError("não podia tocar na pasta")):
                 r = self._copiar(caminho)
-                self.assertEqual(r.tipo, "danger")
+                self.assertEqual((r.status, r.tipo), (303, "danger"))
                 self.assertIn("pastas de rede não são aceitas", r.msg)
+
+    def test_letra_que_aponta_para_a_rede_e_recusada_e_a_do_pendrive_nao(self):
+        with mock.patch.object(backup_mod.ctypes.windll.kernel32, "GetDriveTypeW", return_value=4) as tipo:       # 4 = unidade de rede (DRIVE_REMOTE)
+            r = self._copiar(self.pendrive)
+            self.assertEqual(r.tipo, "danger")
+            self.assertIn("pastas de rede não são aceitas", r.msg)
+            tipo.assert_called_once_with(self.pendrive.drive + "\\")
+        self.assertEqual(list(self.pendrive.iterdir()), [])
+        for tipo_da_unidade in (2, 3):       # pendrive e disco
+            with mock.patch.object(backup_mod.ctypes.windll.kernel32, "GetDriveTypeW", return_value=tipo_da_unidade):
+                self.assertTrue(backup_mod.pasta_deste_computador("e:/Backups"))
+                self.assertTrue(backup_mod.pasta_deste_computador("E:"))
 
     def test_pasta_dentro_da_pasta_do_sistema_e_recusada(self):
         self.backups.mkdir(parents=True, exist_ok=True)

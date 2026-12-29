@@ -5,11 +5,13 @@ já não for recente) e outra periodicamente enquanto ele fica em uso. Cada cóp
 conferida (PRAGMA integrity_check) logo depois de criada, e uma falha nunca derruba
 o sistema nem para a rotina: é registrada na Atividade e tentada de novo."""
 import contextlib
+import ctypes
 import functools
 import hashlib
 import itertools
 import logging
 import os
+import re
 import shutil
 import sqlite3
 import threading
@@ -675,6 +677,12 @@ def copiar_extras_para_pasta(pasta):
     except (OSError, zipfile.BadZipFile, BackupDanificado) as erro:
         logger.warning("[ATIVIDADE] O programa (ZIP) não foi copiado para %s: %s", pasta, erro)
     return copiados
+
+
+def pasta_deste_computador(pasta):
+    """True se o texto `pasta` começa pela letra de um disco ("E:\\Backups") e essa letra não é de uma pasta da rede. Não toca na pasta: só perguntar se uma pasta de rede existe já faz o
+    Windows se apresentar, com o usuário dele, ao outro computador. Aceitar só a letra (e não recusar "\\\\") pega todos os jeitos de escrever: "/\\servidor", "\\\\?\\UNC\\servidor"..."""
+    return bool(re.fullmatch(r"[A-Za-z]:([\\/].*)?", pasta)) and ctypes.windll.kernel32.GetDriveTypeW(pasta[:2] + "\\") != 4       # 4 = DRIVE_REMOTE
 
 
 def mesma_unidade_do_sistema(pasta):

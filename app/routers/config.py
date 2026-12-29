@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse, Response
 
 from app.backup import (
     BASE_DIR, BACKUP_DIR, MANTER_DIAS, INTERVALO_PERIODICO_HORAS, criar_backup, copia_sem_senhas, arquivo_integro, conferir_selo, copiar_extras_para_pasta, copiar_para_pasta, gravar_no_disco,
-    marcar_copia_externa, mesma_unidade_do_sistema, objetos_de_fora_do_esquema, servico_de_sincronizacao_da_pasta,
+    marcar_copia_externa, mesma_unidade_do_sistema, objetos_de_fora_do_esquema, pasta_deste_computador, servico_de_sincronizacao_da_pasta,
 )
 from app.database import (
     get_connection, gravacoes_paradas, leituras_paradas, atualizar_esquema_do_arquivo, ler_acessos_do_banco, levar_acessos_para_o_arquivo, DB_PATH, DATA_DIR,
@@ -181,9 +181,10 @@ def copiar_backup_para_pasta(request: Request, pasta: str = Form("")):
     pasta = (pasta or "").strip().strip('"')
     if not pasta:
         return redirect_msg("/config", "Informe a pasta do pendrive ou do HD externo (por exemplo E:\\Backups).", "danger")
-    if pasta.startswith("\\\\") or pasta.startswith("//"):
+    if not pasta_deste_computador(pasta):
         return redirect_msg(
-            "/config", "Esta cópia é só para um pendrive, HD externo ou outro disco deste computador — pastas de rede não são aceitas.", "danger")
+            "/config", "Escreva a pasta começando pela letra do disco (por exemplo E:\\Backups). Esta cópia é só para um pendrive, HD externo ou outro disco deste computador — "
+            "pastas de rede não são aceitas, nem uma letra que aponta para a rede.", "danger")
     destino = Path(pasta)
     if not destino.is_dir():
         return redirect_msg(

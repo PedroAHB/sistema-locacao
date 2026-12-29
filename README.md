@@ -1339,7 +1339,7 @@ Se um dia você restaurar o sistema pela cópia, crie uma senha nova para cada u
 
 Cada clique guarda um arquivo novo, com data e hora no nome; o sistema nunca apaga nada
 da pasta do pendrive (apague as cópias antigas de lá quando quiser). Só são aceitas
-pastas deste computador ou de pendrive/HD externo, fora da pasta do sistema — **pastas de rede não** (por decisão da
+pastas deste computador ou de pendrive/HD externo, fora da pasta do sistema — **pastas de rede não**, nem uma letra de disco que aponta para a rede (por decisão da
 empresa, nada sai para rede ou nuvem). Faça isso com regularidade (por exemplo, uma vez
 por semana).
 

@@ -1277,7 +1277,8 @@ inteiras** ao criar o backup e grava dentro dele um selo (um resumo de todo o co
 backup depois (Importar Backup, a cópia para o pendrive, `Restaurar Backup.bat`) tem o selo conferido: um
 byte trocado dentro dos dados (um CPF que vira "XPF", um texto que deixa de poder ser lido), que a
 conferência de integridade do SQLite sozinha não percebe, faz o backup ser **recusado**. Os backups feitos
-antes desta versão não têm selo: continuam valendo, com a estrutura conferida e um aviso amarelo.
+antes desta versão não têm selo: continuam valendo, com um aviso amarelo, desde que o arquivo possa ser
+lido inteiro.
 
 **Se o computador cair no meio de um backup**, o arquivo fica com o final `.parcial` e só vira backup
 (`.db`) depois de inteiro e conferido; na abertura seguinte o sistema separa o que ficou pela metade na

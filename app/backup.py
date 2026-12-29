@@ -143,11 +143,12 @@ def _resumo_do_conteudo(conn):
     linhas = 0
     for (tabela,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall():
         h.update(f"\x00{tabela}\x00".encode("utf-8"))
+        nome = '"' + tabela.replace('"', '""') + '"'
         filtro = f" WHERE chave != '{CHAVE_DO_SELO}'" if tabela == "config" else ""
         try:
-            cursor = conn.execute(f"SELECT * FROM [{tabela}]{filtro} ORDER BY rowid")
+            cursor = conn.execute(f"SELECT * FROM {nome}{filtro} ORDER BY rowid")
         except sqlite3.OperationalError:       # tabela sem rowid
-            cursor = conn.execute(f"SELECT * FROM [{tabela}]{filtro} ORDER BY 1, 2")
+            cursor = conn.execute(f"SELECT * FROM {nome}{filtro} ORDER BY 1, 2")
         for linha in cursor:
             h.update(repr(tuple(linha)).encode("utf-8"))
             linhas += 1
@@ -172,19 +173,19 @@ def selar_backup(caminho):
 
 
 def conferir_selo(caminho):
-    """(situação, detalhe) do selo de um arquivo de backup: "confere" (o conteúdo é o de quando o backup foi criado), "sem_selo" (backup de uma versão antiga: só a estrutura dele pôde ser
-    conferida), "nao_confere" (o arquivo foi alterado depois de criado) ou "ilegivel" (alguma tabela não pôde nem ser lida). Abre o arquivo só para ler e sem mexer nele."""
+    """(situação, detalhe) do selo de um arquivo de backup: "confere" (o conteúdo é o de quando o backup foi criado), "sem_selo" (backup de uma versão antiga, ou o do fechamento de um banco
+    muito grande: dá para ler inteiro, mas não dá para saber se foi alterado), "nao_confere" (o arquivo foi alterado depois de criado) ou "ilegivel" (alguma tabela não pôde nem ser lida). Abre o arquivo só para ler e sem mexer nele."""
     try:
         conn = sqlite3.connect(f"file:{quote(Path(caminho).as_posix(), safe='/:')}?immutable=1", uri=True)
         try:
             guardado = conn.execute("SELECT valor FROM config WHERE chave=?", (CHAVE_DO_SELO,)).fetchone()
-            if not guardado:
-                return "sem_selo", ""
-            resumo, linhas = _resumo_do_conteudo(conn)
+            resumo, linhas = _resumo_do_conteudo(conn)       # também sem selo: um arquivo que não se deixa ler inteiro, importado, faria falhar todos os backups seguintes
         finally:
             conn.close()
     except sqlite3.Error as erro:
         return "ilegivel", f"alguma tabela não pôde ser lida por inteiro ({type(erro).__name__})"       # a mensagem do SQLite traz o texto do dado ilegível: não se repassa
+    if not guardado:
+        return "sem_selo", ""
     if guardado[0] == f"sha256:{resumo}:{linhas}":
         return "confere", ""
     return "nao_confere", "o conteúdo do arquivo não é mais o de quando o backup foi criado"
@@ -236,6 +237,9 @@ def criar_backup(prefixo=None, com_selo=True):
         try:
             origem_conn.backup(destino_conn)
             apagar_os_logins(destino_conn)
+            if not com_selo:       # o banco em uso guarda o selo do último backup importado ou restaurado: na cópia, ele diria que o backup foi alterado
+                destino_conn.execute("DELETE FROM config WHERE chave=?", (CHAVE_DO_SELO,))
+                destino_conn.commit()
         finally:
             destino_conn.close()
     except Exception:

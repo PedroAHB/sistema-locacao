@@ -347,6 +347,12 @@ def _trocar_o_arquivo_do_banco(novo, destino, tentativas=5, espera=0.5, acessos=
 
 def _recusa_do_selo(request, situacao):
     """A resposta para um backup cujo selo de conferência não bate (app/backup.py): alterado depois de criado, ou com alguma tabela que não pode ser lida por inteiro."""
+    if situacao == "ilegivel":
+        return _importacao_recusada(
+            request, "alguma tabela do backup não pode ser lida por inteiro (ilegivel)",
+            "O arquivo escolhido foi alterado ou está danificado por dentro: uma parte dele não pode ser lida. "
+            f"{FRASE_NADA_IMPORTADO} Use outro backup (a lista de Configurações mostra os que o sistema fez) ou gere um novo no computador de origem.",
+        )
     return _importacao_recusada(
         request, f"o selo de conferência do backup não bate ({situacao})",
         "O arquivo escolhido foi alterado ou está danificado por dentro: o selo de conferência que o próprio sistema gravou nele não bate com o conteúdo. "

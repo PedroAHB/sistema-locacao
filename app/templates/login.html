@@ -22,6 +22,8 @@
         {% if espera >= 60 %}{{ ((espera / 60)|round(0, 'ceil')|int)|plural('minuto', 'minutos') }}{% else %}{{ espera|plural('segundo', 'segundos') }}{% endif %}
         e tente de novo.
       </div>
+    {% elif erro == 'ocupado' %}
+      <div class="flash danger" role="alert">Muita gente entrando ao mesmo tempo. Espere alguns segundos e tente de novo.</div>
     {% elif erro %}
       <div class="flash danger" role="alert">Usuário ou senha incorretos.</div>
     {% endif %}

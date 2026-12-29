@@ -17,6 +17,7 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.datastructures import MutableHeaders
+from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
 from app import manutencao as manutencao_mod
 from app.auth import COOKIE_SESSAO, usuario_da_sessao
@@ -27,7 +28,7 @@ from app.database import (
 )
 from app.confirmacao import ConfirmacaoAusente, MENSAGEM_DE_CONFIRMACAO_AUSENTE
 from app.erros_do_banco import classificar as classificar_erro_do_banco, deve_avisar_na_atividade
-from app.seguranca import acesso_de_fora_da_rede, cabecalhos_da_resposta, endereco_do_login, TextoInvalido, conferir_textos_do_formulario, pedido_de_outro_site
+from app.seguranca import acesso_de_fora_da_rede, cabecalhos_da_resposta, endereco_do_login, TextoInvalido, conferir_textos_do_formulario, limite_do_pedido, pedido_de_outro_site
 from app.utils import (
     th_sort, url_com_aviso, FINANCEIRO_PILL, FINANCEIRO_LABELS, EQUIPAMENTO_STATUS_LABELS, CONTA_STATUS_LABELS,
     ENTIDADE_TIPO_LABELS, fmt_moeda, fmt_inteiro, fmt_decimal, plural, fmt_data, fmt_data_hora, numero_do_contrato,
@@ -175,6 +176,17 @@ def _devolver_o_corpo(corpo, receive):
     return receber
 
 
+async def _recusar_pedido_grande_demais(request, tamanho, limite):
+    """O corpo anunciado passa do limite da tela (ver limite_do_pedido). Sem login, a recusa sai na hora. Quem está logado tem o resto do envio recebido e jogado fora, sem guardar nada:
+    se a resposta saísse antes, o navegador ainda estaria enviando e mostraria "conexão interrompida" no lugar do aviso."""
+    logger.warning("Pedido recusado: %s %s com %d bytes (o limite é %d)", request.method, request.url.path, tamanho, limite)
+    if getattr(request.state, "usuario", None) is None:
+        return PlainTextResponse("Pedido grande demais.", status_code=413)
+    while (await request.receive()).get("more_body"):
+        pass
+    return _voltar_com_mensagem(request, f"O envio tem {tamanho / 1_048_576:.0f} MB e passa do limite desta tela ({limite // 1_048_576} MB). Nada foi gravado.")
+
+
 class PorteiroDoSistema:
     """O que vale para TODO pedido, numa passada só (antes eram cinco camadas de @app.middleware, e cada uma criava uma tarefa e uma fila a mais por pedido). De fora para dentro:
 
@@ -184,7 +196,8 @@ class PorteiroDoSistema:
     3. registro de acesso: uma linha em data/logs/acesso.log por pedido (ver acesso_log), inclusive o que foi mandado para o login;
     4. login (_conferir_entrada): todas as telas exigem estar logado, exceto a própria tela de login e os arquivos estáticos (CSS/logo). Sem isso, qualquer pessoa na rede local
        conseguiria ver/editar/apagar todos os dados sem senha nenhuma;
-    5. 'no-cache' nos arquivos de /static: sem isso o navegador os guarda por tempo indefinido e quem já usou o sistema pode não ver uma atualização visual. 'no-cache' não desliga o
+    5. tamanho do pedido (limite_do_pedido): o corpo que passa do limite é cortado enquanto chega, antes de encher a memória ou o disco, inclusive quando não diz o tamanho;
+    6. 'no-cache' nos arquivos de /static: sem isso o navegador os guarda por tempo indefinido e quem já usou o sistema pode não ver uma atualização visual. 'no-cache' não desliga o
        cache — só obriga o navegador a confirmar com o servidor a cada vez (rápido, resposta 304 se nada mudou) antes de reusar o que já tem guardado."""
 
     def __init__(self, app):
@@ -213,6 +226,8 @@ class PorteiroDoSistema:
                 cabecalhos = MutableHeaders(scope=mensagem)
                 if estatico:
                     cabecalhos["Cache-Control"] = "no-cache"
+                if mensagem["status"] == 413:
+                    cabecalhos["Connection"] = "close"        # sem isto o servidor continuaria recebendo (e jogando fora) o resto do pedido recusado
                 # o envio deu certo e a gravação guardou o código: lembra para onde ele redirecionou, para um envio repetido mostrar o mesmo resultado
                 envio, destino = pedido["envio"], cabecalhos.get("location")
                 if envio and envio["gravado"] and destino and mensagem["status"] in (301, 302, 303, 307, 308):
@@ -222,14 +237,22 @@ class PorteiroDoSistema:
                     cabecalhos.setdefault(nome, valor)
             await send(mensagem)
 
+        async def seguir(scope, receive, send):
+            if getattr(request.state, "usuario", None) is None:       # login, /saude e arquivos: não gravam nem têm código de envio
+                await self.app(scope, receive, send)
+            else:
+                await self._atender(Request(scope, receive), scope, receive, send, pedido)
+
         try:
             recusa = _conferir_entrada(request)
+            if recusa is None:
+                limite, tamanho = limite_do_pedido(request.url.path, getattr(request.state, "usuario", None) is not None), request.headers.get("content-length", "")
+                if tamanho.isdecimal() and int(tamanho) > limite:
+                    recusa = await _recusar_pedido_grande_demais(request, int(tamanho), limite)
             if recusa is not None:
                 await recusa(scope, receive, enviar)
-            elif getattr(request.state, "usuario", None) is None:       # login, /saude e arquivos: não gravam nem têm código de envio
-                await self.app(scope, receive, enviar)
             else:
-                await self._atender(request, scope, receive, enviar, pedido)
+                await RequestBodyLimitMiddleware(seguir, limite)(scope, receive, enviar)
         finally:
             encerrar(500)
 

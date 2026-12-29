@@ -8,6 +8,7 @@ import hashlib
 import math
 import secrets
 import sqlite3
+import threading
 import time
 from collections import namedtuple
 
@@ -21,40 +22,74 @@ DURACAO_SESSAO = 60 * 60 * 24 * 7  # segundos (uma semana) — vale também para
 _TOLERANCIA_DO_RELOGIO = TOLERANCIA_DO_RELOGIO_MINUTOS * 60       # segundos: um login criado até 10 minutos "à frente" do relógio de agora ainda é de agora
 
 # Bloqueio de tentativas de login — mesmo padrão do dicionário de sessões acima
-# (em memória, local, sem biblioteca nova). Chave: nome de usuário normalizado
-# (minúsculo) -> {"falhas": int, "bloqueado_ate": timestamp epoch | None}. Some
-# sozinho se o processo reiniciar, o que é aceitável pelo mesmo motivo das sessões.
+# (em memória, local, sem biblioteca nova). Vale por APARELHO (decisão do dono, 28/12/2026): errar a senha de alguém num computador não deixa essa pessoa de fora
+# nos outros. Duas contagens: (nome em minúsculas, endereço do aparelho) e (None, endereço), que soma todos os nomes tentados ali.
+# -> {"falhas": int, "bloqueado_ate": timestamp epoch | None, "ultima": timestamp epoch}. Some sozinho se o processo reiniciar, o que é aceitável pelo mesmo motivo das sessões.
 _TENTATIVAS_FALHAS = {}
+_TRAVA_DAS_TENTATIVAS = threading.RLock()
 LIMITE_TENTATIVAS = 5  # tentativas erradas livres antes de começar a bloquear
+LIMITE_POR_APARELHO = 20  # o mesmo, somando todos os nomes tentados no aparelho
 INTERVALOS_BLOQUEIO = [30, 120, 600]  # segundos: 30s, depois 2min, depois 10min (fica no último)
+ESQUECER_DEPOIS = 30 * 60  # segundos sem errar para a contagem recomeçar do zero
+MAXIMO_DE_REGISTROS = 1000  # passou disto, saem os vencidos e, se não bastar, o mais antigo
+MAXIMO_DO_NOME = 100  # nome de usuário maior que isto não é de ninguém: é recusado antes de qualquer conta
+_VAGAS_PARA_CONFERIR = threading.BoundedSemaphore(4)  # quantas senhas são conferidas ao mesmo tempo (cada uma ocupa um núcleo do computador por uma fração de segundo)
+ESPERA_POR_VAGA = 3  # segundos
 
 
-def _chave_tentativas(nome_usuario: str) -> str:
-    return (nome_usuario or "").strip().lower()
+class LoginOcupado(Exception):
+    """Há senhas demais sendo conferidas agora: a pessoa tenta de novo em alguns segundos (não conta como erro)."""
 
 
-def segundos_bloqueado(nome_usuario: str) -> int:
-    """Quantos segundos faltam até esse usuário poder tentar de novo — 0 se não
+def _chaves_das_tentativas(nome_usuario: str, aparelho: str):
+    return ((nome_usuario or "").strip().lower(), aparelho), (None, aparelho)
+
+
+def segundos_bloqueado(nome_usuario: str, aparelho: str = "") -> int:
+    """Quantos segundos faltam até esse usuário poder tentar de novo nesse aparelho — 0 se não
     estiver bloqueado no momento. Não distingue usuário existente de inexistente
     (evita também um jeito de descobrir por tentativa e erro quais nomes de
     usuário existem no sistema)."""
-    estado = _TENTATIVAS_FALHAS.get(_chave_tentativas(nome_usuario))
-    if not estado or not estado["bloqueado_ate"]:
-        return 0
-    return max(0, round(estado["bloqueado_ate"] - time.time()))
+    estados = [_TENTATIVAS_FALHAS.get(chave) for chave in _chaves_das_tentativas(nome_usuario, aparelho)]
+    return max([0, *(round(e["bloqueado_ate"] - time.time()) for e in estados if e and e["bloqueado_ate"])])
 
 
-def _registrar_falha(nome_usuario: str):
-    chave = _chave_tentativas(nome_usuario)
-    estado = _TENTATIVAS_FALHAS.setdefault(chave, {"falhas": 0, "bloqueado_ate": None})
-    estado["falhas"] += 1
-    if estado["falhas"] >= LIMITE_TENTATIVAS:
-        indice = min(estado["falhas"] - LIMITE_TENTATIVAS, len(INTERVALOS_BLOQUEIO) - 1)
-        estado["bloqueado_ate"] = time.time() + INTERVALOS_BLOQUEIO[indice]
+def _registrar_falha(nome_usuario: str, aparelho: str = ""):
+    agora = time.time()
+    with _TRAVA_DAS_TENTATIVAS:
+        for chave, limite in zip(_chaves_das_tentativas(nome_usuario, aparelho), (LIMITE_TENTATIVAS, LIMITE_POR_APARELHO)):
+            estado = _TENTATIVAS_FALHAS.get(chave)
+            if not estado or agora - estado["ultima"] > ESQUECER_DEPOIS:
+                _abrir_espaco_para_mais_um(agora)
+                estado = _TENTATIVAS_FALHAS[chave] = {"falhas": 0, "bloqueado_ate": None}
+            estado["falhas"] += 1
+            estado["ultima"] = agora
+            if estado["falhas"] >= limite:
+                estado["bloqueado_ate"] = agora + INTERVALOS_BLOQUEIO[min(estado["falhas"] - limite, len(INTERVALOS_BLOQUEIO) - 1)]
 
 
-def _registrar_sucesso(nome_usuario: str):
-    _TENTATIVAS_FALHAS.pop(_chave_tentativas(nome_usuario), None)
+def _abrir_espaco_para_mais_um(agora):
+    if len(_TENTATIVAS_FALHAS) < MAXIMO_DE_REGISTROS:
+        return
+    for chave in [c for c, e in _TENTATIVAS_FALHAS.items() if agora - e["ultima"] > ESQUECER_DEPOIS]:
+        del _TENTATIVAS_FALHAS[chave]
+    while len(_TENTATIVAS_FALHAS) >= MAXIMO_DE_REGISTROS:
+        del _TENTATIVAS_FALHAS[min(_TENTATIVAS_FALHAS, key=lambda c: _TENTATIVAS_FALHAS[c]["ultima"])]
+
+
+def _reservar_tentativa(nome_usuario: str, aparelho: str) -> bool:
+    """Conta a tentativa como erro ANTES de conferir a senha (o acerto apaga a conta): vários pedidos ao mesmo tempo não passam do limite. False = está bloqueado."""
+    with _TRAVA_DAS_TENTATIVAS:
+        if segundos_bloqueado(nome_usuario, aparelho) > 0:
+            return False
+        _registrar_falha(nome_usuario, aparelho)
+        return True
+
+
+def _registrar_sucesso(nome_usuario: str, aparelho: str = ""):
+    with _TRAVA_DAS_TENTATIVAS:
+        for chave in _chaves_das_tentativas(nome_usuario, aparelho):
+            _TENTATIVAS_FALHAS.pop(chave, None)
 
 
 def hash_senha(senha: str) -> str:
@@ -87,29 +122,41 @@ def _confere_hash(senha: str, hash_salvo: str) -> bool:
         return False
 
 
-def autenticar(nome_usuario: str, senha: str):
+def autenticar(nome_usuario: str, senha: str, aparelho: str = ""):
     """Confere usuário/senha contra o banco. Retorna o nome do usuário (já com a
     grafia salva, ex.: 'admin') se bater, ou None.
 
     Antes de tudo, confere o bloqueio por tentativas erradas (ver segundos_bloqueado)
     — enquanto bloqueado, nem chega a consultar o banco/conferir o hash, então uma
-    enxurrada de tentativas durante o bloqueio não custa CPU nenhuma."""
+    enxurrada de tentativas durante o bloqueio não custa CPU nenhuma. Levanta LoginOcupado
+    se há senhas demais sendo conferidas neste instante."""
     nome_usuario = (nome_usuario or "").strip()
-    if not nome_usuario or not senha:
+    if not nome_usuario or not senha or len(nome_usuario) > MAXIMO_DO_NOME:
         return None
-    if segundos_bloqueado(nome_usuario) > 0:
+    if segundos_bloqueado(nome_usuario, aparelho) > 0:
         return None
+    if not _VAGAS_PARA_CONFERIR.acquire(timeout=ESPERA_POR_VAGA):
+        raise LoginOcupado
+    try:
+        return _conferir_senha(nome_usuario, senha, aparelho)
+    finally:
+        _VAGAS_PARA_CONFERIR.release()
+
+
+def _conferir_senha(nome_usuario, senha, aparelho):
     conn = get_connection()
     row = conn.execute(
         "SELECT nome_usuario, senha_hash FROM usuarios WHERE nome_usuario=? COLLATE NOCASE AND ativo=1",
         (nome_usuario,),
     ).fetchone()
     conn.close()
+    if not _reservar_tentativa(nome_usuario, aparelho):
+        return None
     if not row:
         # usuário que não existe: faz a mesma conta de senha que faria para um que existe, para a resposta não demorar menos e entregar quais nomes existem
         _confere_hash(senha, _HASH_SEM_USUARIO)
     if row and _confere_hash(senha, row["senha_hash"]):
-        _registrar_sucesso(nome_usuario)
+        _registrar_sucesso(nome_usuario, aparelho)
         if hash_desatualizado(row["senha_hash"]):
             novo = hash_senha(senha)          # antes de abrir a gravação: a conta do PBKDF2 não segura o banco travado
             try:
@@ -122,7 +169,6 @@ def autenticar(nome_usuario: str, senha: str):
             except sqlite3.Error:
                 pass          # banco ocupado: a pessoa entra do mesmo jeito e o hash é regravado no próximo login
         return row["nome_usuario"]
-    _registrar_falha(nome_usuario)
     return None
 
 
@@ -236,9 +282,9 @@ def _gravar_senha_nova(nome_usuario: str, senha_nova: str, manter_token=None):
         conn.close()
 
 
-def trocar_senha(nome_usuario: str, senha_atual: str, senha_nova: str, confirmacao: str, token_atual=None):
+def trocar_senha(nome_usuario: str, senha_atual: str, senha_nova: str, confirmacao: str, token_atual=None, aparelho: str = ""):
     """A própria pessoa troca a senha (tela "Minha conta"). Confere a senha atual com o mesmo bloqueio por tentativas do login (errar a atual 5 vezes
-    bloqueia a conta por um tempo, para quem pegou um computador aberto não descobrir a senha por aqui). Ao trocar, as outras sessões da conta são
+    bloqueia a conta por um tempo nesse aparelho, para quem pegou um computador aberto não descobrir a senha por aqui). Ao trocar, as outras sessões da conta são
     encerradas; a de quem trocou (`token_atual`) continua. Devolve um ResultadoTroca."""
     if not senha_atual or not senha_nova or not confirmacao:
         return ResultadoTroca("Preencha a senha atual, a nova senha e a confirmação.", False, 0)
@@ -247,11 +293,14 @@ def trocar_senha(nome_usuario: str, senha_atual: str, senha_nova: str, confirmac
     problema = problema_na_senha_nova(senha_nova, nome_usuario)
     if problema:
         return ResultadoTroca(problema, False, 0)
-    espera = segundos_bloqueado(nome_usuario)
+    espera = segundos_bloqueado(nome_usuario, aparelho)
     if espera > 0:
         return ResultadoTroca(f"Muitas tentativas erradas seguidas. Aguarde {texto_de_espera(espera)} e tente de novo.", False, 0)
-    if not autenticar(nome_usuario, senha_atual):
-        return ResultadoTroca("A senha atual está incorreta.", True, 0)
+    try:
+        if not autenticar(nome_usuario, senha_atual, aparelho):
+            return ResultadoTroca("A senha atual está incorreta.", True, 0)
+    except LoginOcupado:
+        return ResultadoTroca("Muita gente entrando ao mesmo tempo. Espere alguns segundos e tente de novo.", False, 0)
     if senha_nova == senha_atual:
         return ResultadoTroca("A nova senha precisa ser diferente da atual.", False, 0)
     encerradas = _gravar_senha_nova(nome_usuario, senha_nova, token_atual)

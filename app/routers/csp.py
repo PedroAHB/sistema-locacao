@@ -39,7 +39,7 @@ async def receber_aviso_da_trava_de_conteudo(request: Request):
     registro (data/logs/app.log), sem a consulta do endereço, cortada em tamanho, uma vez para cada defeito diferente. Quem estiver logado pode mandar; nada
     é gravado no banco e nada do que chega é executado nem mostrado."""
     try:
-        corpo = (await request.body())[:LIMITE_DO_AVISO_BYTES]
+        corpo = (await request.body())[:LIMITE_DO_AVISO_BYTES]        # (o pedido inteiro já chega limitado: ver limite_do_pedido em app/seguranca.py)
     except RuntimeError:        # um corpo mandado como formulário já foi lido pela conferência dos campos de texto: não é um aviso de verdade
         return Response(status_code=204)
     try:

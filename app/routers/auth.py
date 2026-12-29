@@ -3,7 +3,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app.auth import COOKIE_SESSAO, DURACAO_SESSAO, autenticar, criar_sessao, encerrar_sessao, segundos_bloqueado
+from app.auth import COOKIE_SESSAO, DURACAO_SESSAO, LoginOcupado, autenticar, criar_sessao, encerrar_sessao, segundos_bloqueado
 from app.seguranca import destino_depois_do_login
 
 router = APIRouter()
@@ -17,13 +17,17 @@ def login_form(request: Request, erro: str = "", espera: int = 0, volta: str = "
 
 
 @router.post("/login")
-def login_confirmar(nome_usuario: str = Form(...), senha: str = Form(...), volta: str = Form("")):
+def login_confirmar(request: Request, nome_usuario: str = Form(...), senha: str = Form(...), volta: str = Form("")):
     volta = destino_depois_do_login(volta)             # conferida de novo aqui: o campo do formulário não é de confiança (nunca um endereço de outro site)
     de_novo = f"&volta={quote(volta, safe='')}" if volta else ""      # errou a senha ou foi bloqueado: a tela do login continua sabendo para onde voltar
-    espera = segundos_bloqueado(nome_usuario)
+    aparelho = request.client.host if request.client else ""
+    espera = segundos_bloqueado(nome_usuario, aparelho)
     if espera > 0:
         return RedirectResponse(url=f"/login?erro=bloqueado&espera={espera}{de_novo}", status_code=303)
-    usuario = autenticar(nome_usuario, senha)
+    try:
+        usuario = autenticar(nome_usuario, senha, aparelho)
+    except LoginOcupado:
+        return RedirectResponse(url=f"/login?erro=ocupado{de_novo}", status_code=303)
     if not usuario:
         return RedirectResponse(url=f"/login?erro=1{de_novo}", status_code=303)
     token = criar_sessao(usuario)

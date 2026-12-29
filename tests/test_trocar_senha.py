@@ -177,14 +177,14 @@ class TestRecusas(_Base):
         self._recusada(self._trocar(SENHA_ADMIN, NOVA), "Muitas tentativas erradas seguidas. Aguarde")      # nem com a atual certa
         self.assertEqual(self._hash(), antes)
         self.assertRegex(self._entrar("admin", SENHA_ADMIN)[1], r"^/login\?erro=bloqueado")                  # o contador é o mesmo do login
-        auth._TENTATIVAS_FALHAS["admin"]["bloqueado_ate"] = time.time() - 1
+        auth._TENTATIVAS_FALHAS[("admin", "127.0.0.1")]["bloqueado_ate"] = time.time() - 1
         self.assertEqual(self._trocar(SENHA_ADMIN, NOVA).tipo, "success")
 
     def test_acertar_a_atual_zera_a_contagem(self):
         for _ in range(auth.LIMITE_TENTATIVAS - 1):
             self._trocar("senha-errada-inventada", NOVA)
         self.assertEqual(self._trocar(SENHA_ADMIN, NOVA).tipo, "success")
-        self.assertNotIn("admin", auth._TENTATIVAS_FALHAS)
+        self.assertNotIn(("admin", "127.0.0.1"), auth._TENTATIVAS_FALHAS)
 
     def test_as_regras_da_senha_nova(self):
         casos = [

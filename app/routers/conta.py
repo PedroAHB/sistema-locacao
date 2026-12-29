@@ -24,7 +24,8 @@ def index(request: Request):
 def trocar(request: Request, senha_atual: str = Form(""), nova_senha: str = Form(""), confirmar_senha: str = Form("")):
     """Troca a senha de quem está logado. Nenhuma senha vai para o endereço, para o registro de acesso ou para o log de atividade."""
     usuario = getattr(request.state, "usuario", None)
-    resultado = trocar_senha(usuario, senha_atual, nova_senha, confirmar_senha, request.cookies.get(COOKIE_SESSAO))
+    resultado = trocar_senha(usuario, senha_atual, nova_senha, confirmar_senha, request.cookies.get(COOKIE_SESSAO),
+                             request.client.host if request.client else "")
     if resultado.erro:
         if resultado.atual_errada:
             logger.warning("[ATIVIDADE] Troca de senha recusada (a senha atual estava errada) por %s.", usuario)

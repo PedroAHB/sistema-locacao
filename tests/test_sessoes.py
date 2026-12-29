@@ -121,7 +121,7 @@ class TestSessoesNoBanco(unittest.TestCase):
         from unittest import mock
         from app.routers import auth as rota
         with mock.patch.object(rota, "autenticar", return_value="admin"), mock.patch.object(rota, "criar_sessao", return_value="tok"):
-            resposta = rota.login_confirmar(nome_usuario="admin", senha="qualquer")
+            resposta = rota.login_confirmar(mock.Mock(client=None), nome_usuario="admin", senha="qualquer")
         cookie = resposta.headers["set-cookie"]
         self.assertIn(f"{auth.COOKIE_SESSAO}=tok", cookie)
         self.assertIn("Max-Age=604800", cookie)  # 7 dias em segundos

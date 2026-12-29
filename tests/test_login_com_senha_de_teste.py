@@ -26,6 +26,7 @@ from tests.ajuda_servidor import BaseComServidor
 
 SENHA_ADMIN = "senha-so-de-teste-1"      # a mesma que BaseComServidor guarda no hash de admin
 SENHA_OPERADOR = "senha-so-de-teste-2"
+APARELHO = "127.0.0.1"                   # de onde os pedidos do teste saem: o bloqueio é por usuário e aparelho
 
 
 class _Base(BaseComServidor):
@@ -159,9 +160,9 @@ class TestBloqueio(_Base):
 
     def test_cinco_erros_bloqueiam_ate_com_a_senha_certa(self):
         self._errar(auth.LIMITE_TENTATIVAS - 1)
-        self.assertEqual(auth.segundos_bloqueado("admin"), 0)                          # ainda livre na quarta
+        self.assertEqual(auth.segundos_bloqueado("admin", APARELHO), 0)                          # ainda livre na quarta
         self._login("admin", "senha-errada")                                           # a quinta bloqueia
-        self.assertGreater(auth.segundos_bloqueado("admin"), 0)
+        self.assertGreater(auth.segundos_bloqueado("admin", APARELHO), 0)
         status, local, cookie = self._login("admin", SENHA_ADMIN)
         self.assertEqual((status, cookie), (303, ""))
         self.assertRegex(local, r"^/login\?erro=bloqueado&espera=(29|30)$")
@@ -190,38 +191,38 @@ class TestBloqueio(_Base):
 
     def test_o_bloqueio_nao_diferencia_maiuscula(self):
         self._errar(auth.LIMITE_TENTATIVAS, "ADMIN")
-        self.assertGreater(auth.segundos_bloqueado("admin"), 0)
+        self.assertGreater(auth.segundos_bloqueado("admin", APARELHO), 0)
 
     def test_passado_o_prazo_entra_de_novo(self):
         self._errar(auth.LIMITE_TENTATIVAS)
-        auth._TENTATIVAS_FALHAS["admin"]["bloqueado_ate"] = time.time() - 1
+        auth._TENTATIVAS_FALHAS[("admin", APARELHO)]["bloqueado_ate"] = time.time() - 1
         self.assertEqual(self._login("admin", SENHA_ADMIN)[1], "/")
-        self.assertEqual(auth.segundos_bloqueado("admin"), 0)
+        self.assertEqual(auth.segundos_bloqueado("admin", APARELHO), 0)
 
     def test_acertar_zera_as_tentativas_erradas(self):
         self._errar(auth.LIMITE_TENTATIVAS - 1)
         self.assertEqual(self._login("admin", SENHA_ADMIN)[1], "/")
-        self.assertNotIn("admin", auth._TENTATIVAS_FALHAS)
+        self.assertNotIn(("admin", APARELHO), auth._TENTATIVAS_FALHAS)
         self._errar(auth.LIMITE_TENTATIVAS - 1)                                        # recomeça do zero: quatro erros de novo não bloqueiam
-        self.assertEqual(auth.segundos_bloqueado("admin"), 0)
+        self.assertEqual(auth.segundos_bloqueado("admin", APARELHO), 0)
 
     def test_o_bloqueio_cresce_30s_2min_10min_e_para_no_ultimo(self):
         esperado = [30, 120, 600, 600, 600]
         for n, segundos in enumerate(esperado):
             for _ in range(auth.LIMITE_TENTATIVAS if n == 0 else 1):
-                auth._registrar_falha("admin")
-            self.assertAlmostEqual(auth.segundos_bloqueado("admin"), segundos, delta=2, msg=f"bloqueio {n + 1}")
-            auth._TENTATIVAS_FALHAS["admin"]["bloqueado_ate"] = None               # passou o prazo: a próxima falha bloqueia de novo, mais tempo
+                auth._registrar_falha("admin", APARELHO)
+            self.assertAlmostEqual(auth.segundos_bloqueado("admin", APARELHO), segundos, delta=2, msg=f"bloqueio {n + 1}")
+            auth._TENTATIVAS_FALHAS[("admin", APARELHO)]["bloqueado_ate"] = None               # passou o prazo: a próxima falha bloqueia de novo, mais tempo
 
     def test_enquanto_bloqueado_nem_confere_a_senha(self):
         self._errar(auth.LIMITE_TENTATIVAS)
         from unittest import mock
         with mock.patch.object(auth, "_confere_hash", side_effect=AssertionError("não devia conferir o hash")):
-            self.assertIsNone(auth.autenticar("admin", SENHA_ADMIN))
+            self.assertIsNone(auth.autenticar("admin", SENHA_ADMIN, APARELHO))
 
     def test_nome_de_usuario_inexistente_tambem_conta_tentativas(self):
         self._errar(auth.LIMITE_TENTATIVAS, "fantasma")
-        self.assertGreater(auth.segundos_bloqueado("fantasma"), 0)                     # sem revelar se o nome existe
+        self.assertGreater(auth.segundos_bloqueado("fantasma", APARELHO), 0)                     # sem revelar se o nome existe
 
 
 class TestUsuarioDesativadoESair(_Base):
@@ -271,7 +272,7 @@ class TestFuncoesDoLogin(unittest.TestCase):
         self.addCleanup(auth._TENTATIVAS_FALHAS.clear)
         for n in range(1, auth.LIMITE_TENTATIVAS):
             auth._registrar_falha("Teste")
-            self.assertEqual(auth._TENTATIVAS_FALHAS["teste"]["falhas"], n)
+            self.assertEqual(auth._TENTATIVAS_FALHAS[("teste", "")]["falhas"], n)
             self.assertEqual(auth.segundos_bloqueado("Teste"), 0)
         auth._registrar_falha("Teste")
         self.assertGreater(auth.segundos_bloqueado("Teste"), 0)

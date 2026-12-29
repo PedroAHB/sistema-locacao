@@ -171,6 +171,21 @@ def texto_aceito(nome: str, valor: str) -> bool:
     return nome in campos_de_varias_linhas() or not _QUEBRA_DE_LINHA.search(valor)
 
 
+_MB = 1024 * 1024
+LIMITE_SEM_LOGIN = 64 * 1024                 # a tela de login manda poucas centenas de letras
+LIMITE_COMUM_DO_PEDIDO = 10 * _MB            # o maior formulário do sistema (milhares de caixas marcadas) não chega a 1 MB
+_LIMITES_PROPRIOS = {                        # telas que recebem arquivo: o limite do arquivo, que a própria tela confere, com uma folga para o resto do formulário
+    "/config/importar": 500 * _MB + LIMITE_SEM_LOGIN,
+    "/config/importar-planilha/conferir": 20 * _MB + LIMITE_SEM_LOGIN,
+    "/csp-relatorio": LIMITE_SEM_LOGIN,
+}
+
+
+def limite_do_pedido(caminho: str, logado: bool) -> int:
+    """Quantos bytes o corpo de um pedido pode ter. Quem aplica é o PorteiroDoSistema (app/main.py), enquanto o pedido chega."""
+    return _LIMITES_PROPRIOS.get(caminho, LIMITE_COMUM_DO_PEDIDO) if logado else LIMITE_SEM_LOGIN
+
+
 LIMITE_DE_CAMPOS_DO_FORMULARIO = 20000       # o Starlette só aceita 1000 campos por formulário e responde 400 em inglês; uma tela com centenas de caixas marcadas (Resumo de Locação) passa disso
 
 

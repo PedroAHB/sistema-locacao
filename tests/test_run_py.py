@@ -100,6 +100,31 @@ class EscolherPorta(unittest.TestCase):
         self.assertIn("arquivo", cfg["loggers"]["uvicorn"]["handlers"])
         self.assertNotIn("arquivo", cfg["loggers"]["uvicorn.error"].get("handlers", []))
 
+    def test_servidor_log_troca_de_arquivo_quando_enche_e_nao_perde_linhas(self):
+        import logging.config
+        import tempfile
+        log = logging.getLogger("locacao.servidor")
+        nossos, do_uvicorn = log.handlers[:], logging.getLogger("uvicorn").handlers[:]
+        log.handlers.clear()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as pasta, mock.patch("run.pasta_dos_logs", lambda: Path(pasta)):
+            try:
+                run.log_do_servidor().info("abriu")
+                logging.config.dictConfig(run.configuracao_de_log_do_uvicorn())
+                run.log_do_servidor().info("sistema iniciado")                 # como no principal(): depois de o uvicorn abrir
+                logging.getLogger("uvicorn").handlers = [h for h in logging.getLogger("uvicorn").handlers if hasattr(h, "baseFilename")]        # sem escrever na janela
+                for i in range(1100):
+                    logging.getLogger("uvicorn.error").warning("pedido malfeito %d %s", i, "x" * 1000)
+                run.log_do_servidor().info("motivo da parada")
+                textos = [(Path(pasta) / n).read_text(encoding="utf-8") for n in ("servidor.log.1", "servidor.log")]
+            finally:
+                for h in {*log.handlers, *logging.getLogger("uvicorn").handlers}:
+                    h.close()
+                log.handlers, logging.getLogger("uvicorn").handlers = nossos, do_uvicorn
+        self.assertIn("INFO abriu", textos[0])
+        self.assertIn("WARNING uvicorn: pedido malfeito 0 ", textos[0])
+        self.assertIn("WARNING uvicorn: pedido malfeito 1099 ", textos[1])
+        self.assertIn("INFO motivo da parada", textos[1])
+
     def test_porta_de_outro_programa_usa_outra_depois_de_esperar(self):
         agora, dormir = self._relogio()
         porta, situacao = run.escolher_porta(8740, espera=5, livre=lambda p: False, no_ar=lambda p: False, agora=agora, dormir=dormir, qualquer=lambda: 54321)

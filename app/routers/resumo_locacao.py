@@ -17,18 +17,12 @@ from app.relatorios_dados import sem_acento
 from app.routers.relatorios import _usuario, dados_da_empresa
 from app.seguranca import LIMITE_DE_CAMPOS_DO_FORMULARIO
 from app.utils import base_ctx, marcou, plural, redirect_msg
-from app.validacao import data_do_banco
+from app.validacao import data_do_filtro as _data
 
 logger = logging.getLogger("locacao")
 router = APIRouter(prefix="/relatorios/resumo-de-locacao")
 CAMINHO = "/relatorios/resumo-de-locacao"
 FORMATOS = {"docx": ("Word", TIPO_DOCX), "pdf": ("PDF", exportacao.PDF_TIPO)}
-
-
-def _data(texto):
-    """A data do filtro (AAAA-MM-DD), ou vazio quando o endereço foi mexido à mão e não é uma data de verdade."""
-    texto = (texto or "").strip()
-    return texto if texto and data_do_banco(texto) else ""
 
 
 def _endereco_da_tela(cliente=0, inicio="", fim="", busca=""):

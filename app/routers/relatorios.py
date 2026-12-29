@@ -11,7 +11,7 @@ from app import exportacao, relatorios_dados
 from app.database import ate_alguem_gravar, get_connection, lembrar
 from app.dinheiro import centavos, reais, somar
 from app.faturamento import faturamento_por_equipamento, faturamento_por_mes
-from app.validacao import data_do_banco
+from app.validacao import data_do_banco, data_do_filtro
 from app.utils import (
     base_ctx, status_efetivo_sql, STATUS_LABELS, FINANCEIRO_LABELS, valores_de_exibicao, fmt_data, fmt_moeda, plural, telefones_do_cliente, pagina_valida,
     numero_do_contrato, numero_do_contrato_sql, celula_de_csv, partes_telefone, formatar_telefone, redirect_msg,
@@ -332,7 +332,7 @@ def _milhar(n):
 
 @router.get("/locacoes")
 def locacoes(request: Request, inicio: str = "", fim: str = "", formato: str = "html", pagina: int = 1, cliente: str = "", situacao: str = "", pagamento: str = ""):
-    cliente = cliente.strip()
+    inicio, fim, cliente = data_do_filtro(inicio), data_do_filtro(fim), cliente.strip()
     situacao, pagamento = _escolha(situacao, SITUACOES_DO_CONTRATO, ""), _escolha(pagamento, PAGAMENTOS_DO_CONTRATO, "")
     conn = get_connection()
     linhas = linhas_locacoes_periodo(conn, inicio, fim, data_crua=(formato in ("xlsx", "pdf")), cliente=cliente, situacao=situacao, pagamento=pagamento)      # tudo: os totais são do filtro inteiro
@@ -559,6 +559,7 @@ VAZIO_DO_FATURAMENTO_NO_PERIODO = ("Nenhuma devolução cobrada neste período. 
 
 @router.get("/faturamento")
 def faturamento(request: Request, inicio: str = "", fim: str = "", formato: str = "html"):
+    inicio, fim = data_do_filtro(inicio), data_do_filtro(fim)
     conn = get_connection()
     avisos = []     # lançamentos com data inválida: ficam fora da conta e são listados no aviso da tela
     meses = faturamento_por_mes(conn, inicio, fim, avisos)
@@ -591,6 +592,7 @@ def faturamento(request: Request, inicio: str = "", fim: str = "", formato: str 
 
 @router.get("/faturamento-equipamentos")
 def faturamento_equipamentos(request: Request, inicio: str = "", fim: str = "", formato: str = "html"):
+    inicio, fim = data_do_filtro(inicio), data_do_filtro(fim)
     conn = get_connection()
     linhas = faturamento_por_equipamento(conn, inicio, fim)
     conn.close()

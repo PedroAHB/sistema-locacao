@@ -445,7 +445,7 @@ def somar_excecao_de_restricao(conn, locacao_id, excecao, onde):
     else:
         gravar_excecao_de_restricao(conn, locacao_id, excecao)
     logging.getLogger("locacao").warning(
-        "Exceção de restrição autorizada por %s: %s, contrato %s, cliente %s (id %s). Motivo: %s",
+        "[ATIVIDADE] Exceção de restrição autorizada por %s: %s, contrato %s, cliente %s (id %s). Motivo: %s",
         excecao["por"], onde, contrato["numero_contrato"], contrato["nome"], contrato["cliente_id"], excecao["motivo"])
 
 

@@ -193,6 +193,12 @@ def data_do_banco(texto):
     return _dia(str(texto).strip()[:10])
 
 
+def data_do_filtro(texto):
+    """A data de um filtro do endereço (AAAA-MM-DD), ou vazio quando o endereço foi mexido à mão e não é uma data de verdade: o texto digitado não vai para a tela nem para a Atividade."""
+    dia = data_do_banco(texto)
+    return dia.isoformat() if dia else ""
+
+
 def dias_desde(texto, hoje):
     """Quantos dias se passaram, POR DATA (a hora do dia não conta), de uma data gravada até `hoje` (nunca negativo); None se a data não existe. É a conta de todo "dias de atraso" e
     "dias em campo" das telas, a mesma da cobrança (dias_cobrados): um prazo de ontem às 20 h já é 1 dia de atraso hoje às 10 h, nas telas e na conta."""

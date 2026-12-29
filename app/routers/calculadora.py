@@ -293,7 +293,7 @@ def _gravar_o_novo_contrato(conn, cliente, cliente_id, numero_contrato, inicio, 
     if excecao:
         from app.main import logger
         logger.warning(
-            "Exceção de restrição autorizada por %s: contrato %s, cliente %s (id %s). Motivo: %s",
+            "[ATIVIDADE] Exceção de restrição autorizada por %s: contrato %s, cliente %s (id %s). Motivo: %s",
             excecao["por"], numero_contrato, cliente["nome"], cliente_id, excecao["motivo"],
         )
     numero_sistema = f"LOC-{locacao_id:06d}"
@@ -697,7 +697,7 @@ def _atualizar_o_contrato(conn, locacao_id, voltar, cliente, cliente_id, numero_
         if excecao:
             from app.main import logger
             logger.warning(
-                "Exceção de restrição autorizada por %s: contrato %s passou para o cliente %s (id %s). Motivo: %s",
+                "[ATIVIDADE] Exceção de restrição autorizada por %s: contrato %s passou para o cliente %s (id %s). Motivo: %s",
                 excecao["por"], numero_contrato, cliente["nome"], cliente_id, excecao["motivo"],
             )
     elif excecao:
@@ -746,6 +746,29 @@ def _mensagem_da_edicao(valor_antes, total, n_devolucoes, inicio_mudou, cobranca
                else f" e continua {fmt_moeda(cobranca_depois)}.")
         )
     return mensagem
+
+
+_CAMPOS_DA_EDICAO = (("numero_contrato", "número", str), ("data_hora_inicio", "início", fmt_data_hora), ("data_devolucao_prevista", "término previsto", fmt_data_hora),
+                     ("desconto", "desconto", fmt_moeda), ("acrescimo", "acréscimo", fmt_moeda), ("frete", "frete", fmt_moeda), ("valor_original", "valor", fmt_moeda))
+
+
+def _registrar_a_edicao(conn, usuario, antes):
+    """A linha da Atividade da edição do contrato: o cliente, o número, as datas e os valores que mudaram, de quanto para quanto. `antes` é a linha do contrato lida antes de gravar.
+    Salvar sem mudar nada disso não escreve."""
+    depois = conn.execute("SELECT * FROM locacoes WHERE id=?", (antes["id"],)).fetchone()
+    mudancas = []
+    if antes["cliente_id"] != depois["cliente_id"]:
+        nomes = {c["id"]: c["nome"] for c in conn.execute("SELECT id, nome FROM clientes WHERE id IN (?, ?)", (antes["cliente_id"], depois["cliente_id"]))}
+        mudancas.append(f"cliente {nomes.get(antes['cliente_id'], 'sem cadastro')} → {nomes.get(depois['cliente_id'])}")
+        if antes["excecao_restricao_em"]:
+            mudancas.append(f"saiu a exceção de restrição do cliente anterior, autorizada por {antes['excecao_restricao_por']} ({antes['excecao_restricao_motivo']})")
+    for campo, nome, texto in _CAMPOS_DA_EDICAO:
+        de, para = (texto(linha[campo]) if linha[campo] is not None else "—" for linha in (antes, depois))
+        if de != para:
+            mudancas.append(f"{nome} {de} → {para}")
+    if mudancas:
+        from app.main import logger
+        logger.warning("[ATIVIDADE] Contrato %s editado por %s: %s.", antes["numero_contrato"], usuario, "; ".join(mudancas))
 
 
 @router.post("/{locacao_id}/editar")
@@ -847,6 +870,7 @@ def editar(
     recalcular_valor_total_contrato(conn, locacao_id)
 
     conn.commit()
+    _registrar_a_edicao(conn, usuario, locacao)
     conn.close()
     if excecao_estoque:
         registrar_excecao_de_estoque(usuario, f"Contrato {numero_contrato}", excecao_estoque)

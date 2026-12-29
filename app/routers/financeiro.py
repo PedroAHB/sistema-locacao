@@ -420,9 +420,19 @@ def receber_editar_form(request: Request, cid: int):
     return templates.TemplateResponse(request, "financeiro_editar.html", ctx)
 
 
+def _registrar_edicao_da_conta(request, conn, lado, cid, antes):
+    """A linha da Atividade de uma conta editada (`lado` = "receber" ou "pagar"): o que mudou, de quanto para quanto. `antes` é a linha lida antes de gravar; salvar sem mudar nada não escreve."""
+    depois = conn.execute(f"SELECT * FROM contas_{lado} WHERE id=?", (cid,)).fetchone()
+    campos = ("valor", "vencimento", "descricao", "forma_pagamento" if lado == "receber" else "categoria")
+    mudancas = [f"{_NOME_DO_CAMPO[c]} {_texto_do_campo(c, antes[c])} → {_texto_do_campo(c, depois[c])}" for c in campos if (antes[c] or None) != (depois[c] or None)]
+    if mudancas:
+        from app.main import logger
+        logger.warning("[ATIVIDADE] Conta a %s %s editada por %s: %s.", lado, cid, getattr(request.state, "usuario", None), "; ".join(mudancas))
+
+
 @router.post("/receber/{cid}/editar")
 def receber_editar_salvar(
-    cid: int, descricao: str = Form(""), valor: float = Form(...),
+    request: Request, cid: int, descricao: str = Form(""), valor: float = Form(...),
     vencimento: str = Form(""), forma_pagamento: str = Form(""), versao: str = Form(""),
 ):
     erro = validar_valor(valor)
@@ -434,7 +444,7 @@ def receber_editar_salvar(
     valor = arredondar(valor)
     conn = get_connection()
     conta = conn.execute(
-        "SELECT valor, valor_pago, status, descricao, locacao_id, forma_pagamento FROM contas_receber WHERE id=?", (cid,)).fetchone()
+        "SELECT valor, valor_pago, status, descricao, locacao_id, forma_pagamento, vencimento FROM contas_receber WHERE id=?", (cid,)).fetchone()
     if not conta:
         conn.close()
         return redirect_msg("/financeiro?tab=receber", "Conta não encontrada. Volte à lista e abra de novo.", "danger")
@@ -456,6 +466,7 @@ def receber_editar_salvar(
             return redirect_msg(f"/financeiro/receber/{cid}/editar", erro, "danger")
         dividiu = automatica_antes["automatica"] and centavos(valor) < centavos(automatica_antes["valor"])
         conn.commit()
+        _registrar_edicao_da_conta(request, conn, "receber", cid, conta)
         conn.close()
         return redirect_msg(
             "/financeiro?tab=receber",
@@ -477,6 +488,7 @@ def receber_editar_salvar(
         (descricao.strip() or None, valor, vencimento, forma_pagamento, novo_status, cid),
     )
     conn.commit()
+    _registrar_edicao_da_conta(request, conn, "receber", cid, conta)
     conn.close()
     return redirect_msg("/financeiro?tab=receber", "Conta atualizada.")
 
@@ -660,7 +672,7 @@ def pagar_editar_form(request: Request, cid: int):
 
 @router.post("/pagar/{cid}/editar")
 def pagar_editar_salvar(
-    cid: int, descricao: str = Form(""), valor: float = Form(...),
+    request: Request, cid: int, descricao: str = Form(""), valor: float = Form(...),
     vencimento: str = Form(""), categoria: str = Form(""), versao: str = Form(""),
 ):
     erro = validar_valor(valor)
@@ -671,7 +683,7 @@ def pagar_editar_salvar(
         return redirect_msg(f"/financeiro/pagar/{cid}/editar", erro, "danger")
     valor = arredondar(valor)
     conn = get_connection()
-    conta = conn.execute("SELECT valor_pago, status FROM contas_pagar WHERE id=?", (cid,)).fetchone()
+    conta = conn.execute("SELECT valor, valor_pago, status, descricao, vencimento, categoria FROM contas_pagar WHERE id=?", (cid,)).fetchone()
     if not conta:
         conn.close()
         return redirect_msg("/financeiro?tab=pagar", "Conta não encontrada. Volte à lista e abra de novo.", "danger")
@@ -692,6 +704,7 @@ def pagar_editar_salvar(
         (descricao.strip() or None, valor, vencimento, categoria.strip() or None, novo_status, cid),
     )
     conn.commit()
+    _registrar_edicao_da_conta(request, conn, "pagar", cid, conta)
     conn.close()
     return redirect_msg("/financeiro?tab=pagar", "Conta atualizada.")
 
@@ -715,7 +728,7 @@ def pagar_cancelar(request: Request, cid: int):
 
 @router.post("/movimentacao/novo")
 def movimentacao_novo(
-    tipo: str = Form(...), valor: float = Form(...), data: str = Form(""),
+    request: Request, tipo: str = Form(...), valor: float = Form(...), data: str = Form(""),
     categoria: str = Form(""), descricao: str = Form(""),
 ):
     erro = None if tipo in ("entrada", "saida") else "Escolha se o lançamento é uma entrada ou uma saída."
@@ -728,24 +741,27 @@ def movimentacao_novo(
         return redirect_msg("/financeiro?tab=movimentacoes", erro, "danger")
     valor = arredondar(valor)
     conn = get_connection()
-    conn.execute(
+    lancamento = conn.execute(
         "INSERT INTO movimentacoes (tipo, valor, data, categoria, descricao) VALUES (?, ?, ?, ?, ?)",
         (tipo, valor, data, categoria.strip() or None, descricao.strip() or None),
-    )
+    ).lastrowid
     conn.commit()
     conn.close()
+    from app.main import logger
+    logger.warning("[ATIVIDADE] Lançamento %s do caixa registrado por %s: %s.", lancamento, getattr(request.state, "usuario", None),
+                   _resumo_do_lancamento({"tipo": tipo, "valor": valor, "data": data, "descricao": descricao.strip(), "vinculo": "avulso"}))
     return redirect_msg("/financeiro?tab=movimentacoes", "Lançamento registrado no caixa.")
 
 
 VOLTAR_AO_CAIXA = "/financeiro?tab=movimentacoes"
 _NOME_DO_CAMPO = {"valor": "valor", "data": "data", "tipo": "tipo", "categoria": "categoria", "descricao": "descrição",
-                  "forma_pagamento": "forma de pagamento", "responsavel": "quem pagou"}
+                  "forma_pagamento": "forma de pagamento", "responsavel": "quem pagou", "vencimento": "vencimento"}
 
 
 def _texto_do_campo(campo, valor):
     if campo == "valor":
         return fmt_moeda(valor)
-    if campo == "data":
+    if campo in ("data", "vencimento") and valor:
         return fmt_data_hora(valor) if len(valor or "") > 10 else fmt_data(valor)
     if campo == "tipo":
         return "entrada" if valor == "entrada" else "saída"

@@ -38,7 +38,7 @@ def listar_usuarios():
 def anotar_na_atividade(nome_usuario, encerradas):
     """Uma linha no registro da Atividade, no mesmo formato que o sistema usa, para a tela Atividade mostrar. Nunca atrapalha a troca: se não der para escrever, só segue."""
     agora = datetime.datetime.now()
-    linha = (f"{agora:%Y-%m-%d %H:%M:%S},{agora.microsecond // 1000:03d} WARNING [ATIVIDADE] Senha de {nome_usuario} redefinida pelo Redefinir Senha.bat, no "
+    linha = (f"{agora:%Y-%m-%d %H:%M:%S},{agora.microsecond // 1000:03d} WARNING [ATIVIDADE] [por: ] Senha de {nome_usuario} redefinida pelo Redefinir Senha.bat, no "
              f"computador do sistema: {encerradas} sessão(ões) da conta encerrada(s).\n")
     try:
         pasta = database.DATA_DIR / "logs"

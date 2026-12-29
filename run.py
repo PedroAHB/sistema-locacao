@@ -78,6 +78,14 @@ def pasta_dos_logs():
     return Path(os.environ.get("LOCACAO_DADOS") or BASE_DIR / "data") / "logs"
 
 
+class _FormatoDoServidor(logging.Formatter):
+    """Diz quais linhas do servidor.log são do uvicorn."""
+
+    def format(self, record):
+        record.de_quem = "uvicorn: " if record.name.startswith("uvicorn") else ""
+        return super().format(record)
+
+
 def log_do_servidor():
     """Registro de início, queda e encerramento (data/logs/servidor.log), com rodízio de arquivos."""
     lg = logging.getLogger("locacao.servidor")
@@ -85,7 +93,7 @@ def log_do_servidor():
         pasta = pasta_dos_logs()
         pasta.mkdir(parents=True, exist_ok=True)
         h = logging.handlers.RotatingFileHandler(pasta / "servidor.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
-        h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        h.setFormatter(_FormatoDoServidor("%(asctime)s %(levelname)s %(de_quem)s%(message)s"))
         lg.addHandler(h)
         lg.setLevel(logging.INFO)
         lg.propagate = False
@@ -312,11 +320,8 @@ def configuracao_de_log_do_uvicorn():
     """A de sempre do uvicorn, com um arquivo a mais (data/logs/servidor.log): erros do servidor que antes só apareciam na janela agora ficam guardados."""
     import uvicorn
     cfg = copy.deepcopy(uvicorn.config.LOGGING_CONFIG)
-    pasta = pasta_dos_logs()
-    pasta.mkdir(parents=True, exist_ok=True)
-    cfg["formatters"]["arquivo"] = {"format": "%(asctime)s %(levelname)s uvicorn: %(message)s"}
-    cfg["handlers"]["arquivo"] = {"class": "logging.handlers.RotatingFileHandler", "filename": str(pasta / "servidor.log"), "maxBytes": 1_000_000, "backupCount": 3,
-                                  "encoding": "utf-8", "formatter": "arquivo"}
+    # o mesmo gravador do log_do_servidor: com dois no mesmo arquivo, o Windows não deixa trocar de arquivo quando ele enche, e as linhas seguintes se perdem
+    cfg["handlers"]["arquivo"] = {"()": lambda: log_do_servidor().handlers[0]}
     # só no "uvicorn": o "uvicorn.error" passa tudo para ele, e nos dois a mesma linha sairia repetida
     cfg["loggers"]["uvicorn"]["handlers"] = list(cfg["loggers"]["uvicorn"].get("handlers", [])) + ["arquivo"]
     return cfg

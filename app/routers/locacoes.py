@@ -488,22 +488,27 @@ def atualizar_status(
                      f'{" e inativo" if not cliente["ativo"] else ""}. Para liberar, abra a ficha dele em Clientes.')
     conn.commit()
     conn.close()
-    _registrar_o_ajuste_manual(request, locacao, status_financeiro, nova_situacao_manual, pago)
+    _registrar_o_ajuste_manual(request, locacao, status_financeiro, novo_status_operacional, nova_situacao_manual, pago)
     if aviso:
         return redirect_msg(f"/locacoes/{locacao_id}", f"Situação atualizada. {aviso}", "warning")
     return redirect_msg(f"/locacoes/{locacao_id}", "Situação atualizada.")
 
 
-def _registrar_o_ajuste_manual(request, locacao, status_financeiro, nova_situacao_manual, pago):
-    """Cortesia, Não aplicável e Não recebido são ajustes feitos por uma PESSOA (os outros valores do pagamento são calculados dos relatórios) e tiram o contrato do faturamento: cada mudança
+def _registrar_o_ajuste_manual(request, locacao, status_financeiro, status_operacional, nova_situacao_manual, pago):
+    """No contrato da planilha antiga, o pagamento e a situação são sempre escolhidos por uma pessoa: toda mudança fica registrada. No contrato do sistema,
+    Cortesia, Não aplicável e Não recebido são ajustes feitos por uma PESSOA (os outros valores do pagamento são calculados dos relatórios) e tiram o contrato do faturamento: cada mudança
     deixa uma linha na Atividade com quem fez e de qual valor para qual (MEL-12 da revisão geral de 10/11/2026). O mesmo vale para o ajuste da situação do contrato para Não aplicável.
     `pago` é o que o contrato já tinha de pagamento registrado quando o ajuste (Cortesia ou Não aplicável) foi confirmado; 0 se não tinha."""
     from app.main import logger
     usuario = getattr(getattr(request, "state", None), "usuario", None)
     antes, depois = locacao["status_financeiro"], status_financeiro
-    if antes != depois and (antes in STATUS_FINANCEIRO_MANUAIS or depois in STATUS_FINANCEIRO_MANUAIS):
+    if antes != depois and (locacao["origem"] == "migrado" or antes in STATUS_FINANCEIRO_MANUAIS or depois in STATUS_FINANCEIRO_MANUAIS):
         confirmado = f" O contrato já tinha {fmt_moeda(pago)} de pagamento registrado e o ajuste foi confirmado." if pago else ""
         logger.warning("[ATIVIDADE] Pagamento do contrato %s ajustado por %s: de %s para %s.%s", locacao["numero"], usuario, FINANCEIRO_LABELS.get(antes, antes), FINANCEIRO_LABELS.get(depois, depois), confirmado)
+    if locacao["status_operacional"] != status_operacional:
+        rotulo = {"aberto": "Aberto", "encerrado": "Devolvido"}         # os nomes da ficha do contrato da planilha
+        logger.warning("[ATIVIDADE] Situação do contrato %s ajustada por %s: de %s para %s.", locacao["numero"], usuario,
+                       rotulo.get(locacao["status_operacional"], locacao["status_operacional"]), rotulo.get(status_operacional, status_operacional))
     if (locacao["situacao_manual"] or None) != (nova_situacao_manual or None):
         rotulo = {None: "Automático", "nao_aplicavel": "Não aplicável"}
         logger.warning("[ATIVIDADE] Situação do contrato %s ajustada por %s: de %s para %s.", locacao["numero"], usuario,

@@ -11,6 +11,7 @@ from app.routers.relatorios import (
     FORMATOS_DE_ARQUIVO, LINHAS_DA_SECAO_NA_TELA, LINHAS_POR_PAGINA, _fatia_da_pagina, _milhar, _secao_da_tela, _tela_da_tabela, _texto_do_periodo, _url_do_arquivo, _virgula, entregar_arquivo,
 )
 from app.utils import STATUS_LABELS, base_ctx, fmt_data, fmt_moeda, plural
+from app.validacao import data_do_filtro
 
 router = APIRouter(prefix="/relatorios")
 
@@ -169,6 +170,7 @@ VAZIO_DAS_VENDAS_NO_PERIODO = "Nenhum acessório vendido neste período. Amplie 
 
 @router.get("/vendas-de-acessorios")
 def vendas_de_acessorios(request: Request, inicio: str = "", fim: str = "", formato: str = "html"):
+    inicio, fim = data_do_filtro(inicio), data_do_filtro(fim)
     conn = get_connection()
     vendas, resumo = relatorios_dados.vendas_de_acessorios(conn, inicio, fim)
     conn.close()

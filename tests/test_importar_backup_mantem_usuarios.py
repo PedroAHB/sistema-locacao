@@ -167,6 +167,30 @@ class TestImportarMantemOsMarcosDesteComputador(_Base):
         self.assertIn(MENSAGEM_DE_SUCESSO, self._importar(arquivo)[1])
         self.assertEqual(self._marcos(), hoje)
 
+    def test_importacao_que_falha_nao_cria_linha_falsa_na_atividade(self):
+        from app.main import LOG_DIR
+        # o nome de uma regra do arquivo aparece no texto do erro; aqui ele traz uma linha pronta, com cara de registro da Atividade
+        falsa = "2026-12-01 10:00:00,000 WARNING [ATIVIDADE] Contrato FALSO-1 excluído por admin: x"
+
+        def preparar(c):
+            gatilhos = c.execute("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND sql LIKE '%perda%'").fetchall()
+            for nome, _ in gatilhos:
+                c.execute(f"DROP TRIGGER {nome}")
+            ddl = c.execute("SELECT sql FROM sqlite_master WHERE name='locacoes'").fetchone()[0]
+            c.execute("PRAGMA writable_schema=ON")
+            preparado = ddl.replace("'nao_aplicavel','pago'", "'perda','nao_aplicavel','pago'").rstrip()[:-1] + f', CONSTRAINT "x\n{falsa}" CHECK (equipamento_nao_devolvido=0))'
+            c.execute("UPDATE sqlite_master SET sql=? WHERE name='locacoes'", (preparado,))
+            c.execute(f"PRAGMA schema_version={c.execute('PRAGMA schema_version').fetchone()[0] + 1}")
+            c.execute("PRAGMA writable_schema=OFF")
+            c.execute("INSERT INTO locacoes (cliente_id, origem, status_financeiro, equipamento_nao_devolvido) VALUES ((SELECT MIN(id) FROM clientes), 'migrado', 'perda', 0)")
+            for _, sql in gatilhos:
+                c.execute(sql)
+        self._sql("INSERT INTO clientes (nome) VALUES ('Um cliente')")
+        tipo = self._importar(self._backup_alterado(preparar))[2]
+        self.assertEqual(tipo, "danger")
+        self.assertIn("\n" + falsa, (LOG_DIR / "app.log").read_text(encoding="utf-8"))                 # o erro ficou no registro de erros...
+        self.assertNotIn("FALSO-1", self._pedido("GET", "/config/atividade").corpo)                     # ...e não na Atividade
+
     def test_data_no_futuro_que_ja_esteja_no_banco_e_ignorada(self):
         for valor in ("9999-12-31 00:00:00", "zzz"):
             self._sql("INSERT INTO config (chave, valor) VALUES ('atividade_desde', ?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor", valor)

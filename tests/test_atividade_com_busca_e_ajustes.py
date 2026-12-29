@@ -341,12 +341,12 @@ class TestLinhasNovasDaAtividade(BaseComServidor):
         loc2 = self._contrato()
         self.assertEqual(self._atividade(lambda: self._status(loc2, "pendente")), [])          # o contrato já estava Pendente
 
-    def test_valor_calculado_nao_e_ajuste_manual(self):
-        """No contrato antigo da planilha o pagamento é escolhido à mão, mas Pago, Pendente e Parcial não são os ajustes que tiram o contrato do faturamento: sem linha."""
+    def test_no_contrato_da_planilha_toda_mudanca_de_pagamento_deixa_linha(self):
+        """No contrato antigo da planilha o pagamento é sempre escolhido à mão, também Pago, Pendente e Parcial (pedido do dono, 29/12/2026)."""
         loc = self._sql("INSERT INTO locacoes (cliente_id, origem, status_operacional, status_financeiro, numero_contrato) VALUES (?, 'migrado', 'encerrado', 'pendente', ?) RETURNING id",
                         self._cliente(), f"M-{self._n()}")[0][0]
-        self.assertEqual(self._atividade(lambda: self._status(loc, "pago")), [])
-        self.assertEqual(self._atividade(lambda: self._status(loc, "parcial")), [])
+        self.assertIn("de Pendente para Pago.", self._atividade(lambda: self._status(loc, "pago"))[0])
+        self.assertIn("de Pago para Parcial.", self._atividade(lambda: self._status(loc, "parcial"))[0])
         linhas = self._atividade(lambda: self._status(loc, "cortesia"))
         self.assertIn("de Parcial para Cortesia.", linhas[0])
 

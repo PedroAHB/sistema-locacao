@@ -330,6 +330,18 @@ _PADRAO_LINHA_ATIVIDADE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d
 _PADRAO_USUARIO_NA_MENSAGEM = re.compile(r" por (.+?)(?=:| com )")
 
 
+# quem fez, num lugar fixo no começo da linha (desde 29/12/2026): "[ATIVIDADE] [por: Fulano] Contrato 12 excluído…"; "[por: ]" quando foi o próprio sistema. Quem lê só acredita nele:
+# o nome tirado do meio do texto (acima) só vale para as linhas antigas, porque um número de contrato ou uma descrição digitada podia imitar " por outra pessoa:"
+_PADRAO_DE_QUEM_FEZ = re.compile(r"^\[por: ([^\]]*)\] (.*)$")
+
+
+def com_quem_fez(mensagem, usuario=None):
+    """A mensagem "[ATIVIDADE] …" com quem fez no lugar fixo. O nome só entra se a própria mensagem diz que foi essa pessoa: um aviso do sistema (backup que falhou, por exemplo)
+    não fica no nome de quem estava com a tela aberta."""
+    quem = usuario if usuario and re.search(rf" por {re.escape(usuario)}(?!\w)", mensagem) else ""
+    return mensagem.replace("[ATIVIDADE] ", f"[ATIVIDADE] [por: {quem.replace(']', ')')}] ", 1)
+
+
 LIMITE_ATIVIDADE_RECENTE = 200
 
 
@@ -356,12 +368,12 @@ def ler_atividade_recente(caminho_log, limite=LIMITE_ATIVIDADE_RECENTE, desde=No
     """Lê as ações sensíveis já registradas em data/logs/atividade.log (as marcadas com o prefixo
     "[ATIVIDADE]" — ver logger.warning em app/routers/locacoes.py e financeiro.py), mais recente
     primeiro, limitado às últimas `limite` linhas (sem paginação — é um atalho de consulta rápida,
-    não um relatório). 'usuario' é só uma extração aproximada de dentro do texto da mensagem (todas
-    seguem o padrão "... por <usuário>..."); quando a mensagem não bate com esse padrão, fica None e
-    a mensagem inteira continua disponível do mesmo jeito — nunca derruba a tela por causa disso.
+    não um relatório). 'usuario' vem do lugar fixo no começo da linha (ver com_quem_fez). Nas linhas de
+    antes disso é uma extração aproximada de dentro do texto ("... por <usuário>..."); quando a mensagem
+    não bate com esse padrão, fica None e a mensagem inteira continua disponível do mesmo jeito.
     `desde` ("AAAA-MM-DD HH:MM:SS"), quando informado, esconde o que é anterior (o registro "começou limpo" a partir daquela hora; o arquivo de log não é apagado).
     Arquivo ainda inexistente (sistema recém-instalado, sem nenhuma ação sensível ainda) devolve uma
-    lista vazia. Retorna [{"data_hora", "usuario", "mensagem"}]."""
+    lista vazia. Retorna [{"data_hora", "usuario", "mensagem", "usuario_certo": veio do lugar fixo}]."""
     caminho_log = Path(caminho_log)
     if not caminho_log.exists():
         return []
@@ -374,11 +386,15 @@ def ler_atividade_recente(caminho_log, limite=LIMITE_ATIVIDADE_RECENTE, desde=No
             data_hora, mensagem = m.groups()
             if desde and data_hora < desde:
                 continue
-            usuario_m = _PADRAO_USUARIO_NA_MENSAGEM.search(mensagem)
+            quem_fez = _PADRAO_DE_QUEM_FEZ.match(mensagem)
+            if quem_fez:
+                mensagem = quem_fez.group(2)
+            usuario_m = quem_fez or _PADRAO_USUARIO_NA_MENSAGEM.search(mensagem)
             linhas.append({
                 "data_hora": data_hora,
-                "usuario": usuario_m.group(1) if usuario_m else None,
+                "usuario": (usuario_m.group(1) or None) if usuario_m else None,
                 "mensagem": mensagem,
+                "usuario_certo": bool(quem_fez),
             })
     linhas.reverse()
     return linhas[:limite]
@@ -386,7 +402,7 @@ def ler_atividade_recente(caminho_log, limite=LIMITE_ATIVIDADE_RECENTE, desde=No
 
 def filtrar_atividade(linhas, pessoa="", busca="", inicio=None, fim=None):
     """As linhas da Atividade (ver ler_atividade_recente) que combinam com TODOS os filtros dados (MEL-12 da revisão geral de 10/11/2026); a ordem é a de entrada.
-    `pessoa`: quem fez; vale a linha cujo usuário extraído é esse nome ou que diz "por <nome>" (a extração do usuário é aproximada, ver _PADRAO_USUARIO_NA_MENSAGEM: "admin" não pega "admina").
+    `pessoa`: quem fez, pelo lugar fixo da linha; nas linhas antigas, vale a que tem esse usuário extraído ou que diz "por <nome>" (a extração é aproximada, ver _PADRAO_USUARIO_NA_MENSAGEM: "admin" não pega "admina").
     `busca`: um trecho do texto da linha, sem diferenciar maiúscula de minúscula. `inicio` e `fim` ('AAAA-MM-DD', os dois dias inclusive): o dia em que a ação aconteceu."""
     pessoa, busca = (pessoa or "").strip(), (busca or "").strip().lower()
     cita_a_pessoa = re.compile(rf"(?<!\w)por {re.escape(pessoa)}(?!\w)", re.IGNORECASE) if pessoa else None
@@ -397,7 +413,7 @@ def filtrar_atividade(linhas, pessoa="", busca="", inicio=None, fim=None):
             continue
         if busca and busca not in linha["mensagem"].lower():
             continue
-        if cita_a_pessoa and not ((linha["usuario"] or "").lower() == pessoa.lower() or cita_a_pessoa.search(linha["mensagem"])):
+        if cita_a_pessoa and (linha["usuario"] or "").lower() != pessoa.lower() and (linha.get("usuario_certo") or not cita_a_pessoa.search(linha["mensagem"])):
             continue
         encontradas.append(linha)
     return encontradas

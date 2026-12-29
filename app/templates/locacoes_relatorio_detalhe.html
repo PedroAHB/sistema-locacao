@@ -18,12 +18,20 @@
     {% else %}
       {% set confirma_exclusao = 'Excluir o relatório ' ~ relatorio.numero ~ '? Essa ação não pode ser desfeita.' %}
     {% endif %}
-    <form method="post" action="/locacoes/{{ locacao.id }}/relatorio/{{ relatorio.id }}/excluir" data-confirma="{{ confirma_exclusao }}" data-confirma-titulo="Excluir o relatório {{ relatorio.numero }}?" data-confirma-acao="Excluir relatório">
-      <input type="hidden" name="confirmar_exclusao" value="1">
-      <button class="btn btn-danger" type="submit">Excluir</button>
-    </form>
+    <button class="btn btn-danger" type="submit" form="form-excluir">Excluir</button>
   </div>
 </div>
+
+<form id="form-excluir" method="post" action="/locacoes/{{ locacao.id }}/relatorio/{{ relatorio.id }}/excluir" data-confirma="{{ confirma_exclusao }}" data-confirma-titulo="Excluir o relatório {{ relatorio.numero }}?" data-confirma-acao="Excluir relatório">
+  <input type="hidden" name="confirmar_exclusao" value="1">
+  {% if request.query_params.get('estoque') %}{# o servidor recusou porque a peça que voltaria para o cliente não está livre: pede a confirmação e o motivo #}
+  <div class="card">
+    <h2>Para excluir mesmo assim</h2>
+    {% include "_excecao_estoque.html" %}
+    <div class="faint u-mt-3">Depois, clique de novo em <b>Excluir</b>, no alto da página.</div>
+  </div>
+  {% endif %}
+</form>
 
 <div class="card">
   <h2>Equipamentos movimentados</h2>

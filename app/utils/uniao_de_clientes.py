@@ -15,7 +15,7 @@ import re
 from datetime import date
 
 from app.utils.cadastros import classificar_documentos_duplicados, digitos_verificadores_conferem, linhas_dos_telefones, normalizar_documento, ultimos_digitos_do_telefone
-from app.utils.contratos import atualizar_revisao_depois_de_resolver, marcar_pendencias_resolvidas, reabrir_pendencias_resolvidas
+from app.utils.contratos import FINANCEIRO_MOTIVO_RESTRICAO, aplicar_restricao_por_financeiro, atualizar_revisao_depois_de_resolver, marcar_pendencias_resolvidas, reabrir_pendencias_resolvidas
 from app.utils.guia_da_revisao import MOTIVO_DOCUMENTO_DE_OUTRO, MOTIVO_DUPLICADO
 from app.validacao import LIMITE_OBSERVACOES
 
@@ -48,6 +48,10 @@ def _exige_escolha_de_documento(mantido, removido):
     return classificar_documentos_duplicados([mantido["cpf_cnpj"], removido["cpf_cnpj"]]) == "PESSOAS_DIFERENTES" and documentos_parecidos(mantido["cpf_cnpj"], removido["cpf_cnpj"])
 
 
+def _motivo_da_restricao_que_passa(removido):
+    return removido["restricao_motivo"] or f"Restrição do cadastro #{removido['id']}, unido a este"
+
+
 def _plano(mantido, removido, telefones_do_mantido, documento_certo=None):
     """O que a união faz, sem gravar nada: {"campos" (o que muda em quem fica: campo -> valor novo), "notas" (o texto que entra nas observações, da mais completa para a mais curta),
     "documento_antigo", "telefones_novos" (ids)}.
@@ -74,7 +78,7 @@ def _plano(mantido, removido, telefones_do_mantido, documento_certo=None):
         campos["tipo_pessoa"] = removido["tipo_pessoa"]
     if removido["restricao"] and not mantido["restricao"]:                  # a restrição de quem sai nunca se perde
         campos["restricao"] = 1
-        campos["restricao_motivo"] = removido["restricao_motivo"] or f"Restrição do cadastro #{removido['id']}, unido a este"
+        campos["restricao_motivo"] = _motivo_da_restricao_que_passa(removido)
     hoje = date.today().strftime("%d/%m/%Y")
     nota = f"[Unido em {hoje}] O cadastro #{removido['id']} “{removido['nome']}” foi unido a este."
     if documento_antigo:
@@ -202,10 +206,32 @@ def unir_clientes(conn, mantido_id, removido_id, usuario=None, documento_certo=N
     return {"uniao_id": uniao_id, "contratos": len(contratos), "contas": len(contas), "telefones": len(plano["telefones_novos"]), "mantido": mantido["nome"], "removido": removido["nome"]}, None
 
 
+def _passar_a_restricao_para_outra_uniao(conn, mantido_id, uniao_id, sem_restricao):
+    """A união que está sendo desfeita foi a que pôs a restrição em quem ficou. Se outro cadastro restrito continua unido a ele, a restrição fica, com o motivo desse outro, e passa a ser
+    a outra união que guarda como era antes (`sem_restricao`: o motivo de antes), para sair quando ela também for desfeita. Retorna o motivo novo, ou None se nada segura a restrição."""
+    outra = conn.execute("""SELECT u.id AS uniao_id, u.antes_json, c.id, c.restricao_motivo FROM uniao_clientes u JOIN clientes c ON c.id = u.removido_id
+                            WHERE u.desfeito_em IS NULL AND u.mantido_id=? AND u.id<>? AND c.restricao=1 ORDER BY u.id LIMIT 1""", (mantido_id, uniao_id)).fetchone()
+    if not outra:
+        return None
+    motivo, antes = _motivo_da_restricao_que_passa(outra), json.loads(outra["antes_json"])
+    antes["mantido"].update({"restricao": [0, 1], "restricao_motivo": [sem_restricao, motivo]})
+    conn.execute("UPDATE uniao_clientes SET antes_json=? WHERE id=?", (json.dumps(antes, ensure_ascii=False), outra["uniao_id"]))
+    return motivo
+
+
+def _restringir_quem_tem_nao_recebido(conn, *clientes):
+    """Depois de separar os dois cadastros, quem ficou com contrato "não recebido" tem restrição, como teria se nunca tivesse havido união."""
+    for cliente_id in clientes:
+        for situacao in FINANCEIRO_MOTIVO_RESTRICAO:
+            if conn.execute("SELECT 1 FROM locacoes WHERE cliente_id=? AND status_financeiro=?", (cliente_id, situacao)).fetchone():
+                aplicar_restricao_por_financeiro(conn, cliente_id, situacao)
+
+
 def desfazer_uniao(conn, uniao_id, usuario=None):
     """Desfaz uma união: o que ela moveu volta para o cadastro que saiu (só o que ainda está em quem ficou: contrato que já foi passado a outro cliente depois fica onde está), os campos
     que ela preencheu voltam como eram (só os que ninguém mudou desde então), o cadastro que saiu volta a ficar como estava e os itens que ela tirou da Fila voltam a abrir.
-    Retorna ({"contratos", "contas", "telefones", "mantido", "removido"}, None) ou (None, mensagem)."""
+    A restrição só sai de quem ficou se nada mais a pede (contrato não recebido, outro cadastro restrito unido); se alguém já a liberou depois da união, nada é restringido de novo.
+    Retorna ({"contratos", "contas", "telefones", "mantido", "removido", "com_restricao"}, None) ou (None, mensagem); "com_restricao" são os nomes de quem está com restrição depois de separar."""
     uniao = conn.execute("SELECT * FROM uniao_clientes WHERE id=?", (uniao_id,)).fetchone()
     if not uniao:
         return None, "União não encontrada. Volte à Fila e abra de novo."
@@ -225,16 +251,24 @@ def desfazer_uniao(conn, uniao_id, usuario=None):
         movidos[chave] = len(ids)
     atual = _cliente(conn, mantido_id)
     if atual:
-        _atualizar(conn, mantido_id, {c: par[0] for c, par in antes["mantido"].items() if atual[c] == par[1]})
+        campos = {c: par[0] for c, par in antes["mantido"].items() if atual[c] == par[1]}
+        if "restricao" in campos:
+            motivo = _passar_a_restricao_para_outra_uniao(conn, mantido_id, uniao_id, antes["mantido"]["restricao_motivo"][0])
+            if motivo:
+                campos.update({"restricao": 1, "restricao_motivo": motivo})
+        _atualizar(conn, mantido_id, campos)
     removido = _cliente(conn, removido_id)
     if removido:
         volta = {"ativo": antes["removido"]["ativo"], "status_revisao": antes["removido"]["status_revisao"]}
         if removido["observacoes"] == antes["removido"]["observacoes"][1]:
             volta["observacoes"] = antes["removido"]["observacoes"][0]
         _atualizar(conn, removido_id, volta)
+    if atual and atual["restricao"]:
+        _restringir_quem_tem_nao_recebido(conn, mantido_id, removido_id)
+    com_restricao = [c["nome"] for c in (_cliente(conn, mantido_id), _cliente(conn, removido_id)) if c and c["restricao"]]
     reabrir_pendencias_resolvidas(conn, antes["pendencias"])
     conn.execute("UPDATE uniao_clientes SET desfeito_em=datetime('now','localtime'), desfeito_por=? WHERE id=?", (usuario, uniao_id))
-    return {**movidos, "mantido": atual["nome"] if atual else "", "removido": removido["nome"] if removido else ""}, None
+    return {**movidos, "mantido": atual["nome"] if atual else "", "removido": removido["nome"] if removido else "", "com_restricao": com_restricao}, None
 
 
 def unioes_recentes(conn, limite=10):

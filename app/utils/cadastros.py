@@ -51,17 +51,20 @@ def classificar_documentos_duplicados(documentos):
 
 def cadastro_com_mesmo_documento(conn, cpf_cnpj, excluir_id=None):
     """{"id", "nome"} de outro cliente ATIVO com o mesmo CPF/CNPJ (mesma normalização usada na migração — só os
-    dígitos), ou None. A tela de cadastro usa o id para o link "Abrir esse cadastro" do aviso que vem ANTES de
+    dígitos), ou None. O cliente com restrição ("não alugar novamente") conta mesmo inativo, vem primeiro e traz
+    "restrito": True; só não conta o cadastro que saiu numa união (vale o que ficou). A tela de cadastro usa o id para o link "Abrir esse cadastro" do aviso que vem ANTES de
     salvar (MEL-10 da revisão geral de 10/11/2026)."""
     doc = normalizar_documento(cpf_cnpj)
     if not doc:
         return None
     for r in conn.execute(
-        "SELECT id, nome, cpf_cnpj FROM clientes WHERE ativo=1 AND cpf_cnpj IS NOT NULL AND id IS NOT ?",
+        """SELECT id, nome, cpf_cnpj, restricao FROM clientes c WHERE cpf_cnpj IS NOT NULL AND id IS NOT ?
+           AND (ativo=1 OR (restricao=1 AND NOT EXISTS (SELECT 1 FROM uniao_clientes u WHERE u.removido_id=c.id AND u.desfeito_em IS NULL)))
+           ORDER BY restricao DESC, id""",
         (excluir_id,),
     ).fetchall():
         if normalizar_documento(r["cpf_cnpj"]) == doc:
-            return {"id": r["id"], "nome": r["nome"]}
+            return {"id": r["id"], "nome": r["nome"], **({"restrito": True} if r["restricao"] else {})}
     return None
 
 

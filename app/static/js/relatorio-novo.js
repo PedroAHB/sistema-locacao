@@ -182,6 +182,9 @@ function atualizarBlocos(){
   campoTermino.style.display = eh_remessa ? 'flex' : 'none';
   campoResponsavel.classList.toggle('span-2', eh_remessa);
   blocoRemessaNovos.style.display = eh_remessa ? 'block' : 'none';
+  // cliente com restrição: só a remessa (que leva mais equipamento) pede a autorização
+  document.querySelectorAll('#bloco-excecao').forEach(function(el){ el.hidden = !eh_remessa; });
+  document.querySelectorAll('#bloco-excecao input').forEach(function(el){ el.disabled = !eh_remessa; });
   blocoMotivo.style.display = (eh_troca || eh_assistencia) ? 'grid' : 'none';
   // a remessa só entrega equipamento: nada volta com defeito (o servidor também ignora a caixa nesse tipo)
   campoComDefeito.style.display = eh_remessa ? 'none' : '';

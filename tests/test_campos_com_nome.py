@@ -76,7 +76,7 @@ class TestOsModelos(unittest.TestCase):
         self.assertIn('self.assertEqual(sem_nome, [], ', abertura)
 
     def test_o_motivo_da_excecao_de_restricao_tem_nome(self):
-        tela = (RAIZ / "app" / "templates" / "calculadora.html").read_text(encoding="utf-8")
+        tela = (RAIZ / "app" / "templates" / "_excecao_restricao.html").read_text(encoding="utf-8")
         self.assertRegex(tela, r'<input type="text" name="excecao_motivo" id="excecao-motivo" aria-label="Motivo da exceção"')
 
     def test_o_lapis_do_numero_do_contrato_tem_nome(self):

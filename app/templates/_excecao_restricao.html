@@ -1,0 +1,15 @@
+{# Cliente com restrição ("não alugar novamente"): o contrato novo, a remessa e o aumento do contrato só seguem com uma exceção autorizada e registrada. `obrigatorio`: a tela já
+   sabe que vai precisar (contrato novo, remessa nova) ou o servidor recusou (?restricao=1); senão fica à vista, com a `explicacao` de quando é preciso. #}
+{% macro bloco_restricao(cliente_id, motivo, obrigatorio, classe="", explicacao="", escondido=False) %}
+<div class="{{ classe }} aviso-restricao" id="bloco-excecao" data-cliente="{{ cliente_id }}"{{ ' hidden' if escondido }}>
+  <strong class="u-cor-aviso">Cliente com restrição — não alugar novamente</strong>
+  {% if motivo %}<div class="faint u-mt-1">Motivo da restrição: {{ motivo }}</div>{% endif %}
+  {% if explicacao and not obrigatorio %}<div class="faint u-mt-1">{{ explicacao }}</div>{% endif %}
+  <label class="u-flex u-gap-2 u-centro u-mt-3 u-normal">
+    <input type="checkbox" name="excecao_restricao" value="1" id="excecao-restricao"{{ ' required' if obrigatorio }}>
+    Autorizo alugar mesmo assim (exceção)
+  </label>
+  <input type="text" name="excecao_motivo" id="excecao-motivo" aria-label="Motivo da exceção"{{ ' required' if obrigatorio }} minlength="5" class="u-mt-2"
+         placeholder="Motivo da exceção — fica registrado no contrato, com o seu nome e a data" maxlength="{{ limite_do_campo('excecao_motivo') }}">
+</div>
+{% endmacro %}

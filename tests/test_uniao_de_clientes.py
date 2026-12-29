@@ -22,7 +22,7 @@ sys.path.insert(0, str(RAIZ))
 
 from app.database import SCHEMA_PATH  # noqa: E402
 from app.utils import (  # noqa: E402
-    MOTIVO_DOCUMENTO_DE_OUTRO, MOTIVO_DUPLICADO, desfazer_uniao, digitos_verificadores_conferem, documentos_parecidos, documentos_permitem_unir, previa_da_uniao,
+    MOTIVO_DOCUMENTO_DE_OUTRO, MOTIVO_DUPLICADO, aplicar_restricao_por_financeiro, desfazer_uniao, digitos_verificadores_conferem, documentos_parecidos, documentos_permitem_unir, previa_da_uniao,
     ultimos_digitos_do_telefone, unioes_recentes, uniao_do_cadastro_que_saiu, unir_clientes,
 )
 from app.validacao import LIMITE_OBSERVACOES  # noqa: E402
@@ -479,6 +479,51 @@ class TestDesfazer(_Base):
         desfazer_uniao(self.conn, uniao)
         self.assertEqual((self._c(a)["restricao"], self._c(a)["restricao_motivo"]), (0, None))
         self.assertEqual(self._c(b)["restricao"], 1)
+
+    def _nao_recebido(self, contrato):
+        """O contrato marcado "Não recebido", como a tela faz: grava a situação e chama a restrição automática de quem é o dono agora."""
+        self.conn.execute("UPDATE locacoes SET status_financeiro='nao_recebido' WHERE id=?", (contrato,))
+        aplicar_restricao_por_financeiro(self.conn, self._donos_dos_contratos(contrato)[0], "nao_recebido")
+
+    def _restricao(self, cli):
+        c = self._c(cli)
+        return c["restricao"], c["restricao_motivo"], c["ativo"]
+
+    def test_quem_ficou_com_contrato_nao_recebido_continua_com_restricao(self):
+        a, b = self._cli("A"), self._cli("B", restricao=1, restricao_motivo="Motivo B")
+        contrato = self._loc(a)
+        uniao = self._unir(a, b)["uniao_id"]
+        self._nao_recebido(contrato)
+        r, _ = desfazer_uniao(self.conn, uniao)
+        self.assertEqual(self._restricao(a), (1, "Contrato com pagamento não recebido", 0))
+        self.assertEqual(r["com_restricao"], ["A", "B"])
+
+    def test_a_restricao_acompanha_o_contrato_nao_recebido_que_volta(self):
+        a, b = self._cli("A"), self._cli("B")
+        contrato = self._loc(b)
+        uniao = self._unir(a, b)["uniao_id"]
+        self._nao_recebido(contrato)
+        r, _ = desfazer_uniao(self.conn, uniao)
+        self.assertEqual(self._restricao(b), (1, "Contrato com pagamento não recebido", 0))
+        self.assertEqual(r["com_restricao"], ["A", "B"])
+
+    def test_restricao_que_alguem_liberou_depois_da_uniao_nao_volta(self):
+        a, b = self._cli("A"), self._cli("B")
+        contrato = self._loc(b)
+        uniao = self._unir(a, b)["uniao_id"]
+        self._nao_recebido(contrato)
+        self.conn.execute("UPDATE clientes SET restricao=0, restricao_motivo=NULL, ativo=1 WHERE id=?", (a,))
+        r, _ = desfazer_uniao(self.conn, uniao)
+        self.assertEqual((self._c(a)["restricao"], self._c(b)["restricao"], r["com_restricao"]), (0, 0, []))
+
+    def test_outro_cadastro_restrito_ainda_unido_mantem_a_restricao_e_so_o_ultimo_a_tira(self):
+        a, b, c = self._cli("A"), self._cli("B", restricao=1, restricao_motivo="Motivo B"), self._cli("C", restricao=1, restricao_motivo="Motivo C")
+        u1, u2 = self._unir(a, b)["uniao_id"], self._unir(a, c)["uniao_id"]
+        r, _ = desfazer_uniao(self.conn, u1)
+        self.assertEqual(self._restricao(a), (1, "Motivo C", 1))
+        self.assertEqual(r["com_restricao"], ["A", "B"])
+        r, _ = desfazer_uniao(self.conn, u2)
+        self.assertEqual((self._restricao(a), r["com_restricao"]), ((0, None, 1), ["C"]))
 
     def test_desfazer_duas_vezes_e_uniao_que_nao_existe(self):
         self._unido()

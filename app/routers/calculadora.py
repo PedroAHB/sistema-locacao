@@ -13,7 +13,8 @@ from app.validacao import (
 )
 from app.utils import (
     base_ctx, redirect_msg, json_para_tela, PERIODOS, calcular_valor_item, recalcular_valor_total_contrato, snapshot_precos, recalcular_cobranca_do_contrato,
-    equip_json_com_uso, calcular_saldo_locacao, acompanhar_vencimento, validar_patrimonios, unidades_para_selecao, verificar_restricao_do_cliente,
+    equip_json_com_uso, calcular_saldo_locacao, acompanhar_vencimento, validar_patrimonios, unidades_para_selecao, verificar_restricao_do_cliente, gravar_excecao_de_restricao, somar_excecao_de_restricao,
+    aplicar_restricao_por_financeiro,
     validar_valores_do_contrato, DESCONTO_ALTO_PERCENTUAL, pagamento_registrado_no_contrato, fmt_moeda, fmt_data_hora, valor_do_contrato_com,
     recusa_parcelas_acima_do_contrato, contrato_totalmente_devolvido, marcou, validar_estoque, registrar_excecao_de_estoque,
     contar_devolucoes_cobradas, locacao_com_cliente, acessorios_do_contrato, acessorios_para_a_calculadora, ler_acessorios_do_formulario, gravar_acessorios,
@@ -505,7 +506,8 @@ def _conferir_cliente_da_edicao(conn, locacao_id, cliente_id, voltar, excecao_re
         return redirect_msg(voltar, "Selecione um cliente válido.", "danger"), None, None, None, None
 
     # trocar o contrato para outro cliente segue a mesma regra de um contrato novo; se o cliente é o mesmo,
-    # vale o que já estava registrado (o contrato antigo não é barrado porque o cliente foi restrito depois)
+    # vale o que já estava registrado (o contrato antigo não é barrado porque o cliente foi restrito depois);
+    # levar MAIS equipamento é outra história: ver _conferir_restricao_no_aumento
     excecao = None
     trocou_de_cliente = cliente_id != locacao["cliente_id"]
     if trocou_de_cliente and not cliente["ativo"]:
@@ -590,6 +592,15 @@ def _aumento_de_pecas(existentes, protegidos, plano):
     return {eq: q - antes.get(eq, 0) for eq, q in depois.items() if q > antes.get(eq, 0)}
 
 
+def _conferir_restricao_no_aumento(conn, cliente_id, voltar, aumento, excecao_restricao, excecao_motivo, usuario):
+    """Ao editar sem trocar de cliente: um cliente com restrição só leva MAIS equipamento com a autorização e o motivo, como num contrato novo; o resto da edição não
+    pede nada. Retorna (resposta de recusa ou None, exceção autorizada ou None)."""
+    if not aumento:
+        return None, None
+    erro, excecao = verificar_restricao_do_cliente(conn, cliente_id, marcou(excecao_restricao), excecao_motivo, usuario)
+    return (redirect_msg(voltar + "&restricao=1", erro, "danger") if erro else None), excecao
+
+
 def _conferir_estoque_patrimonio_e_manutencao(conn, locacao_id, voltar, existentes, protegidos, plano, confirmar_estoque, motivo_estoque):
     """Ao editar, na ordem: estoque livre (só o AUMENTO de peças), patrimônios e equipamentos parados por manutenção.
     Retorna (resposta de recusa ou None, exceção de estoque)."""
@@ -610,11 +621,14 @@ def _conferir_estoque_patrimonio_e_manutencao(conn, locacao_id, voltar, existent
 
     # equipamento/unidade parado por manutenção não entra no contrato — mas o que já era
     # dele antes desta edição passa (senão não dava mais para ajustar datas de um contrato
-    # cuja unidade quebrou depois de alugada)
+    # cuja unidade quebrou depois de alugada), menos o equipamento que está AUMENTANDO.
+    # O item com relatório só muda de unidade: a nova é conferida se ele ainda está com o cliente
+    numeros_novos = {iid: n for iid, n in plano["numeros"].items() if n != existentes[iid]["numero_controle"]}
+    com_o_cliente = {s["item_id"] for s in calcular_saldo_locacao(conn, locacao_id)[0] if s["em_posse"] > 0} if numeros_novos else set()
     bloqueio = manut.validar_disponibilidade(
-        conn, plano["disponibilidade"],
+        conn, plano["disponibilidade"] + [(existentes[iid]["equipamento_id"], n) for iid, n in numeros_novos.items() if iid in com_o_cliente],
         ignorar_patrimonios={r["numero_controle"] for r in existentes.values() if r["numero_controle"]},
-        ignorar_equipamentos={r["equipamento_id"] for r in existentes.values()},
+        ignorar_equipamentos={r["equipamento_id"] for r in existentes.values()} - set(aumento),
     )
     if bloqueio:
         return redirect_msg(voltar, bloqueio, "danger"), None
@@ -672,11 +686,7 @@ def _atualizar_o_contrato(conn, locacao_id, voltar, cliente, cliente_id, numero_
         return redirect_msg(voltar, f'O número de contrato "{numero_contrato}" já está em uso por outro contrato.', "danger")
     if trocou_de_cliente:
         # a exceção autorizada valia para o cliente anterior: troca junto (ou sai, se o novo não tem restrição)
-        conn.execute(
-            """UPDATE locacoes SET excecao_restricao_por=?, excecao_restricao_motivo=?, excecao_restricao_em=? WHERE id=?""",
-            (excecao["por"] if excecao else None, excecao["motivo"] if excecao else None,
-             excecao["em"] if excecao else None, locacao_id),
-        )
+        gravar_excecao_de_restricao(conn, locacao_id, excecao)
         # todas as contas do contrato acompanham o cliente novo — a automática já seguiria sozinha
         # (sincronizar_conta_receber_contrato, mais abaixo), mas uma parcela lançada à mão continuava
         # presa ao cliente antigo, sumindo do saldo dele e aparecendo com o nome errado na Inadimplência
@@ -690,6 +700,8 @@ def _atualizar_o_contrato(conn, locacao_id, voltar, cliente, cliente_id, numero_
                 "Exceção de restrição autorizada por %s: contrato %s passou para o cliente %s (id %s). Motivo: %s",
                 excecao["por"], numero_contrato, cliente["nome"], cliente_id, excecao["motivo"],
             )
+    elif excecao:
+        somar_excecao_de_restricao(conn, locacao_id, excecao, "aumento do contrato")
     return None
 
 
@@ -788,6 +800,12 @@ def editar(
     if resposta is not None:
         conn.close()
         return resposta
+    if not trocou_de_cliente:
+        resposta, excecao = _conferir_restricao_no_aumento(
+            conn, cliente_id, voltar, _aumento_de_pecas(existentes, protegidos, plano), excecao_restricao, excecao_motivo, usuario)
+        if resposta is not None:
+            conn.close()
+            return resposta
     resposta, excecao_estoque = _conferir_estoque_patrimonio_e_manutencao(
         conn, locacao_id, voltar, existentes, protegidos, plano, confirmar_estoque, motivo_estoque)
     if resposta is not None:
@@ -811,6 +829,8 @@ def editar(
     if resposta is not None:
         conn.close()
         return resposta
+    # o contrato não recebido restringe quem o assume, como restringiria se já fosse dele
+    ficou_restrito = trocou_de_cliente and aplicar_restricao_por_financeiro(conn, cliente_id, locacao["status_financeiro"])
     _gravar_os_itens_da_edicao(conn, locacao_id, existentes, plano)
     gravar_acessorios(conn, locacao_id, acessorios)
 
@@ -830,4 +850,7 @@ def editar(
     conn.close()
     if excecao_estoque:
         registrar_excecao_de_estoque(usuario, f"Contrato {numero_contrato}", excecao_estoque)
-    return redirect_msg(f"/locacoes/{locacao_id}", _mensagem_da_edicao(valor_antes, total, n_devolucoes, inicio_mudou, cobranca_antes, cobranca_depois))
+    mensagem = _mensagem_da_edicao(valor_antes, total, n_devolucoes, inicio_mudou, cobranca_antes, cobranca_depois)
+    if ficou_restrito:
+        return redirect_msg(f"/locacoes/{locacao_id}", f'{mensagem} O pagamento deste contrato está como não recebido, por isso "{cliente["nome"]}" ficou com restrição (não alugar novamente).', "warning")
+    return redirect_msg(f"/locacoes/{locacao_id}", mensagem)

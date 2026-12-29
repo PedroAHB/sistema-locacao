@@ -365,11 +365,11 @@ documento estiver completo mas com o **dígito final errado**, ele **salva do me
 amarelo pedindo para você conferir. O mesmo aviso vale para fornecedores e para o CNPJ dos "Dados da empresa"
 (Configurações). O aviso aparece a cada salvamento enquanto o número continuar errado.
 
-**CPF/CNPJ que já está cadastrado.** Assim que você digita o CPF/CNPJ (na tela **Novo cliente** e na **Editar cliente**), o sistema vê se **outro cliente ativo**
+**CPF/CNPJ que já está cadastrado.** Assim que você digita o CPF/CNPJ (na tela **Novo cliente** e na **Editar cliente**), o sistema vê se **outro cliente ativo** (ou com restrição, mesmo inativo)
 já tem o mesmo número (com ou sem pontos, é o mesmo) e, se tiver, mostra um **aviso amarelo embaixo do campo** com o nome dele e o link **"Abrir esse cadastro"** (abre em outra aba,
 para você não perder o que já digitou). Ao clicar em **Salvar**, o sistema ainda pergunta **"Cadastrar mesmo assim?"**: é você quem decide, porque duas pessoas diferentes podem ter o
 mesmo número digitado (por engano ou de propósito); respondendo "Cancelar", nada é gravado. Na edição, a pergunta só vem **se você mudou o CPF/CNPJ**: um cliente antigo que já tem
-número repetido não pergunta a cada correção de outro campo. Cliente inativo e o próprio cadastro não contam. Depois de salvar, a faixa "Atenção: já existe um cadastro ativo com o mesmo
+número repetido não pergunta a cada correção de outro campo. O cliente inativo sem restrição e o próprio cadastro não contam; quem tem **restrição (não alugar novamente)** conta sempre, e o aviso diz isso. Depois de salvar, a faixa "Atenção: já existe um cadastro ativo com o mesmo
 CPF/CNPJ" continua aparecendo, como segunda proteção.
 
 **Cliente com restrição (não alugar novamente).** A restrição pode vir da planilha importada (coluna Restrição) e é colocada sozinha quando um contrato é encerrado com equipamento ainda com o cliente ou com
@@ -469,7 +469,9 @@ volta para a frota. (A unidade substituta é considerada devolvida junto com o e
 restrição e só segue se você marcar **"Autorizo alugar mesmo assim"** e escrever o **motivo da
 exceção**. O sistema recusa o contrato sem isso, mesmo que ele chegue por outro caminho. A exceção
 fica registrada no contrato — quem autorizou, quando e por quê — e aparece na tela dele e no arquivo
-de registro do sistema.
+de registro do sistema. **A mesma autorização é pedida para mandar uma remessa ou aumentar as peças de um contrato** que
+esse cliente já tem (cada nova autorização se junta à anterior, sem apagá-la); devolver, trocar, diminuir ou corrigir datas não pede nada. Se um contrato
+com pagamento **não recebido** passa para outro cliente, ele também fica com restrição, e a mensagem avisa.
 
 Depois de gerar o contrato, tudo o que acontece com o equipamento (mais peças, devoluções, trocas,
 assistência) é lançado na tela do contrato, em **"+ Novo relatório"** (veja 4.6).
@@ -565,6 +567,10 @@ se atualiza sozinho, e cada relatório aparece no **Histórico** do contrato, de
 aberto, corrigido ou excluído. **Excluir um relatório que tem valor pago** pergunta primeiro (a pergunta diz o valor e que ele sai do
 Caixa), só exclui com a confirmação e deixa a exclusão registrada em **Atividade**, com o nome de quem excluiu; relatório sem pagamento
 é excluído como sempre.
+
+**Excluir ou diminuir uma devolução (ou uma troca) põe a peça de volta com o cliente**, e o sistema confere antes se ela ainda está livre. Se a **unidade** (nº de patrimônio) já
+está com outro cliente, ele recusa e diz com quem. Se as peças já saíram e a quantidade **passa do estoque**, ou se a peça entrou em **manutenção** depois de voltar, a tela pede a
+caixa **"Confirmo que passa do estoque"** e o motivo, e a exceção fica na **Atividade**. Com a peça livre, nada muda.
 
 **O que fica na Atividade (Configurações → Atividade).** Além das exclusões com dinheiro, dos contratos marcados como não devolvidos, dos backups e das trocas de senha, a tela guarda (com o nome de quem fez, o número do contrato e "de tal valor para tal valor") os **ajustes manuais do pagamento do contrato** (Cortesia, Não aplicável e Não recebido, e o caminho de volta deles), o **ajuste da situação do contrato** para Não aplicável (e de volta para Automático) e a **troca do valor pago de um relatório** quando você o corrige e o valor muda. Só entra linha quando alguma coisa mudou de verdade: salvar de novo com o mesmo valor não escreve nada. Cortesia e Não aplicável com pagamento já registrado dizem na linha que o ajuste foi confirmado. A tela tem filtro por **Pessoa** (quem tem acesso ao sistema), por **Período** (hoje, semana, mês ou datas escolhidas, com os dois dias incluídos) e por um **trecho do texto** (número do contrato, nome, valor); os filtros valem juntos, "Limpar filtros" volta ao começo e a tela diz quantas linhas combinam. Aparecem as **200 mais recentes** das que combinam: para ver as mais antigas, escolha um período.
 
@@ -1026,7 +1032,8 @@ Só une com a caixinha de confirmação marcada e se os cadastros não mudaram d
 bem diferentes são pessoas diferentes e a união é recusada; CPF de um lado e CNPJ do outro é a mesma pessoa e o CNPJ vira o documento; documentos **parecidos** (até 3 dígitos diferentes, como um erro de
 digitação) só unem depois de você **escolher qual está certo** (a tela marca o que passa na conferência dos dígitos verificadores, só como pista; o outro fica anotado nas observações). **Desfazer:**
 na aba **Resolvidos** (quadro "Uniões de cadastros que ainda podem ser desfeitas") ou na ficha do cadastro unido, **Desfazer a união** devolve contratos, contas, telefones e campos ao que eram (o que
-já foi passado a outro cliente ou editado depois fica como está) e reabre os itens da fila. Cada união e cada desfazer ficam na **Atividade**.
+já foi passado a outro cliente ou editado depois fica como está) e reabre os itens da fila. A **restrição** só sai se nada mais a pede: quem tem contrato **não recebido**, ou ainda tem outro cadastro
+restrito unido a ele, continua com ela, e a mensagem diz quem ficou restrito. Cada união e cada desfazer ficam na **Atividade**.
 
 **Resolver sem corrigir.** **Marcar como resolvido** (ou a decisão do guia) tira o item da fila sem mudar nenhum dado: significa "revisei e está como deve ficar". Na tela de um motivo há ainda
 **"Marcar os N itens como resolvidos"**, para quando você já conferiu o motivo inteiro: só funciona com a caixinha de confirmação marcada e vale para todos os itens do motivo (também os das outras
@@ -1105,8 +1112,9 @@ preventivos):
 
 **Disponibilidade**: enquanto uma OS estiver em análise, em manutenção ou aguardando peça —
 ou "aberta" e sem data futura marcada — o equipamento ou a unidade fica **indisponível para
-novos contratos**: a tela de Novo contrato e as remessas/trocas dos relatórios recusam o item com uma
-mensagem clara. Uma preventiva ou inspeção **agendada para uma data futura** não bloqueia até
+novos contratos**: a tela de Novo contrato, as remessas/trocas dos relatórios e a edição do contrato (no que
+aumentou ou mudou de unidade) recusam o item com uma
+mensagem clara; o que já estava com o cliente continua editável. Uma preventiva ou inspeção **agendada para uma data futura** não bloqueia até
 o dia chegar. Ao concluir ou cancelar a OS, o equipamento volta a ficar disponível sozinho.
 Na lista de Equipamentos, a situação passa a mostrar "Em manutenção" ou "Aguardando
 manutenção".

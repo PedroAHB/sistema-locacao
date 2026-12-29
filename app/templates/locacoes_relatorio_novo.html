@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_ajuda.html" import ajuda %}
 {% from "_forma_pagamento.html" import campo_forma_pagamento %}
+{% from "_excecao_restricao.html" import bloco_restricao %}
 {% block title %}{{ "Editar relatório" if relatorio else "Novo relatório" }}{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -284,6 +285,11 @@
     <input type="checkbox" name="confirmar_leitura" value="1">
     <span>Confirmo esta leitura (passa de {{ manut.LIMITE_SALTO_HORIMETRO|int }} horas acima da última)</span>
   </label>
+
+  {% if locacao.cliente_restricao %}
+  {{ bloco_restricao(locacao.cliente_id, locacao.cliente_restricao_motivo, not relatorio or request.query_params.get('restricao'), "u-mt-3",
+                     "Só é preciso autorizar se a remessa for levar mais equipamento." if relatorio else "", escondido=tipo_escolhido != "remessa") }}
+  {% endif %}
 
   {% include "_excecao_estoque.html" %}
 

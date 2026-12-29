@@ -50,7 +50,7 @@ from app.utils.contratos import (
     LIMITE_QUANTIDADE_ACESSORIO, acessorios_do_contrato, acessorios_para_a_calculadora, ler_acessorios_do_formulario, gravar_acessorios, gravar_acessorios_da_remessa,
     PENDENCIA_CLIENTE, PENDENCIA_PREFIXO, EM_BRANCO, valor_do_original, detalhe_da_pendencia_da_locacao, validar_data_do_contrato_antigo,
     resolver_pendencia_da_locacao, atualizar_revisao_da_locacao, atualizar_revisao_do_cliente, atualizar_revisao_depois_de_resolver,
-    MOTIVO_MINIMO_EXCECAO, verificar_restricao_do_cliente, SQL_SALDOS, SQL_EM_POSSE_DO_ITEM, sql_em_posse, sql_devolvido, sql_com_defeito, status_efetivo_sql, status_do_contrato, TIPOS_RELATORIO, AJUDA_DOS_TIPOS_RELATORIO,
+    MOTIVO_MINIMO_EXCECAO, verificar_restricao_do_cliente, gravar_excecao_de_restricao, somar_excecao_de_restricao, SQL_SALDOS, SQL_EM_POSSE_DO_ITEM, sql_em_posse, sql_devolvido, sql_com_defeito, status_efetivo_sql, status_do_contrato, TIPOS_RELATORIO, AJUDA_DOS_TIPOS_RELATORIO,
     violacoes_de_cronologia, validar_cronologia_dos_relatorios, calcular_saldo_locacao, contrato_totalmente_devolvido, rebaixar_total_sem_cobertura,
     sincronizar_encerramento, locacao_com_cliente, ids_dos_contratos_nao_devolvidos, quantos_nao_devolvidos_vencidos,
     resolver_pendencias_do_contrato, itens_abertos_sem_equipamento, gravar_data_do_contrato_migrado, gravar_numero_do_contrato_migrado, ligar_itens_ao_equipamento, marcar_pendencias_resolvidas,

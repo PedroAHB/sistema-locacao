@@ -110,6 +110,8 @@ def desfazer(uniao_id: int, voltar: str = Form(""), request: Request = None):
         return redirect_msg(voltar, erro, "danger")
     conn.commit()
     conn.close()
-    _atividade(request, "União de cadastros de clientes desfeita por %s: “%s” voltou a ser um cadastro à parte de “%s” (%s, %s e %s voltaram).", resultado["removido"], resultado["mantido"],
-               plural(resultado["contratos"], "contrato", "contratos"), plural(resultado["contas"], "conta", "contas"), plural(resultado["telefones"], "telefone", "telefones"))
-    return redirect_msg(voltar, f"União desfeita: “{resultado['removido']}” voltou a ser um cadastro à parte ({plural(resultado['contratos'], 'contrato voltou', 'contratos voltaram')} para ele).")
+    restritos = " e ".join(f"“{nome}”" for nome in resultado["com_restricao"])
+    restricao = f" Com restrição (não alugar novamente): {restritos}." if restritos else ""
+    _atividade(request, "União de cadastros de clientes desfeita por %s: “%s” voltou a ser um cadastro à parte de “%s” (%s, %s e %s voltaram).%s", resultado["removido"], resultado["mantido"],
+               plural(resultado["contratos"], "contrato", "contratos"), plural(resultado["contas"], "conta", "contas"), plural(resultado["telefones"], "telefone", "telefones"), restricao)
+    return redirect_msg(voltar, f"União desfeita: “{resultado['removido']}” voltou a ser um cadastro à parte ({plural(resultado['contratos'], 'contrato voltou', 'contratos voltaram')} para ele).{restricao}")

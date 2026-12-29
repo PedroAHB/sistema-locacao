@@ -3,6 +3,7 @@ devolvido), cronologia dos relatórios, saldo de equipamentos em campo, devoluç
 """
 
 import json
+import logging
 from datetime import date, datetime
 
 from app.database import lembrar
@@ -19,9 +20,9 @@ FINANCEIRO_MOTIVO_RESTRICAO = {
 
 
 def locacao_com_cliente(conn, locacao_id):
-    """O contrato (todas as colunas) com o nome do cliente em `cliente_nome`, ou None se o contrato não existe."""
+    """O contrato (todas as colunas) com o nome do cliente em `cliente_nome` (e a restrição dele), ou None se o contrato não existe."""
     return conn.execute(
-        "SELECT l.*, c.nome AS cliente_nome FROM locacoes l LEFT JOIN clientes c ON c.id=l.cliente_id WHERE l.id=?",
+        "SELECT l.*, c.nome AS cliente_nome, c.restricao AS cliente_restricao, c.restricao_motivo AS cliente_restricao_motivo FROM locacoes l LEFT JOIN clientes c ON c.id=l.cliente_id WHERE l.id=?",
         (locacao_id,),
     ).fetchone()
 
@@ -32,15 +33,18 @@ def aplicar_restricao_por_financeiro(conn, cliente_id, status_financeiro):
     sem precisar de decisão manual. Não mexe em clientes que já estão restritos
     (preserva o motivo original deles). Um cliente restrito também sai da lista de
     ativos automaticamente — restrição significa "não alugar novamente", então não
-    faz sentido continuar aparecendo como cliente ativo/disponível para nova locação."""
+    faz sentido continuar aparecendo como cliente ativo/disponível para nova locação.
+    Retorna True quando o cliente passou a ter restrição agora."""
     if not cliente_id or status_financeiro not in FINANCEIRO_MOTIVO_RESTRICAO:
-        return
+        return False
     cliente = conn.execute("SELECT restricao FROM clientes WHERE id=?", (cliente_id,)).fetchone()
     if cliente and not cliente["restricao"]:
         conn.execute(
             "UPDATE clientes SET restricao=1, restricao_motivo=?, ativo=0, atualizado_em=datetime('now','localtime') WHERE id=?",
             (FINANCEIRO_MOTIVO_RESTRICAO[status_financeiro], cliente_id),
         )
+        return True
+    return False
 
 
 DESCONTO_ALTO_PERCENTUAL = 30  # desconto a partir dessa fatia do valor dos itens pede confirmação
@@ -421,6 +425,28 @@ def verificar_restricao_do_cliente(conn, cliente_id, autorizou=False, motivo="",
             None,
         )
     return None, {"por": (usuario or "").strip() or "—", "motivo": motivo, "em": datetime.now().strftime("%Y-%m-%d %H:%M")}
+
+
+def gravar_excecao_de_restricao(conn, locacao_id, excecao):
+    """Guarda no contrato quem autorizou, por quê e quando; sem exceção (None), apaga a que havia."""
+    e = excecao or {}
+    conn.execute("UPDATE locacoes SET excecao_restricao_por=?, excecao_restricao_motivo=?, excecao_restricao_em=? WHERE id=?", (e.get("por"), e.get("motivo"), e.get("em"), locacao_id))
+
+
+def somar_excecao_de_restricao(conn, locacao_id, excecao, onde):
+    """A autorização para um cliente restrito levar MAIS equipamento num contrato que já existe (remessa ou aumento do contrato). Junta-se à que o contrato
+    já tinha, sem apagar quem autorizou antes, e vai para o registro do sistema. `onde` diz o que foi autorizado."""
+    contrato = conn.execute(
+        """SELECT l.excecao_restricao_em, l.excecao_restricao_motivo, l.numero_contrato, l.cliente_id, c.nome
+           FROM locacoes l LEFT JOIN clientes c ON c.id = l.cliente_id WHERE l.id=?""", (locacao_id,)).fetchone()
+    if contrato["excecao_restricao_em"]:
+        conn.execute("UPDATE locacoes SET excecao_restricao_motivo=? WHERE id=?", (
+            f'{contrato["excecao_restricao_motivo"]} · {onde}, em {excecao["em"]}, autorizada por {excecao["por"]}: {excecao["motivo"]}', locacao_id))
+    else:
+        gravar_excecao_de_restricao(conn, locacao_id, excecao)
+    logging.getLogger("locacao").warning(
+        "Exceção de restrição autorizada por %s: %s, contrato %s, cliente %s (id %s). Motivo: %s",
+        excecao["por"], onde, contrato["numero_contrato"], contrato["nome"], contrato["cliente_id"], excecao["motivo"])
 
 
 def sql_em_posse(alias="l"):

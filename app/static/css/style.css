@@ -340,6 +340,7 @@ main{--lado:clamp(var(--sp-4),3vw,40px); padding:var(--sp-5) var(--lado) 60px; m
 /* o aviso dentro de um campo de formulário (ex.: CPF/CNPJ repetido, MEL-10) nasce escondido: sem esta regra o "display:flex" do .flash ignora o atributo hidden */
 .flash[hidden]{display:none;}
 .field>.flash{margin-bottom:0;}
+.aviso-restricao{border:1px solid var(--warn-fg);background:var(--warn-bg);border-radius:var(--r-md);padding:var(--sp-3) var(--sp-4);}
 .flash.warning::before{content:""; width:16px; height:16px; margin-top:var(--sp-1); background:currentColor; -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E") center/contain no-repeat; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E") center/contain no-repeat;}
 @keyframes flash-in{from{opacity:0; transform:translateY(-4px);} to{opacity:1; transform:translateY(0);}}
 @media (prefers-reduced-motion: reduce){.flash{animation:none;}}

@@ -32,13 +32,17 @@
     aviso.textContent = '';
   }
 
+  function quemJaTem(achado){
+    return (achado.restrito ? 'Já existe um cliente com restrição (não alugar novamente) com este CPF/CNPJ: ' : 'Já existe um cliente ativo com este CPF/CNPJ: ') + achado.nome + '.';
+  }
+
   function mostrar(achado){
     aviso.textContent = '';
     var caixa = document.createElement('div');
     caixa.style.minWidth = '0';
     caixa.style.flex = '1';
     var titulo = document.createElement('strong');
-    titulo.textContent = 'Já existe um cliente ativo com este CPF/CNPJ: ' + achado.nome + '.';         // o nome vem do banco: entra como texto, nunca como HTML
+    titulo.textContent = quemJaTem(achado);         // o nome vem do banco: entra como texto, nunca como HTML
     var elo = document.createElement('a');
     elo.href = '/clientes/' + achado.id;
     elo.target = '_blank';                                // outra aba: o que já foi digitado aqui não se perde
@@ -86,7 +90,7 @@
   campo.addEventListener('change', function(){ clearTimeout(espera); atualizar(); });
 
   function pergunta(achado){
-    return 'Já existe um cliente ativo com este CPF/CNPJ: ' + achado.nome + '.\n\n' + (excluirId ? 'Salvar mesmo assim?' : 'Cadastrar mesmo assim?');
+    return quemJaTem(achado) + '\n\n' + (excluirId ? 'Salvar mesmo assim?' : 'Cadastrar mesmo assim?');
   }
 
   form.addEventListener('submit', function(ev){

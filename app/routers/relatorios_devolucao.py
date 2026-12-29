@@ -18,7 +18,8 @@ from app.utils import (
     pagamento_registrado_no_contrato, recusa_parcelas_acima_do_contrato, valor_do_contrato_com,
     calcular_valores_devolucoes, composicao_valor_contrato, equip_json_com_uso, equipamentos_com_unidades, fmt_data_hora, fmt_moeda, json_para_tela, marcou,
     rebaixar_total_sem_cobertura, recalcular_valor_total_contrato, recalcular_valores_devolucoes, redirect_msg, registrar_excecao_de_estoque,
-    snapshot_precos, unidades_para_selecao, validar_cronologia_dos_relatorios, validar_estoque, validar_patrimonios, valor_disponivel_para_pagamento,
+    snapshot_precos, unidades_para_selecao, validar_cronologia_dos_relatorios, validar_estoque, validar_patrimonios, mapa_patrimonios_em_posse, verificar_restricao_do_cliente,
+    somar_excecao_de_restricao, MOTIVO_MINIMO_EXCECAO, valor_disponivel_para_pagamento,
     valor_exibicao_locacao, valor_pago_no_contrato, valor_realizado_do_contrato, valor_relatorio, SEM_NUMERO, numero_do_contrato_sql,
     locacao_com_cliente,
 )
@@ -55,24 +56,34 @@ def _erro_nos_textos_do_relatorio(numero_relatorio, responsavel_recebimento, con
     return None
 
 
-def _pedido_de_estoque(equipamento_do_item, tipo, movimentos, itens_novos=()):
-    """O que o relatório PÕE nas mãos do cliente, por equipamento ({equipamento_id: peças}): a remessa (peças a mais de um item do contrato e os
-    equipamentos novos) e a troca (o equipamento substituto, quando é outro equipamento — trocar por um do mesmo equipamento não muda o total).
-    Devolução e assistência técnica só tiram equipamento do cliente: não pedem estoque. `equipamento_do_item` é {id do item: equipamento_id}."""
-    pedidos = {}
-    if tipo == "remessa":
-        for m in movimentos:
-            eq = equipamento_do_item.get(m["item_id"])
-            if eq:
-                pedidos[eq] = pedidos.get(eq, 0) + (m["quantidade"] or 0)
-        for equip, qtd, *_resto in itens_novos:
-            pedidos[equip["id"]] = pedidos.get(equip["id"], 0) + qtd
-    elif tipo in ("troca_parcial", "troca_total"):
-        for m in movimentos:
-            sub = m.get("equipamento_substituto_id")
-            if sub and sub != equipamento_do_item.get(m["item_id"]):
-                pedidos[sub] = pedidos.get(sub, 0) + (m.get("quantidade_substituta") or m["quantidade"] or 0)
-    return pedidos
+_POE_OU_TIRA = {"remessa": 1, "devolucao_parcial": -1, "devolucao_total": -1, "troca_parcial": -1, "troca_total": -1}       # a assistência não põe nem tira
+
+
+def _efeito_nas_linhas(tipo, movimentos):
+    """Quantas peças o relatório põe (+) ou tira (-) em cada linha do contrato: {id do item: peças}."""
+    efeito = {}
+    for m in movimentos:
+        efeito[m["item_id"]] = efeito.get(m["item_id"], 0) + _POE_OU_TIRA.get(tipo, 0) * (m["quantidade"] or 0)
+    return efeito
+
+
+def _efeito_no_estoque(equipamento_do_item, tipo, movimentos, itens_novos=()):
+    """Quantas peças de cada equipamento o relatório põe (+) ou tira (-) das mãos do cliente ({equipamento_id: peças}): as linhas do contrato, os equipamentos
+    novos da remessa e, na troca, o que entra no lugar (por um do mesmo equipamento, dá zero). `equipamento_do_item` é {id do item: equipamento_id}."""
+    partes = [(equipamento_do_item.get(item_id), qtd) for item_id, qtd in _efeito_nas_linhas(tipo, movimentos).items()]
+    partes += [(equip["id"], qtd) for equip, qtd, *_resto in itens_novos]
+    if tipo in ("troca_parcial", "troca_total"):
+        partes += [(m.get("equipamento_substituto_id") or equipamento_do_item.get(m["item_id"]), m.get("quantidade_substituta") or m["quantidade"] or 0) for m in movimentos]
+    efeito = {}
+    for eq, qtd in partes:
+        if eq:
+            efeito[eq] = efeito.get(eq, 0) + qtd
+    return efeito
+
+
+def _aumento(depois, antes):
+    """O que passa a estar a mais com o cliente, comparando os dois efeitos: {chave: peças}. Igual ou menor não aparece."""
+    return {k: depois.get(k, 0) - antes.get(k, 0) for k in {**antes, **depois} if depois.get(k, 0) > antes.get(k, 0)}
 
 
 def _numero_do_contrato(locacao_id):
@@ -98,18 +109,74 @@ def _id_do_relatorio_com_defeito(locacao_id, f):
         conn.close()
 
 
-def _equipamento_dos_itens(conn, locacao_id):
-    return {r["id"]: r["equipamento_id"] for r in conn.execute("SELECT id, equipamento_id FROM locacao_itens WHERE locacao_id=?", (locacao_id,)).fetchall()}
-
-
-def _pedido_de_estoque_gravado(conn, locacao_id, relatorio_id):
-    """O que um relatório JÁ gravado pôs nas mãos do cliente (a mesma conta de _pedido_de_estoque, lida do banco): é o "antes" de uma correção."""
+def _relatorio_gravado(conn, relatorio_id):
+    """(tipo, movimentos) de um relatório como está no banco: é o "antes" de uma correção ou exclusão. Relatório novo (None): nada."""
+    if relatorio_id is None:
+        return "", []
     tipo = conn.execute("SELECT tipo FROM relatorios_devolucao WHERE id=?", (relatorio_id,)).fetchone()["tipo"]
-    movimentos = [
+    return tipo, [
         {"item_id": r["locacao_item_id"], "quantidade": r["quantidade"], "equipamento_substituto_id": r["equipamento_substituto_id"],
          "quantidade_substituta": r["quantidade_substituta"]}
         for r in conn.execute("SELECT * FROM relatorio_movimentacoes WHERE relatorio_id=?", (relatorio_id,)).fetchall()]
-    return _pedido_de_estoque(_equipamento_dos_itens(conn, locacao_id), tipo, movimentos)
+
+
+def _erro_na_unidade_que_vai(conn, locacao_id, linhas, numeros):
+    """A unidade cadastrada (patrimônio) de uma linha que recebe peça não pode estar com outro cliente agora, nem em outra linha deste contrato. `linhas`: ids dos
+    itens; `numeros`: {id do item: patrimônio}. O texto livre no número de controle, que não é uma unidade cadastrada, não é conferido. Retorna a mensagem, ou None."""
+    unidades = {r["patrimonio"] for r in conn.execute("SELECT patrimonio FROM equipamento_unidades").fetchall()}
+    linhas = [i for i in linhas if numeros.get(i) in unidades]
+    if not linhas:
+        return None
+    ocupadas = mapa_patrimonios_em_posse(conn)
+    com_o_cliente = {s["item_id"] for s in calcular_saldo_locacao(conn, locacao_id)[0] if s["em_posse"] > 0}
+    for item_id in linhas:
+        posse = ocupadas.get(numeros[item_id])
+        if posse and posse["locacao_id"] != locacao_id:
+            return f'A unidade "{numeros[item_id]}" já está com o cliente {posse["cliente_nome"] or "—"} no contrato {posse["numero_contrato"]}.'
+        if posse and item_id not in com_o_cliente:
+            return f'A unidade "{numeros[item_id]}" já está com o cliente em outra linha deste contrato.'
+    return None
+
+
+def _conferir_o_que_vai_para_o_cliente(conn, voltar, locacao_id, relatorio_id, tipo, movimentos, itens_novos, confirmou, motivo):
+    """O que passa a estar A MAIS com o cliente (numa remessa ou troca nova, ou ao corrigir ou excluir um relatório, em relação ao que ele já tinha feito) tem de
+    existir para ir: a unidade não pode estar com outro cliente, a peça não pode estar parada por manutenção e a quantidade tem de caber no estoque livre. A unidade
+    que está em outro lugar é sempre recusada, e a remessa de peça parada também; passar do estoque, ou desfazer a devolução de uma peça que parou depois, segue com
+    a exceção confirmada (caixa e motivo). Excluir é o relatório sem tipo e sem movimentos.
+    Retorna (resposta de recusa ou None, o aumento por equipamento, exceção confirmada ou None)."""
+    itens = {r["id"]: r for r in conn.execute("SELECT id, equipamento_id, numero_controle FROM locacao_itens WHERE locacao_id=?", (locacao_id,)).fetchall()}
+    equipamento_do_item = {i: r["equipamento_id"] for i, r in itens.items()}
+    tipo_antes, movimentos_antes = _relatorio_gravado(conn, relatorio_id)
+    linhas = _aumento(_efeito_nas_linhas(tipo, movimentos), _efeito_nas_linhas(tipo_antes, movimentos_antes))
+    erro = _erro_na_unidade_que_vai(conn, locacao_id, linhas, {i: r["numero_controle"] for i, r in itens.items()})
+    parada = None if erro else manut.validar_disponibilidade(conn, [(itens[i]["equipamento_id"], itens[i]["numero_controle"]) for i in linhas])
+    if erro or (parada and tipo == "remessa"):
+        return redirect_msg(voltar, erro or parada, "danger"), None, None
+
+    pedir_excecao = voltar + ("&" if "?" in voltar else "?") + "estoque=1"
+    motivo = " ".join(_so_texto(motivo).split())
+    if parada and not (confirmou and len(motivo) >= MOTIVO_MINIMO_EXCECAO):
+        return redirect_msg(
+            pedir_excecao, f"{parada} Isto põe a peça de volta com o cliente. Para seguir mesmo assim, marque a confirmação e escreva o motivo "
+                           f"(pelo menos {MOTIVO_MINIMO_EXCECAO} letras).", "danger"), None, None
+    aumento = _aumento(_efeito_no_estoque(equipamento_do_item, tipo, movimentos, itens_novos), _efeito_no_estoque(equipamento_do_item, tipo_antes, movimentos_antes))
+    erro, excecao = validar_estoque(conn, aumento, confirmou, motivo)
+    if erro:
+        return redirect_msg(pedir_excecao, erro, "danger"), None, None
+    if parada:
+        excecao = {"texto": "; ".join(t for t in (parada.rstrip("."), excecao and excecao["texto"]) if t), "motivo": motivo}
+    return None, aumento, excecao
+
+
+def _conferir_restricao_da_remessa(conn, voltar, locacao, f, relatorio_id, aumento, usuario):
+    """Remessa para cliente com restrição pede a mesma autorização, com motivo, de um contrato novo; ao corrigir uma remessa, só se ela passa a levar mais
+    equipamento. Retorna (resposta de recusa ou None, exceção autorizada ou None)."""
+    if f.tipo != "remessa" or not (relatorio_id is None or aumento):
+        return None, None
+    erro, excecao = verificar_restricao_do_cliente(conn, locacao["cliente_id"], marcou(f.excecao_restricao), _so_texto(f.excecao_motivo), usuario)
+    if erro:
+        return redirect_msg(voltar + ("&" if "?" in voltar else "?") + "restricao=1", erro, "danger"), None
+    return None, excecao
 
 
 def _ler_valor(texto):
@@ -676,6 +743,8 @@ class _Formulario:
     quem_pagou: str = ""
     parte_outra_forma: str = ""
     outra_forma_pagamento: str = ""
+    excecao_restricao: str = ""
+    excecao_motivo: str = ""
 
 
 def _so_texto(valor):
@@ -732,6 +801,7 @@ def _conferir_o_formulario(voltar, f):
         f.pecas_utilizadas, f.resultado, periodo=f.periodo, equipamento_substituto_id=f.equipamento_substituto_id,
         patrimonio_retirado=f.patrimonio_retirado, patrimonio_novo=f.patrimonio_novo, novo_periodo=f.novo_periodo,
         novo_numero_controle=f.novo_numero_controle, horimetro_leitura=f.horimetro_leitura)
+    erro_texto = erro_texto or validar_textos(("O motivo da exceção", _so_texto(f.excecao_motivo), LIMITE_ENDERECO))
     if erro_texto:
         return redirect_msg(voltar, erro_texto, "danger"), None, None
     erro_pagamento = _pagamento_do_formulario(f, valor_pago_num)[0]
@@ -948,6 +1018,7 @@ def relatorio_novo_salvar(
     horimetro_leitura: list[str] = Form([]), confirmar_leitura: str = Form(""),
     confirmar_estoque: str = Form(""), motivo_estoque: str = Form(""), confirmar_data_distante: str = Form(""), com_defeito: str = Form(""),
     forma_pagamento: str = Form(""), quem_pagou: str = Form(""), parte_outra_forma: str = Form(""), outra_forma_pagamento: str = Form(""),
+    excecao_restricao: str = Form(""), excecao_motivo: str = Form(""),
 ):
     voltar = f"/locacoes/{locacao_id}/relatorio/novo"
     f = _Formulario(
@@ -961,13 +1032,14 @@ def relatorio_novo_salvar(
         horimetro_leitura=horimetro_leitura, confirmar_leitura=confirmar_leitura, confirmar_estoque=confirmar_estoque, motivo_estoque=motivo_estoque,
         confirmar_data_distante=confirmar_data_distante, com_defeito=com_defeito,
         forma_pagamento=forma_pagamento, quem_pagou=quem_pagou, parte_outra_forma=parte_outra_forma, outra_forma_pagamento=outra_forma_pagamento,
+        excecao_restricao=excecao_restricao, excecao_motivo=excecao_motivo,
     )
     resposta, valor_pago_num, valor_manual_num = _conferir_o_formulario(voltar, f)
     if resposta is not None:
         return resposta
 
     conn = get_connection()
-    locacao = conn.execute("SELECT origem, data_hora_inicio FROM locacoes WHERE id=?", (locacao_id,)).fetchone()
+    locacao = conn.execute("SELECT origem, cliente_id, data_hora_inicio FROM locacoes WHERE id=?", (locacao_id,)).fetchone()
     if not locacao or locacao["origem"] != "sistema":
         conn.close()
         return redirect_msg("/locacoes", "Contrato não encontrado. Volte à lista e abra de novo." if not locacao else "Este contrato veio da planilha antiga e não recebe relatórios, remessas nem pagamentos.", "danger")
@@ -981,12 +1053,14 @@ def relatorio_novo_salvar(
         conn.close()
         return resposta
 
-    # remessa e troca põem equipamento nas mãos do cliente: acima do estoque livre, bloqueado, a não ser com a exceção confirmada (caixa + motivo)
-    erro_estoque, excecao_estoque = validar_estoque(
-        conn, _pedido_de_estoque(_equipamento_dos_itens(conn, locacao_id), tipo, movimentos, itens_novos), marcou(confirmar_estoque), motivo_estoque)
-    if erro_estoque:
+    usuario = getattr(request.state, "usuario", None)
+    resposta, aumento, excecao_estoque = _conferir_o_que_vai_para_o_cliente(
+        conn, f"{voltar}?tipo={tipo}", locacao_id, None, tipo, movimentos, itens_novos, marcou(confirmar_estoque), motivo_estoque)
+    if resposta is None:
+        resposta, excecao_restrito = _conferir_restricao_da_remessa(conn, f"{voltar}?tipo={tipo}", locacao, f, None, aumento, usuario)
+    if resposta is not None:
         conn.close()
-        return redirect_msg(f"{voltar}?tipo={tipo}&estoque=1", erro_estoque, "danger")
+        return resposta
 
     valor_referencia = valor_manual_num if valor_manual_num is not None else valor_total_calculado
     resposta = _conferir_cronologia_e_valor_pago(conn, request, voltar, locacao_id, None, f, data_hora_fmt, movimentos, valor_pago_num, valor_referencia)
@@ -1000,6 +1074,8 @@ def relatorio_novo_salvar(
     if resposta is not None:
         conn.close()
         return resposta
+    if excecao_restrito:
+        somar_excecao_de_restricao(conn, locacao_id, excecao_restrito, f"remessa {f.numero_relatorio}")
 
     realizado_antes = valor_realizado_do_contrato(conn, locacao_id) if centavos(variacao) > 0 else None
     _, aviso_parcelas = _recalcular_o_contrato_do_relatorio(conn, locacao_id, corrigindo=False)
@@ -1199,15 +1275,6 @@ def relatorio_editar_form(request: Request, locacao_id: int, relatorio_id: int):
     return templates.TemplateResponse(request, "locacoes_relatorio_novo.html", ctx)
 
 
-def _estoque_do_relatorio_corrigido(conn, locacao_id, relatorio_id, f, movimentos, itens_novos):
-    """Só o AUMENTO do que este relatório põe nas mãos do cliente (em relação ao que ele já pôs) precisa caber no estoque livre de agora.
-    Retorna (mensagem de recusa ou None, exceção de estoque confirmada ou None)."""
-    novo_pedido = _pedido_de_estoque(_equipamento_dos_itens(conn, locacao_id), f.tipo, movimentos, itens_novos)
-    antigo_pedido = _pedido_de_estoque_gravado(conn, locacao_id, relatorio_id)
-    aumento = {eq: q - antigo_pedido.get(eq, 0) for eq, q in novo_pedido.items() if q > antigo_pedido.get(eq, 0)}
-    return validar_estoque(conn, aumento, marcou(f.confirmar_estoque), f.motivo_estoque)
-
-
 def _desfazer_a_troca_se_o_tipo_mudou(conn, voltar, relatorio_id, tipo):
     """Trocar o tipo de uma Troca para outro tipo desfaz a troca: o equipamento que tinha entrado no lugar sai
     junto (mesma regra de excluir o relatório), a não ser que ele já tenha movimentação em outro relatório. Retorna a resposta de recusa, ou None."""
@@ -1280,6 +1347,7 @@ def relatorio_editar_salvar(
     horimetro_leitura: list[str] = Form([]), confirmar_leitura: str = Form(""),
     confirmar_estoque: str = Form(""), motivo_estoque: str = Form(""), versao: str = Form(""), confirmar_data_distante: str = Form(""), com_defeito: str = Form(""),
     forma_pagamento: str = Form(""), quem_pagou: str = Form(""), parte_outra_forma: str = Form(""), outra_forma_pagamento: str = Form(""),
+    excecao_restricao: str = Form(""), excecao_motivo: str = Form(""),
 ):
     voltar = f"/locacoes/{locacao_id}/relatorio/{relatorio_id}/editar"
     f = _Formulario(
@@ -1293,13 +1361,14 @@ def relatorio_editar_salvar(
         horimetro_leitura=horimetro_leitura, confirmar_leitura=confirmar_leitura, confirmar_estoque=confirmar_estoque, motivo_estoque=motivo_estoque,
         confirmar_data_distante=confirmar_data_distante, com_defeito=com_defeito,
         forma_pagamento=forma_pagamento, quem_pagou=quem_pagou, parte_outra_forma=parte_outra_forma, outra_forma_pagamento=outra_forma_pagamento,
+        excecao_restricao=excecao_restricao, excecao_motivo=excecao_motivo,
     )
     resposta, valor_pago_num, valor_manual_num = _conferir_o_formulario(voltar, f)
     if resposta is not None:
         return resposta
 
     conn = get_connection()
-    locacao = conn.execute(f"SELECT origem, data_hora_inicio, {numero_do_contrato_sql('', f'#{locacao_id}')} AS numero FROM locacoes WHERE id=?", (locacao_id,)).fetchone()
+    locacao = conn.execute(f"SELECT origem, cliente_id, data_hora_inicio, {numero_do_contrato_sql('', f'#{locacao_id}')} AS numero FROM locacoes WHERE id=?", (locacao_id,)).fetchone()
     relatorio_existe = conn.execute(
         "SELECT id, numero, valor_pago FROM relatorios_devolucao WHERE id=? AND locacao_id=?", (relatorio_id, locacao_id)
     ).fetchone()
@@ -1318,10 +1387,14 @@ def relatorio_editar_salvar(
         conn.close()
         return resposta
 
-    erro_estoque, excecao_estoque = _estoque_do_relatorio_corrigido(conn, locacao_id, relatorio_id, f, movimentos, itens_novos)
-    if erro_estoque:
+    usuario = getattr(request.state, "usuario", None)
+    resposta, aumento, excecao_estoque = _conferir_o_que_vai_para_o_cliente(
+        conn, voltar, locacao_id, relatorio_id, tipo, movimentos, itens_novos, marcou(confirmar_estoque), motivo_estoque)
+    if resposta is None:
+        resposta, excecao_restrito = _conferir_restricao_da_remessa(conn, voltar, locacao, f, relatorio_id, aumento, usuario)
+    if resposta is not None:
         conn.close()
-        return redirect_msg(f"{voltar}?estoque=1", erro_estoque, "danger")
+        return resposta
 
     valor_referencia = valor_manual_num if valor_manual_num is not None else valor_total_calculado
     resposta = _conferir_cronologia_e_valor_pago(conn, request, voltar, locacao_id, relatorio_id, f, data_hora_fmt, movimentos, valor_pago_num, valor_referencia)
@@ -1341,6 +1414,8 @@ def relatorio_editar_salvar(
     if resposta is not None:
         conn.close()
         return resposta
+    if excecao_restrito:
+        somar_excecao_de_restricao(conn, locacao_id, excecao_restrito, f"remessa {f.numero_relatorio}")
 
     realizado_antes = valor_realizado_do_contrato(conn, locacao_id) if centavos(variacao) > 0 else None
     aviso, aviso_parcelas = _recalcular_o_contrato_do_relatorio(conn, locacao_id, corrigindo=True)
@@ -1387,9 +1462,11 @@ def _recusa_troca_com_substituto_usado(usados, edicao=False):
 
 
 @router.post("/{locacao_id}/relatorio/{relatorio_id}/excluir", dependencies=[Depends(exigir_confirmacao)])
-def relatorio_excluir(locacao_id: int, relatorio_id: int, request: Request = None, confirmar_exclusao: str = Form("")):
+def relatorio_excluir(locacao_id: int, relatorio_id: int, request: Request = None, confirmar_exclusao: str = Form(""),
+                      confirmar_estoque: str = Form(""), motivo_estoque: str = Form("")):
     """Exclui um relatório. Um relatório com pagamento registrado (o "valor pago" dele) só é excluído com confirmação explícita, como o contrato e a conta a receber: o pagamento
-    sai do caixa junto, e a exclusão fica na Atividade com o nome de quem a fez (COR-04 da revisão geral de 10/11/2026). A tela manda a confirmação depois da pergunta com o valor."""
+    sai do caixa junto, e a exclusão fica na Atividade com o nome de quem a fez (COR-04 da revisão geral de 10/11/2026). A tela manda a confirmação depois da pergunta com o valor.
+    Excluir uma devolução ou uma troca põe a peça de volta com o cliente: confere antes se ela ainda está livre (ver _conferir_o_que_vai_para_o_cliente)."""
     confirmar_exclusao = confirmar_exclusao if isinstance(confirmar_exclusao, str) else ""        # quem chama a função direto (testes) recebe o padrão do Form como objeto
     conn = get_connection()
     locacao = conn.execute("SELECT origem FROM locacoes WHERE id=?", (locacao_id,)).fetchone()
@@ -1419,6 +1496,11 @@ def relatorio_excluir(locacao_id: int, relatorio_id: int, request: Request = Non
     if erro_cronologia:
         conn.close()
         return redirect_msg(f"/locacoes/{locacao_id}/relatorio/{relatorio_id}", erro_cronologia, "danger")
+    recusa, _, excecao_estoque = _conferir_o_que_vai_para_o_cliente(
+        conn, f"/locacoes/{locacao_id}/relatorio/{relatorio_id}", locacao_id, relatorio_id, "", [], [], marcou(confirmar_estoque), motivo_estoque)
+    if recusa is not None:
+        conn.close()
+        return recusa
     # os acessórios que esta remessa entregou saem do contrato junto com ela (o valor do contrato acompanha)
     variacao = gravar_acessorios_da_remessa(conn, locacao_id, relatorio_id, [])
     recusa = _recusa_se_os_acessorios_baixaram_o_contrato(conn, f"/locacoes/{locacao_id}/relatorio/{relatorio_id}", locacao_id, variacao)
@@ -1448,6 +1530,9 @@ def relatorio_excluir(locacao_id: int, relatorio_id: int, request: Request = Non
     aviso_parcelas = aviso_de_parcelas_acima_do_contrato(conn, locacao_id)
     conn.commit()
     conn.close()
+    if excecao_estoque:
+        registrar_excecao_de_estoque(getattr(getattr(request, "state", None), "usuario", None),
+                                     f"Exclusão do relatório {relatorio['numero']} do contrato {_numero_do_contrato(locacao_id)}", excecao_estoque)
     if pago > 0:
         from app.main import logger
         logger.warning("[ATIVIDADE] Relatório %s do contrato %s excluído por %s com %s de pagamento já registrado (confirmado explicitamente).",

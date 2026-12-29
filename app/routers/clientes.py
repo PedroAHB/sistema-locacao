@@ -10,7 +10,7 @@ from app.utils import (
     base_ctx, redirect_msg, saldos_a_receber_dos_contratos, sql_com_defeito, status_efetivo_sql, STATUS_LABELS, resolver_ordenacao, valores_de_exibicao,
     salvar_telefone, partes_telefone, formatar_telefone, link_whatsapp, validar_documento, validar_cep, formatar_cep,
     validar_inscricao_identidade,
-    saldo_receber_por_cliente, cadastro_com_mesmo_documento, cliente_com_mesmo_documento, pagina_valida, marcou, marcar_pendencias_resolvidas, uniao_do_cadastro_que_saiu,
+    saldo_receber_por_cliente, cadastro_com_mesmo_documento, pagina_valida, marcou, marcar_pendencias_resolvidas, uniao_do_cadastro_que_saiu,
 )
 from app.utils.cadastros import digitos_da_busca, formatar_documento, sem_pontuacao_sql
 
@@ -96,9 +96,15 @@ def buscar_json(q: str = ""):
     return JSONResponse([dict(r) for r in rows])
 
 
+def _quem_ja_tem_o_documento(achado, outro=""):
+    """O pedaço da mensagem que diz quem já tem o CPF/CNPJ: um cadastro ativo ou um com restrição."""
+    situacao = "com restrição (não alugar novamente)" if achado.get("restrito") else "ativo"
+    return f'já existe {outro or "um"} cadastro {situacao} com o mesmo CPF/CNPJ — "{achado["nome"]}". '
+
+
 @router.get("/documento-repetido.json")
 def documento_repetido_json(cpf_cnpj: str = "", excluir: str = ""):
-    """O aviso do CPF/CNPJ repetido ANTES de salvar (MEL-10 da revisão geral de 10/11/2026): a tela de cadastro pergunta aqui se OUTRO cliente ativo já tem este documento.
+    """O aviso do CPF/CNPJ repetido ANTES de salvar (MEL-10 da revisão geral de 10/11/2026): a tela de cadastro pergunta aqui se OUTRO cliente ativo, ou com restrição, já tem este documento.
     `excluir` é o número do próprio cadastro, na edição (ele não conta contra si mesmo). Só avisa: quem decide é a pessoa, porque homônimos legítimos existem."""
     excluir = excluir.strip()
     excluir_id = int(excluir) if excluir.isascii() and excluir.isdigit() and len(excluir) <= 12 else None          # lixo na consulta vale como "ninguém a ignorar", nunca como erro
@@ -183,7 +189,7 @@ def novo_salvar(
     if erro:
         return redirect_msg("/clientes/novo", erro, "danger")
     conn = get_connection()
-    duplicado = cliente_com_mesmo_documento(conn, cpf_cnpj)
+    duplicado = cadastro_com_mesmo_documento(conn, cpf_cnpj)
     cur = conn.execute(
         """INSERT INTO clientes (tipo_pessoa, nome, nome_original, apelido, cpf_cnpj, inscricao_identidade, endereco, cidade, uf, cep,
                                   observacoes, status_revisao, origem)
@@ -200,7 +206,7 @@ def novo_salvar(
     aviso_do_documento = aviso_de_documento(cpf_cnpj)
     if duplicado or aviso_do_documento:
         texto = ("Cliente cadastrado." if not duplicado else
-                 f'Cliente cadastrado. Atenção: já existe um cadastro ativo com o mesmo CPF/CNPJ — "{duplicado}". '
+                 f"Cliente cadastrado. Atenção: {_quem_ja_tem_o_documento(duplicado)}"
                  "Confira se não é a mesma pessoa antes de continuar.")
         return redirect_msg(f"/clientes/{cliente_id}", f"{texto} {aviso_do_documento}" if aviso_do_documento else texto, "warning")
     return redirect_msg(f"/clientes/{cliente_id}", "Cliente cadastrado.")
@@ -324,7 +330,7 @@ def editar_salvar(
         return redirect_msg(f"/clientes/{cliente_id}/editar", erro_obrigatorio, "danger")
     if alterado_por_outra_pessoa(conn, "clientes", cliente_id, versao):
         return recusa_de_edicao_simultanea(conn, f"/clientes/{cliente_id}/editar", "Este cliente")
-    duplicado = cliente_com_mesmo_documento(conn, cpf_cnpj, excluir_id=cliente_id)
+    duplicado = cadastro_com_mesmo_documento(conn, cpf_cnpj, excluir_id=cliente_id)
     # salvar o cadastro NÃO mexe na restrição nem no "ativo": a restrição vem da planilha ou é colocada sozinha
     # (aplicar_restricao_por_financeiro), e inativar/reativar é o botão vermelho no fim deste formulário
     apelido_novo = _texto_do_apelido(apelido)
@@ -345,7 +351,7 @@ def editar_salvar(
     aviso_do_documento = aviso_de_documento(cpf_cnpj)
     if duplicado or aviso_do_documento:
         texto = ("Dados atualizados." if not duplicado else
-                 f'Dados atualizados. Atenção: já existe outro cadastro ativo com o mesmo CPF/CNPJ — "{duplicado}". '
+                 f"Dados atualizados. Atenção: {_quem_ja_tem_o_documento(duplicado, 'outro')}"
                  "Confira se não é a mesma pessoa.")
         return redirect_msg(f"/clientes/{cliente_id}", f"{texto} {aviso_do_documento}" if aviso_do_documento else texto, "warning")
     return redirect_msg(f"/clientes/{cliente_id}", "Dados atualizados.")

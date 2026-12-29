@@ -29,7 +29,7 @@ from app.database import (
 )
 from app.confirmacao import ConfirmacaoAusente, MENSAGEM_DE_CONFIRMACAO_AUSENTE
 from app.erros_do_banco import classificar as classificar_erro_do_banco, deve_avisar_na_atividade
-from app.seguranca import acesso_de_fora_da_rede, cabecalhos_da_resposta, endereco_do_login, TextoInvalido, conferir_textos_do_formulario, limite_do_pedido, pedido_de_outro_site
+from app.seguranca import acesso_de_fora_da_rede, cabecalhos_da_resposta, chamado_por_nome_de_fora, endereco_do_login, TextoInvalido, conferir_textos_do_formulario, limite_do_pedido, pedido_de_outro_site
 from app.utils import (
     arquivo_da_atividade, com_quem_fez, th_sort, url_com_aviso, FINANCEIRO_PILL, FINANCEIRO_LABELS, EQUIPAMENTO_STATUS_LABELS, CONTA_STATUS_LABELS,
     ENTIDADE_TIPO_LABELS, fmt_moeda, fmt_inteiro, fmt_decimal, plural, fmt_data, fmt_data_hora, numero_do_contrato,
@@ -219,6 +219,18 @@ def _recusar_acesso_de_fora_da_rede(request):
         status_code=403)
 
 
+def _recusar_nome_de_fora(request):
+    """O sistema foi chamado por um nome da internet (ver chamado_por_nome_de_fora em app/seguranca.py): nada é mostrado nem feito. O registro guarda cada nome uma vez só."""
+    nome = request.headers.get("host")
+    if nome not in _ENDERECOS_DE_FORA_JA_AVISADOS and len(_ENDERECOS_DE_FORA_JA_AVISADOS) < 200:
+        _ENDERECOS_DE_FORA_JA_AVISADOS.add(nome)
+        logger.warning("Acesso recusado: o sistema foi chamado pelo nome %.80r, que não é deste computador (ver APELIDOS_DO_COMPUTADOR em app/seguranca.py)", nome)
+    return templates.TemplateResponse(
+        request, "erro.html", {"request": request, "titulo": "Endereço não reconhecido",
+                               "texto": "Abra o sistema pelo endereço de sempre, o que aparece em Configurações, em “Acesso de outros computadores”."},
+        status_code=403)
+
+
 def _devolver_o_corpo(corpo, receive):
     """Um `receive` que entrega de novo o corpo do formulário já lido por _codigo_de_envio, para a rota o ler como se fosse a primeira vez."""
     entregue = False
@@ -329,10 +341,12 @@ class PorteiroDoSistema:
 
 
 def _conferir_entrada(request):
-    """A resposta que barra o pedido (fora da rede, outro site, sem login, banco com problema), ou None se ele segue. Quem está logado fica em request.state.usuario."""
+    """A resposta que barra o pedido (fora da rede, nome de fora, outro site, sem login, banco com problema), ou None se ele segue. Quem está logado fica em request.state.usuario."""
     caminho = request.url.path
     if acesso_de_fora_da_rede(request):
         return _recusar_acesso_de_fora_da_rede(request)
+    if chamado_por_nome_de_fora(request):
+        return _recusar_nome_de_fora(request)
     if request.method in METODOS_QUE_GRAVAM and pedido_de_outro_site(request):
         return _recusar_pedido_de_outro_site(request)
     if caminho in ("/login", "/saude") or caminho.startswith(_CAMINHOS_SEM_LOGIN):

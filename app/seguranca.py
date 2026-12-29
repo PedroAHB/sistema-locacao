@@ -81,6 +81,26 @@ def acesso_de_fora_da_rede(request: Request) -> bool:
     return SO_REDE_LOCAL and not endereco_de_rede_local(request.client.host if request.client else None)
 
 
+# Nomes a mais pelos quais o computador do sistema é chamado na rede, quando têm ponto (ex.: "locacao.minhaempresa.lan"). Os sem ponto ("PC-DA-LOJA") já são aceitos.
+APELIDOS_DO_COMPUTADOR = ()
+
+
+def chamado_por_nome_de_fora(request: Request) -> bool:
+    """O navegador chamou o sistema por um nome da internet? O dono de um site pode fazer o nome dele apontar para um computador da rede: a página dele, aberta por alguém daqui, passaria a
+    falar com o sistema como se fosse a própria tela. Todo nome da internet tem ponto, então passam: endereço da rede local, nome sem ponto (o do computador, "localhost"), nome
+    terminado em .local (só existe na rede) e os APELIDOS_DO_COMPUTADOR. Sem o cabeçalho Host não é um navegador, e o pedido segue."""
+    endereco = request.headers.get("host")
+    if endereco is None:
+        return False
+    try:
+        nome = urlsplit("//" + endereco.strip()).hostname or ""
+        ipaddress.ip_address(nome)
+        return SO_REDE_LOCAL and not endereco_de_rede_local(nome)
+    except ValueError:          # não é um endereço em números (ou é um torto, que não passa: os colchetes de "[::1" sem fechar)
+        nome = endereco.strip().rpartition("@")[2].partition(":")[0].lower()
+        return not re.fullmatch(r"[\w-]+", nome) and not re.fullmatch(r"[\w-]+\.local", nome) and nome not in {a.lower() for a in APELIDOS_DO_COMPUTADOR}
+
+
 def pedido_de_outro_site(request: Request) -> bool:
     """O pedido veio de uma página de outro endereço? O navegador diz de onde o pedido saiu (cabeçalho Origin) e o sistema só aceita gravar quando é do
     próprio endereço dele. Sem o cabeçalho (programas simples, navegadores muito antigos) vale o aviso Sec-Fetch-Site, e sem nenhum dos dois o pedido passa:

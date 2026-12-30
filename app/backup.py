@@ -141,9 +141,10 @@ def objetos_de_fora_do_esquema(caminho):
         conn.close()
 
 
-def _resumo_do_conteudo(conn):
+def _resumo_do_conteudo(conn, recusar_binario=False):
     """(sha256, nº de linhas) de TODO o conteúdo do banco: cada tabela inteira, na ordem da chave, menos a linha do próprio selo. Lê tudo: um texto que o SQLite não consegue
-    decodificar (um byte estragado dentro de um nome, de um CPF...) levanta sqlite3.Error aqui, e é por isso que o integrity_check sozinho não basta."""
+    decodificar (um byte estragado dentro de um nome, de um CPF...) levanta sqlite3.Error aqui, e é por isso que o integrity_check sozinho não basta. Com
+    `recusar_binario`, um dado binário também: o sistema só guarda texto e número, e as telas que esperam um texto dariam erro."""
     h = hashlib.sha256()
     linhas = 0
     for (tabela,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall():
@@ -155,6 +156,8 @@ def _resumo_do_conteudo(conn):
         except sqlite3.OperationalError:       # tabela sem rowid
             cursor = conn.execute(f"SELECT * FROM {nome}{filtro} ORDER BY 1, 2")
         for linha in cursor:
+            if recusar_binario and any(isinstance(valor, bytes) for valor in linha):
+                raise sqlite3.DataError("dado binário no lugar de texto")
             h.update(repr(tuple(linha)).encode("utf-8"))
             linhas += 1
     return h.hexdigest(), linhas
@@ -177,14 +180,15 @@ def selar_backup(caminho):
         conn.close()
 
 
-def conferir_selo(caminho):
+def conferir_selo(caminho, recusar_binario=False):
     """(situação, detalhe) do selo de um arquivo de backup: "confere" (o conteúdo é o de quando o backup foi criado), "sem_selo" (backup de uma versão antiga, ou o do fechamento de um banco
-    muito grande: dá para ler inteiro, mas não dá para saber se foi alterado), "nao_confere" (o arquivo foi alterado depois de criado) ou "ilegivel" (alguma tabela não pôde nem ser lida). Abre o arquivo só para ler e sem mexer nele."""
+    muito grande: dá para ler inteiro, mas não dá para saber se foi alterado), "nao_confere" (o arquivo foi alterado depois de criado) ou "ilegivel" (alguma tabela não pôde nem ser lida). Abre o arquivo só para ler e sem mexer nele.
+    `recusar_binario` (só na tela Importar Backup, a porta de entrada): um dado binário também conta como "ilegivel". Nas cópias do próprio sistema não: uma cópia nunca pode faltar por isso."""
     try:
         conn = sqlite3.connect(f"file:{quote(Path(caminho).as_posix(), safe='/:')}?immutable=1", uri=True)
         try:
             guardado = conn.execute("SELECT valor FROM config WHERE chave=?", (CHAVE_DO_SELO,)).fetchone()
-            resumo, linhas = _resumo_do_conteudo(conn)       # também sem selo: um arquivo que não se deixa ler inteiro, importado, faria falhar todos os backups seguintes
+            resumo, linhas = _resumo_do_conteudo(conn, recusar_binario)       # também sem selo: um arquivo que não se deixa ler inteiro, importado, faria falhar todos os backups seguintes
         finally:
             conn.close()
     except sqlite3.Error as erro:

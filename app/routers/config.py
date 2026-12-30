@@ -491,7 +491,7 @@ def _importar(arquivo, request):
 
         # o selo de conferência (app/backup.py): o backup criado por esta versão traz, dentro dele, o resumo do conteúdo; se o arquivo foi alterado depois, ou alguma tabela não pode ser
         # lida por inteiro, não entra. Backup de uma versão antiga não tem selo: entra, só com a estrutura conferida, e a tela avisa.
-        situacao_do_selo, _detalhe_do_selo = conferir_selo(caminho_tmp)
+        situacao_do_selo, _detalhe_do_selo = conferir_selo(caminho_tmp, recusar_binario=True)
         if situacao_do_selo in ("nao_confere", "ilegivel"):
             return _recusa_do_selo(request, situacao_do_selo)
 

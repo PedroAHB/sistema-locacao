@@ -87,6 +87,20 @@ class TestSeloNaImportacao(_Base):
         self._sem_backup_de_seguranca()
         self._sem_temporarios_esquecidos()
 
+    def test_backup_com_dado_binario_no_lugar_de_um_texto_e_recusado_com_ou_sem_selo(self):
+        """O sistema só guarda texto e número: importado, um dado binário faria telas inteiras darem erro para todos. Nas cópias do próprio sistema ele não atrapalha: a cópia continua valendo."""
+        caminho = self.pasta / "binario.db"
+        caminho.write_bytes(_mexer(self._backup_com("Cliente do backup"), self.pasta, "UPDATE clientes SET nome = X'43FFFE' WHERE nome = 'Cliente do backup'"))
+        sem_selo = _mexer(caminho.read_bytes(), self.pasta, f"DELETE FROM config WHERE chave = '{backup_mod.CHAVE_DO_SELO}'")
+        backup_mod.selar_backup(caminho)
+        self.assertEqual(backup_mod.conferir_selo(caminho)[0], "confere")
+        for conteudo in (caminho.read_bytes(), sem_selo):
+            resposta = self._importar(conteudo)
+            self.assertEqual(_tipo(resposta), "danger")
+            self.assertIn("foi alterado ou está danificado por dentro", _msg(resposta))
+            self._banco_atual_intacto()
+            self._sem_temporarios_esquecidos()
+
     def test_o_motivo_da_recusa_vai_para_a_atividade(self):
         alterado = _mexer(self._backup_com("Cliente do backup"), self.pasta, "UPDATE clientes SET nome = 'XPF' WHERE nome = 'Cliente do backup'")
         with self.assertLogs(config_router.logger, level="WARNING") as registro:

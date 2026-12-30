@@ -54,6 +54,16 @@ class RuidoQueNaoContaComoMudanca(unittest.TestCase):
         self.assertEqual(capturar.normalizar('{"agora":5,"tolerancia_minutos":10}'), '{"agora":5,"tolerancia_minutos":10}')     # só o número de hora de verdade (13 dígitos) é ruído
 
 
+class SegredosDaCopiaDeTeste(unittest.TestCase):
+    def test_o_codigo_de_entrada_e_as_senhas_sao_novos_a_cada_uso(self):
+        # a cópia fica aberta (só neste computador) enquanto o retrato roda: um código escrito no programa deixaria qualquer outro programa daqui entrar nela
+        codigo = "import sys; sys.path.insert(0, sys.argv[1]); import ajuda; print(ajuda.TOKEN)"
+        usos = [subprocess.run([sys.executable, "-c", codigo, str(FERRAMENTA)], capture_output=True, text=True, check=True).stdout.strip() for _ in range(2)]
+        self.assertNotEqual(usos[0], usos[1])
+        self.assertTrue(all(len(uso) >= 40 for uso in usos))
+        self.assertNotRegex((FERRAMENTA / "ajuda.py").read_text(encoding="utf-8"), r'_SENHA_\w+"\] = "')
+
+
 class ComparacaoDeRetratos(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)

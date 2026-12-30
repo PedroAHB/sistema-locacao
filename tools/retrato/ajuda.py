@@ -7,6 +7,7 @@ comparar dois códigos, cada um roda no seu processo (ver retratar.py).
 import hashlib
 import http.client
 import os
+import secrets
 import shutil
 import socket
 import sqlite3
@@ -21,7 +22,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 # (nome de antes, nome de agora) dos equipamentos que a tabela de preços de 29/10/2026 renomeou e que a semente e os cenários de cobrança usam pelo nome
 NOMES_DO_CATALOGO = (("Cavaletes", "Cavalete Tubular"), ("Roçadeira", "Roçadeira Elétrica"), ("Plataformas Metálicas", "Plataforma Metálica"), ("Rodízios Giratórios", "Rodízio Giratório"),
                      ("Sapatas Ajustáveis", "Sapata Ajustável"), ("Escoras Metálicas", "Escora Metálica"))
-TOKEN = "token-do-retrato"
+TOKEN = secrets.token_urlsafe(32)      # novo a cada uso: enquanto o retrato roda, a cópia do banco fica aberta neste computador
 COOKIE = "locacao_sessao"
 
 
@@ -92,8 +93,8 @@ class Ambiente:
             copiar_banco(banco_origem, self.db)
         # tudo isto ANTES de importar o sistema: importar cria/atualiza o banco, faz backup e grava o registro
         os.environ["LOCACAO_DADOS"] = str(self.pasta)
-        os.environ["LOCACAO_SENHA_ADMIN"] = "senha-so-de-teste-1"
-        os.environ["LOCACAO_SENHA_OPERADOR"] = "senha-so-de-teste-2"
+        os.environ["LOCACAO_SENHA_ADMIN"] = secrets.token_urlsafe(16)
+        os.environ["LOCACAO_SENHA_OPERADOR"] = secrets.token_urlsafe(16)
         sys.path.insert(0, str(self.codigo))
         import app.database as database
         import app.main as main

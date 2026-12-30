@@ -29,7 +29,7 @@ from app.database import (
 )
 from app.confirmacao import ConfirmacaoAusente, MENSAGEM_DE_CONFIRMACAO_AUSENTE
 from app.erros_do_banco import classificar as classificar_erro_do_banco, deve_avisar_na_atividade
-from app.seguranca import acesso_de_fora_da_rede, cabecalhos_da_resposta, chamado_por_nome_de_fora, endereco_do_login, TextoInvalido, conferir_textos_do_formulario, limite_do_pedido, pedido_de_outro_site
+from app.seguranca import acesso_de_fora_da_rede, arquivo_pedido_de_fora, cabecalhos_da_resposta, chamado_por_nome_de_fora, endereco_do_login, TextoInvalido, conferir_textos_do_formulario, limite_do_pedido, pedido_de_outro_site
 from app.utils import (
     arquivo_da_atividade, com_quem_fez, th_sort, url_com_aviso, FINANCEIRO_PILL, FINANCEIRO_LABELS, EQUIPAMENTO_STATUS_LABELS, CONTA_STATUS_LABELS,
     ENTIDADE_TIPO_LABELS, fmt_moeda, fmt_inteiro, fmt_decimal, plural, fmt_data, fmt_data_hora, numero_do_contrato,
@@ -196,8 +196,8 @@ async def _codigo_de_envio(request):
 
 
 def _recusar_pedido_de_outro_site(request):
-    """O pedido de gravação veio de uma página de outro endereço (ver pedido_de_outro_site): nada é feito. Quem usa o sistema normalmente nunca vê isto."""
-    logger.warning("Pedido recusado: %s %s veio de outro site (origem %.80r)", request.method, _endereco_para_o_log(request), request.headers.get("origin"))
+    """O pedido de gravação ou de arquivo veio de uma página de outro endereço (ver pedido_de_outro_site e arquivo_pedido_de_fora): nada é feito. Quem usa o sistema normalmente nunca vê isto."""
+    logger.warning("Pedido recusado: %s %s veio de outro site (origem %.80r)", request.method, _endereco_para_o_log(request), request.headers.get("origin") or request.headers.get("referer"))
     return templates.TemplateResponse(
         request, "erro.html", {"request": request, "titulo": "Pedido recusado",
                                "texto": "Este pedido não saiu de uma tela do sistema, por isso nada foi feito. Abra o sistema pelo endereço de sempre e tente de novo."},
@@ -347,7 +347,7 @@ def _conferir_entrada(request):
         return _recusar_acesso_de_fora_da_rede(request)
     if chamado_por_nome_de_fora(request):
         return _recusar_nome_de_fora(request)
-    if request.method in METODOS_QUE_GRAVAM and pedido_de_outro_site(request):
+    if pedido_de_outro_site(request) if request.method in METODOS_QUE_GRAVAM else arquivo_pedido_de_fora(request):
         return _recusar_pedido_de_outro_site(request)
     if caminho in ("/login", "/saude") or caminho.startswith(_CAMINHOS_SEM_LOGIN):
         return None

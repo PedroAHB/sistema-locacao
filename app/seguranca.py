@@ -111,6 +111,22 @@ def pedido_de_outro_site(request: Request) -> bool:
     return request.headers.get("sec-fetch-site", "").strip().lower() == "cross-site"
 
 
+def arquivo_pedido_de_fora(request: Request) -> bool:
+    """O arquivo (exportação de relatório ou backup) foi pedido por uma página de outro endereço? Baixar fica na Atividade no nome de quem está logado, então o clique tem de sair de uma
+    tela do sistema. Neste computador o navegador diz isso em Sec-Fetch-Site; pela rede (http) ele não manda esse aviso, e vale o Referer, que os links do sistema sempre levam. Navegador
+    sem nenhum dos dois é recusado (a página de fora pode esconder o Referer); programa que não é navegador passa, como em pedido_de_outro_site."""
+    if request.query_params.get("formato") not in ("csv", "xlsx", "pdf") and not re.fullmatch(r"/config/backups/[^/]+/baixar", request.url.path):
+        return False
+    de_onde = request.headers.get("sec-fetch-site")
+    if de_onde is not None:
+        return de_onde.strip().lower() not in ("same-origin", "none")       # none = endereço digitado ou favorito
+    referer = request.headers.get("referer")
+    if referer is not None:
+        servidor = (request.headers.get("host") or "").strip().lower()
+        return not referer.strip().lower().startswith((f"http://{servidor}/", f"https://{servidor}/"))
+    return "text/html" in request.headers.get("accept", "").lower()
+
+
 # Depois de entrar, a pessoa volta para a tela que estava abrindo (MEL-11 da revisão geral de 10/11/2026): a sessão venceu com o sistema aberto em outra tela, o clique leva ao login
 # e, entrando, a tela certa abre em vez do Dashboard. O endereço de volta viaja no próprio endereço do login (?volta=...) e é conferido DE NOVO na hora de usar: o que vem
 # na barra de endereço ou num formulário não é de confiança, e um endereço de outro site (ou um "//outro-site") nunca pode ser o destino.

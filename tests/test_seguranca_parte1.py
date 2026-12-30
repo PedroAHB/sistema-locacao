@@ -389,6 +389,25 @@ class TestOrigemNoServidor(_Servidor):
         self.assertEqual(r.status, 403)
         self.assertNotIn("set-cookie", r.cabecalhos)
 
+    def test_arquivo_pedido_por_outro_site_e_recusado_e_nao_entra_na_atividade(self):
+        meu, navegador = f"http://127.0.0.1:{self.porta}", {"Accept": "text/html,*/*;q=0.8"}
+        arquivos = [f"/relatorios/clientes?formato={f}&busca=intruso" for f in ("csv", "xlsx", "pdf")] + ["/config/backups/qualquer.db/baixar"]
+        de_fora = ({"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}, {"Referer": "http://evil.example/"}, {"Referer": f"http://127.0.0.1:{self.porta}0/"},
+                   {"Referer": "http://[torto"}, navegador)      # o último: pela rede o navegador não manda Sec-Fetch-Site, e a página de fora pode esconder o Referer
+        with self.assertNoLogs("locacao", level="ERROR"):
+            for caminho in arquivos:
+                for cabecalhos in de_fora:
+                    with self.subTest(caminho=caminho, **cabecalhos), self.assertLogs("locacao", level="WARNING") as registro:
+                        r = self._pedido("GET", caminho, None, cabecalhos)
+                        self.assertEqual(r.status, 403)
+                        self.assertIn("Pedido recusado", r.corpo)
+                    self.assertNotIn("[ATIVIDADE]", " ".join(registro.output))
+        for cabecalhos in ({"Sec-Fetch-Site": "same-origin", **navegador}, {"Sec-Fetch-Site": "none", **navegador}, {"Referer": meu + "/relatorios/clientes", **navegador}, {}):
+            for caminho in arquivos:
+                with self.subTest(caminho=caminho, **cabecalhos):
+                    self.assertIn(self._pedido("GET", caminho, None, cabecalhos).status, (200, 303))
+        self.assertEqual(self._pedido("GET", "/relatorios/clientes", None, {"Sec-Fetch-Site": "cross-site"}).status, 200)      # só abrir uma tela continua igual
+
     def test_pedido_do_proprio_sistema_passa(self):
         r = self._pedido("POST", "/clientes/novo", dados_do_cliente(f"Cliente {self._n()}"), self._no_mesmo_site())
         self.assertEqual(r.status, 303)

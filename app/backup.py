@@ -37,6 +37,9 @@ LIMITE_DO_SELO_AO_FECHAR_BYTES = 150 * 1024 * 1024      # ao fechar o Windows d�
 NOME_DO_ROTEIRO = "COMO RECUPERAR.txt"      # o roteiro para o dono recuperar sozinho: fica na pasta do sistema e vai junto com o backup para o pendrive
 MANTER_DIAS = 30
 MANTER_MINIMO = 5  # nunca apaga os N backups mais recentes, mesmo que "velhos" pela data
+COPIAS_MANUAIS = ("manual", "exportacao", "pendrive")      # o começo do nome das cópias feitas pelos botões de Configurações
+MANTER_MANUAIS = 30  # destas ficam só as mais novas: clicar sem parar enchia o disco. As automáticas não entram nesta conta
+SEGUNDOS_PARA_REAPROVEITAR = 60  # outro clique dentro deste tempo, sem nada novo no banco, devolve a cópia que acabou de ser feita
 ESPERA_NOVA_TENTATIVA_MINUTOS = 15  # depois de uma falha, tenta de novo neste intervalo...
 TENTATIVAS_APOS_FALHA = 3  # ...até este número de vezes; depois volta ao ritmo normal (INTERVALO_PERIODICO_HORAS)
 AVISAR_BACKUP_VELHO_HORAS = 12  # o Dashboard avisa em vermelho quando o último backup é mais velho que isto
@@ -269,6 +272,37 @@ def criar_backup(prefixo=None, com_selo=True):
         raise
     _apagar_copia(parcial, e_o_arquivo=False)
     return destino
+
+
+_TRAVA_DAS_COPIAS_MANUAIS = threading.Lock()       # uma por vez: dois cliques juntos não podem descartar um a cópia do outro
+
+
+def _selo_guardado(caminho):
+    conn = sqlite3.connect(f"file:{quote(Path(caminho).as_posix(), safe='/:')}?immutable=1", uri=True)
+    try:
+        return conn.execute("SELECT valor FROM config WHERE chave=?", (CHAVE_DO_SELO,)).fetchone()
+    finally:
+        conn.close()
+
+
+def criar_backup_manual(prefixo):
+    """O backup de um clique (`prefixo` é um de COPIAS_MANUAIS), com limite para não encher o disco: se há menos de um minuto o mesmo botão fez uma cópia com o mesmo conteúdo (o selo é
+    igual), a nova é descartada e vale aquela; e só as MANTER_MANUAIS mais novas ficam guardadas. A do pendrive é sempre nova: cada clique põe lá um arquivo a mais."""
+    with _TRAVA_DAS_COPIAS_MANUAIS:
+        nova = criar_backup(prefixo=prefixo)
+        try:
+            datas = {a: a.stat().st_mtime for tipo in COPIAS_MANUAIS for a in BACKUP_DIR.glob(f"locacao_{tipo}_*.db")}
+            outras = sorted((a for a in datas if a != nova), key=datas.get, reverse=True)
+            if prefixo != "pendrive":
+                for outra in outras:
+                    if outra.name.startswith(f"locacao_{prefixo}_") and 0 <= datas[nova] - datas[outra] < SEGUNDOS_PARA_REAPROVEITAR and _selo_guardado(outra) == _selo_guardado(nova):
+                        _apagar_copia(nova)
+                        return outra
+            for velha in outras[MANTER_MANUAIS - 1:][-MAXIMO_APAGADOS_POR_RODADA:]:
+                _apagar_copia(velha)
+        except (OSError, sqlite3.Error):          # o backup já está feito: a arrumação das outras cópias não pode estragar o clique
+            logger.exception("Não foi possível arrumar as cópias manuais antigas")
+        return nova
 
 
 @contextlib.contextmanager
@@ -619,7 +653,7 @@ def copiar_para_pasta(pasta):
     """Cria um backup NOVO agora (prefixo "pendrive") e o copia, sem as senhas (copia_sem_senhas), para `pasta` (pendrive, HD externo, outro disco), conferindo a cópia
     lá (mesmo tamanho e integrity_check). Devolve o caminho do arquivo copiado. Em qualquer falha apaga o que ficou pela metade na
     pasta de destino e levanta o erro (OSError, sqlite3.Error ou BackupDanificado)."""
-    origem = criar_backup(prefixo="pendrive")
+    origem = criar_backup_manual("pendrive")
     destino = Path(pasta) / origem.name
     try:
         with copia_sem_senhas(origem) as copia:

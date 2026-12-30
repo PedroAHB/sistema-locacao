@@ -41,6 +41,7 @@
       Backup automático ativado — uma cópia é feita sempre que o sistema é aberto e, a cada
       {{ backup_intervalo_horas }} horas, enquanto ele fica em uso. Backups com mais de
       {{ backup_manter_dias }} dias são apagados sozinhos (sempre guardando ao menos os 5 mais recentes).
+      Das cópias feitas pelos botões abaixo, ficam guardadas aqui as {{ backup_manter_manuais }} mais novas.
       Cada cópia é conferida logo depois de criada. Tudo fica só neste computador — nada é enviado para a internet.
     </div>
     {% if pasta_sincronizada %}

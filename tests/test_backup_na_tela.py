@@ -11,10 +11,12 @@ Sobe o sistema inteiro num banco temporário (tests/ajuda_servidor.py); nunca to
 Rodar com:
     python -m unittest tests.test_backup_na_tela
 """
+import contextlib
 import os
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -57,7 +59,7 @@ class TestFalhaDeBackupNaTela(_Base):
     def test_gerar_backup_que_falha_mostra_mensagem_e_nao_da_erro_500(self):
         for erro in (OSError("disco cheio"), sqlite3.OperationalError("database is locked"), backup_mod.BackupDanificado("cópia ruim")):
             with self.subTest(erro=type(erro).__name__):
-                with mock.patch.object(config_router, "criar_backup", side_effect=erro), self.assertLogs("locacao", level="ERROR") as registro:
+                with mock.patch.object(backup_mod, "criar_backup", side_effect=erro), self.assertLogs("locacao", level="ERROR") as registro:
                     r = self._pedido("POST", "/config/backup")
                 self.assertEqual((r.status, r.caminho, r.tipo), (303, "/config", "danger"), r.msg)
                 self.assertIn("Não foi possível criar o backup agora", r.msg)
@@ -65,7 +67,7 @@ class TestFalhaDeBackupNaTela(_Base):
                 self.assertIn("[ATIVIDADE] Backup manual falhou", "\n".join(registro.output))
 
     def test_exportar_que_falha_volta_para_configuracoes_com_mensagem(self):
-        with mock.patch.object(config_router, "criar_backup", side_effect=OSError("disco cheio")), self.assertLogs("locacao", level="ERROR") as registro:
+        with mock.patch.object(backup_mod, "criar_backup", side_effect=OSError("disco cheio")), self.assertLogs("locacao", level="ERROR") as registro:
             r = self._pedido("POST", "/config/exportar")
         self.assertEqual((r.status, r.caminho, r.tipo), (303, "/config", "danger"), r.msg)
         self.assertIn("disco cheio", r.msg)
@@ -76,6 +78,86 @@ class TestFalhaDeBackupNaTela(_Base):
         self.assertEqual((r.status, r.tipo), (303, "success"), r.msg)
         self.assertTrue(r.msg.startswith("Backup criado: locacao_"))
         self.assertEqual(len(list(self.backups.glob("*.db"))), 1)
+
+
+class TestLimiteDasCopiasManuais(_Base):
+    """Item B8 da auditoria de segurança de 28/12/2026: clicar muitas vezes criava muitas cópias inteiras do banco."""
+
+    def _gerar(self):
+        r = self._pedido("POST", "/config/backup")
+        self.assertEqual((r.status, r.tipo), (303, "success"), r.msg)
+        return r.msg.removeprefix("Backup criado: ")
+
+    def _nomes(self, comeco=""):
+        return sorted(p.name for p in self.backups.glob(f"locacao_{comeco}*.db"))
+
+    def _velha(self, nome, horas):
+        (self.backups / nome).write_bytes(b"x")
+        self._datar(self.backups / nome, horas)
+
+    def test_dois_cliques_seguidos_mostram_a_mesma_copia(self):
+        self.assertEqual(self._gerar(), self._gerar())
+        self.assertEqual(len(self._nomes()), 1)
+
+    def test_o_que_foi_lancado_entre_os_dois_cliques_nunca_fica_de_fora(self):
+        primeira = self._gerar()
+        self._cliente("Lançado depois do primeiro clique")
+        segunda = self._gerar()
+        self.assertNotEqual(primeira, segunda)
+        with contextlib.closing(sqlite3.connect(self.backups / segunda)) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM clientes WHERE nome LIKE 'Lançado depois%'").fetchone()[0], 1)
+
+    def test_depois_de_um_minuto_faz_outra_mesmo_sem_mudanca(self):
+        primeira = self._gerar()
+        self._datar(self.backups / primeira, 61 / 3600)
+        self.assertNotEqual(primeira, self._gerar())
+
+    def test_exportar_duas_vezes_seguidas_guarda_uma_copia_so_e_nao_a_do_outro_botao(self):
+        self._gerar()
+        self._pedido("POST", "/config/exportar")          # a primeira exportação anota a data da cópia externa: a seguinte já é igual à de depois dela
+        for _ in range(3):
+            self.assertEqual(self._pedido("POST", "/config/exportar").status, 200)
+        self.assertLessEqual(len(self._nomes("exportacao_")), 2)
+        self.assertEqual(len(self._nomes("manual_")), 1)
+
+    def test_cliques_ao_mesmo_tempo_nunca_devolvem_uma_copia_apagada(self):
+        self.backups.mkdir(exist_ok=True)
+        nomes = []
+        linhas = [threading.Thread(target=lambda: nomes.append(backup_mod.criar_backup_manual("manual").name)) for _ in range(5)]
+        for linha in linhas:
+            linha.start()
+        for linha in linhas:
+            linha.join()
+        self.assertEqual((len(nomes), set(nomes)), (5, set(self._nomes())))
+        self.assertEqual(len(set(nomes)), 1)
+
+    def test_acima_do_limite_sai_a_manual_mais_antiga_e_nenhuma_das_automaticas(self):
+        self.backups.mkdir(exist_ok=True)
+        automaticas = ["locacao_20260901_080000.db", "locacao_ao-fechar_20260901_080000.db", "locacao_pre_importacao_20260901_080000.db", "locacao_antes-x_20260901_080000.db"]
+        for nome in automaticas:
+            self._velha(nome, 500)
+        for horas, tipo in enumerate(("manual", "exportacao", "pendrive", "manual", "exportacao"), start=1):
+            self._velha(f"locacao_{tipo}_2026090{horas}_080000.db", horas)
+        with mock.patch.object(backup_mod, "MANTER_MANUAIS", 3):
+            nova = self._gerar()
+        self.assertEqual(self._nomes(), sorted(automaticas + [nova, "locacao_manual_20260901_080000.db", "locacao_exportacao_20260902_080000.db"]))
+
+    def test_a_copia_que_acabou_de_ser_feita_nunca_sai_mesmo_com_o_relogio_errado(self):
+        self.backups.mkdir(exist_ok=True)
+        for dia in range(1, 5):
+            self._velha(f"locacao_manual_2099010{dia}_080000.db", -24 * dia)
+        with mock.patch.object(backup_mod, "MANTER_MANUAIS", 3):
+            self.assertIn(self._gerar(), self._nomes())
+        self.assertEqual(len(self._nomes()), 3)
+
+    def test_a_copia_para_o_pendrive_tambem_conta_e_continua_nova_a_cada_clique(self):
+        with mock.patch.object(backup_mod, "MANTER_MANUAIS", 2):
+            for _ in range(3):
+                self.assertNotEqual(self._copiar(self.pendrive).tipo, "danger")
+        self.assertEqual((len(self._nomes("pendrive_")), len(list(self.pendrive.glob("locacao_pendrive_*.db")))), (2, 3))
+
+    def test_a_tela_diz_quantas_ficam_guardadas(self):
+        self.assertIn(f"as {backup_mod.MANTER_MANUAIS} mais novas", " ".join(self._pedido("GET", "/config").corpo.split()))
 
 
 class TestAvisoNoDashboard(_Base):

@@ -148,7 +148,7 @@ class TestRotaETexto(unittest.TestCase):
     def test_a_exportacao_nao_usa_mais_o_backup_mais_recente_da_lista(self):
         fonte = Path(config_router.__file__).read_text(encoding="utf-8")
         corpo = fonte.split("def exportar_banco", 1)[1].split("@router", 1)[0]
-        self.assertIn('criar_backup(prefixo="exportacao")', corpo)
+        self.assertIn('criar_backup_manual("exportacao")', corpo)
         self.assertNotIn("existentes", corpo)
         self.assertNotIn("glob", corpo)
 

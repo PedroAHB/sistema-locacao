@@ -29,7 +29,7 @@ from app import database  # noqa: E402
 PORTA_DO_SISTEMA = 8740
 QUANTOS_MOSTRAR = 10
 SUFIXOS_DO_BANCO = ("", "-wal", "-shm", "-journal")
-TIPOS = (("antes-", "feito antes de uma atualização do programa"), ("pendrive", "cópia para o pendrive"), ("exportacao", "exportado para levar a outro computador"),
+TIPOS = (("antes-", "feito antes de uma atualização do programa"), ("manual", "feito pelo botão Gerar backup agora"), ("pendrive", "cópia para o pendrive"), ("exportacao", "exportado para levar a outro computador"),
          ("pre_importacao", "guardado antes de importar outro backup"), ("ao-fechar", "feito ao fechar o sistema"))
 
 

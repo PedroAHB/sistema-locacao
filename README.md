@@ -1296,6 +1296,10 @@ apaga de uma vez os backups que acabaram de passar de 30 dias: isso é normal, e
 "Limpeza dos backups: N backups com mais de 30 dias apagados." (a partir de 10 de uma vez). O pedido para
 conferir a data e a hora do computador só aparece ali quando existe backup com data do futuro.
 
+**As cópias feitas pelos botões têm limite.** Das cópias de **"Gerar backup agora"**, **"Exportar Backup"** e
+**"Copiar backup para pendrive"**, ficam na pasta `data\backups` as 30 mais novas; as automáticas não entram nessa conta e nada
+é apagado do pendrive. Clicar de novo em menos de um minuto, sem nada novo gravado, devolve a cópia que acabou de ser feita.
+
 **Aviso de relógio diferente em todas as telas.** As datas que você digita nos formulários saem do relógio do computador de quem está com a tela
 aberta, e o aviso de "data que ainda não chegou", os atrasos, os vencimentos e o login usam o relógio do computador onde o sistema roda. Quando você
 abre o sistema de **outro** computador e os dois relógios diferem **mais de 10 minutos**, uma faixa amarela no alto da tela diz quanto e pede para

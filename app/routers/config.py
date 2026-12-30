@@ -16,8 +16,8 @@ from fastapi import APIRouter, Request, Form, UploadFile, File
 from fastapi.responses import HTMLResponse, Response
 
 from app.backup import (
-    BASE_DIR, BACKUP_DIR, MANTER_DIAS, INTERVALO_PERIODICO_HORAS, criar_backup, copia_sem_senhas, arquivo_integro, conferir_selo, copiar_extras_para_pasta, copiar_para_pasta, gravar_no_disco,
-    marcar_copia_externa, mesma_unidade_do_sistema, objetos_de_fora_do_esquema, pasta_deste_computador, servico_de_sincronizacao_da_pasta,
+    BASE_DIR, BACKUP_DIR, MANTER_DIAS, INTERVALO_PERIODICO_HORAS, MANTER_MANUAIS, criar_backup, criar_backup_manual, copia_sem_senhas, arquivo_integro, conferir_selo, copiar_extras_para_pasta,
+    copiar_para_pasta, gravar_no_disco, marcar_copia_externa, mesma_unidade_do_sistema, objetos_de_fora_do_esquema, pasta_deste_computador, servico_de_sincronizacao_da_pasta,
 )
 from app.database import (
     get_connection, gravacoes_paradas, leituras_paradas, atualizar_esquema_do_arquivo, ler_acessos_do_banco, levar_acessos_para_o_arquivo, DB_PATH, DATA_DIR,
@@ -65,7 +65,7 @@ def index(request: Request):
     ctx.update({
         "config": config, "backups": backups_info, "db_path": str(DB_PATH),
         "endereco_rede": endereco_rede, "versao": versao_do_sistema()["texto"],
-        "backup_intervalo_horas": INTERVALO_PERIODICO_HORAS, "backup_manter_dias": MANTER_DIAS,
+        "backup_intervalo_horas": INTERVALO_PERIODICO_HORAS, "backup_manter_dias": MANTER_DIAS, "backup_manter_manuais": MANTER_MANUAIS,
         "pasta_da_copia": config.get(CHAVE_PASTA_DA_COPIA, ""), "data_da_copia": config.get(CHAVE_DATA_DA_COPIA, ""),
         "pasta_sincronizada": servico_de_sincronizacao_da_pasta(),
     })
@@ -139,7 +139,7 @@ MENSAGEM_BACKUP_FALHOU = (
 @router.post("/backup")
 def gerar_backup(request: Request = None):
     try:
-        destino = criar_backup()
+        destino = criar_backup_manual("manual")
     except (OSError, sqlite3.Error) as erro:
         logger.error("[ATIVIDADE] Backup manual falhou (%s): %s", type(erro).__name__, erro)
         return redirect_msg("/config", MENSAGEM_BACKUP_FALHOU.format(detalhe=erro), "danger")
@@ -160,9 +160,9 @@ def exportar_banco(request: Request = None):
     pendrive, por exemplo) sem precisar de rede. O arquivo contém tudo o que foi lançado até o clique:
     entregar o último backup que já existia (automático, de até algumas horas antes) faria quem muda de
     computador perder o trabalho feito desde então. O arquivo baixado sai sem as senhas; a cópia completa fica também na lista de backups, com
-    "exportacao" no nome, e sai pela poda normal de MANTER_DIAS dias."""
+    "exportacao" no nome, e sai pela poda normal de MANTER_DIAS dias ou pelo limite das cópias manuais (MANTER_MANUAIS)."""
     try:
-        destino = criar_backup(prefixo="exportacao")
+        destino = criar_backup_manual("exportacao")
         resposta = _baixar_sem_senhas(destino)
     except (OSError, sqlite3.Error) as erro:
         logger.error("[ATIVIDADE] Exportação de backup falhou (%s): %s", type(erro).__name__, erro)

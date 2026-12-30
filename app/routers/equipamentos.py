@@ -14,12 +14,32 @@ from app.validacao import (
     TIPOS_PRECIFICACAO, validar_nome, validar_precos_do_equipamento, validar_tamanho, validar_teto, validar_textos, validar_tipo_precificacao,
 )
 from app.utils import (
-    base_ctx, redirect_msg, calcular_uso_equipamentos, status_atual_unidade, historico_unidade_equipamento, situacao_equipamentos, rotulo_da_situacao_do_equipamento,
+    anotar_na_atividade, o_que_mudou, fmt_moeda, EQUIPAMENTO_STATUS_LABELS, base_ctx, redirect_msg, calcular_uso_equipamentos, status_atual_unidade, historico_unidade_equipamento, situacao_equipamentos, rotulo_da_situacao_do_equipamento,
     equipamento_com_mesmo_nome, categorias_dos_equipamentos, categoria_na_grafia_cadastrada, equipamento_em_cortesia, marcou, vinculos_do_equipamento, motivo_para_nao_excluir_equipamento, aviso_de_exclusao_do_equipamento,
     excluir_equipamento, numero_do_contrato, plural, marcar_pendencias_resolvidas, itens_abertos_sem_equipamento, ligar_itens_ao_equipamento, MOTIVO_ITEM_NAO_MAPEADO,
 )
 
 router = APIRouter(prefix="/equipamentos")
+
+_CAMPOS_DO_EQUIPAMENTO = {"nome": "nome", "categoria": "categoria", "status": "situação", "tipo_precificacao": "tipo de precificação", "unidade": "unidade de medida", "preco_diaria": "diária",
+                          "preco_semana": "semana", "preco_quinzena": "quinzena", "preco_mes": "mês", "preco_venda": "preço unitário", "quantidade_total": "quantidade total",
+                          "valor_aquisicao": "valor de compra", "observacoes": "observações"}
+_CAMPOS_DA_UNIDADE = {"patrimonio": "patrimônio", "observacoes": "observações", "horimetro_ativo": "horímetro"}
+_UNIDADE_COM_O_EQUIPAMENTO = """SELECT u.patrimonio, u.observacoes, u.horimetro_ativo, u.ativo, e.nome AS equipamento
+                                FROM equipamento_unidades u JOIN equipamentos e ON e.id=u.equipamento_id WHERE u.id=? AND u.equipamento_id=?"""
+
+
+def _campo_em_texto(campo, valor):
+    """O valor de um campo do equipamento ou da unidade como a Atividade o mostra."""
+    if campo == "horimetro_ativo":
+        return "sim" if valor else "não"
+    if valor in ("", None):
+        return "—"
+    if campo.startswith("preco_") or campo == "valor_aquisicao":
+        return fmt_moeda(valor)
+    if campo == "status":
+        return EQUIPAMENTO_STATUS_LABELS.get(valor, valor)
+    return {"pacote_periodo": "pacote por período", "por_peca_dia": "por peça e por dia"}.get(valor, str(valor))
 
 MENSAGEM_SEM_CATEGORIA = "Informe a categoria do equipamento: escolha uma da lista ou escreva uma nova."
 LIMITE_DE_ITENS_DA_FILA = 100       # quantos itens da Fila de revisão o cadastro de equipamento novo pode ligar ao equipamento que cria
@@ -201,6 +221,7 @@ def novo_salvar(
         ligar_itens_ao_equipamento(conn, [(i, criado.lastrowid) for i, _d in ligados], getattr(getattr(request, "state", None), "usuario", None), f"Cadastrado como equipamento novo “{nome.strip()}”")
     conn.commit()
     conn.close()
+    anotar_na_atividade(request, "Equipamento cadastrado por %s: %s (id %s).", nome.strip(), criado.lastrowid)
     aviso_da_ordem = aviso_da_ordem_dos_precos(tipo_precificacao, preco_diaria, preco_semana, preco_quinzena, preco_mes) if tipo_negocio == "locacao" else None
     destino = "/equipamentos" if not ligados else "/pendencias?" + urlencode({"motivo": MOTIVO_ITEM_NAO_MAPEADO})
     complemento = f" e {plural(len(ligados), 'item da Fila de revisão ligado', 'itens da Fila de revisão ligados')} a ele" if ligados else ""
@@ -262,7 +283,7 @@ def editar_salvar(
     tipo_precificacao: str = Form(""), unidade: str = Form("unidade"),
     preco_diaria: str = Form(""), preco_semana: str = Form(""), preco_quinzena: str = Form(""),
     preco_mes: str = Form(""), preco_venda: str = Form(""),
-    quantidade_total: str = Form(""), valor_aquisicao: str = Form(""), observacoes: str = Form(""), versao: str = Form(""),
+    quantidade_total: str = Form(""), valor_aquisicao: str = Form(""), observacoes: str = Form(""), versao: str = Form(""), request: Request = None,
 ):
     erro_texto = (validar_nome(nome, "Informe o nome do equipamento.", "O nome")
                   or validar_tamanho(observacoes, "O campo observações", LIMITE_OBSERVACOES)
@@ -323,10 +344,9 @@ def editar_salvar(
         preco_diaria, preco_semana, preco_quinzena, preco_mes = (
             atual["preco_diaria"], atual["preco_semana"], atual["preco_quinzena"], atual["preco_mes"],
         )
+        quantidade_total_num = None      # acessório não tem controle de estoque
     else:
         preco_venda_num = atual["preco_venda"]
-    if atual["tipo_negocio"] == "venda":
-        quantidade_total_num = None      # acessório não tem controle de estoque
     erro_precos = validar_precos_do_equipamento(atual["tipo_negocio"], lidos["preco_diaria"], lidos["preco_semana"], lidos["preco_quinzena"], lidos["preco_mes"],
                                                 preco_venda_num)
     if erro_precos:
@@ -365,8 +385,11 @@ def editar_salvar(
          preco_semana, preco_quinzena, preco_mes, preco_venda_num, quantidade_total_num, valor_aquisicao_num,
          observacoes.strip() or None, equip_id),
     )
+    mudou = o_que_mudou(atual, conn.execute("SELECT * FROM equipamentos WHERE id=?", (equip_id,)).fetchone(), _CAMPOS_DO_EQUIPAMENTO, _campo_em_texto)
     conn.commit()
     conn.close()
+    if mudou:
+        anotar_na_atividade(request, "Equipamento alterado por %s: %s (id %s); mudou: %s.", nome.strip(), equip_id, mudou)
     aviso_da_ordem = (aviso_da_ordem_dos_precos(tipo_precificacao, preco_diaria, preco_semana, preco_quinzena, preco_mes)
                       if atual["tipo_negocio"] == "locacao" else None)
     if duplicado or aviso_da_ordem:
@@ -409,7 +432,8 @@ def unidade_nova(
     if erro:
         return redirect_msg(f"/equipamentos/{equip_id}/editar", erro, "danger")
     conn = get_connection()
-    if not conn.execute("SELECT 1 FROM equipamentos WHERE id=?", (equip_id,)).fetchone():
+    equipamento = conn.execute("SELECT nome FROM equipamentos WHERE id=?", (equip_id,)).fetchone()
+    if not equipamento:
         conn.close()
         return redirect_msg("/equipamentos", "Equipamento não encontrado. Volte à lista e abra de novo.", "danger")
     if conn.execute("SELECT 1 FROM equipamento_unidades WHERE patrimonio=?", (patrimonio,)).fetchone():
@@ -431,13 +455,14 @@ def unidade_nova(
             return redirect_msg(f"/equipamentos/{equip_id}/editar", erro, "danger")
     conn.commit()
     conn.close()
+    anotar_na_atividade(request, "Unidade cadastrada por %s: patrimônio %s, do equipamento %s.", patrimonio, equipamento["nome"])
     return redirect_msg(f"/equipamentos/{equip_id}/editar", "Unidade cadastrada.")
 
 
 @router.post("/{equip_id}/unidades/{unidade_id}/editar")
 def unidade_editar(
     equip_id: int, unidade_id: int, patrimonio: str = Form(...), observacoes: str = Form(""),
-    horimetro_ativo: str = Form(""), versao: str = Form(""),
+    horimetro_ativo: str = Form(""), versao: str = Form(""), request: Request = None,
 ):
     patrimonio = patrimonio.strip()
     if not patrimonio:
@@ -447,7 +472,7 @@ def unidade_editar(
         return redirect_msg(f"/equipamentos/{equip_id}/editar", erro, "danger")
     conn = get_connection()
     atual = conn.execute(
-        "SELECT patrimonio FROM equipamento_unidades WHERE id=? AND equipamento_id=?", (unidade_id, equip_id)
+        _UNIDADE_COM_O_EQUIPAMENTO, (unidade_id, equip_id)
     ).fetchone()
     if not atual:
         conn.close()
@@ -479,8 +504,11 @@ def unidade_editar(
            WHERE id=? AND equipamento_id=?""",
         (patrimonio, observacoes.strip() or None, 1 if horimetro_ativo else 0, unidade_id, equip_id),
     )
+    mudou = o_que_mudou(atual, conn.execute(_UNIDADE_COM_O_EQUIPAMENTO, (unidade_id, equip_id)).fetchone(), _CAMPOS_DA_UNIDADE, _campo_em_texto)
     conn.commit()
     conn.close()
+    if mudou:
+        anotar_na_atividade(request, "Unidade alterada por %s: patrimônio %s, do equipamento %s; mudou: %s.", patrimonio, atual["equipamento"], mudou)
     return redirect_msg(f"/equipamentos/{equip_id}/editar", "Unidade atualizada.")
 
 
@@ -513,10 +541,10 @@ def unidade_atualizar_horimetro(request: Request, equip_id: int, unidade_id: int
 
 
 @router.post("/{equip_id}/unidades/{unidade_id}/inativar")
-def unidade_inativar(equip_id: int, unidade_id: int):
+def unidade_inativar(equip_id: int, unidade_id: int, request: Request = None):
     conn = get_connection()
     row = conn.execute(
-        "SELECT ativo FROM equipamento_unidades WHERE id=? AND equipamento_id=?", (unidade_id, equip_id)
+        _UNIDADE_COM_O_EQUIPAMENTO, (unidade_id, equip_id)
     ).fetchone()
     if not row:
         conn.close()
@@ -528,6 +556,7 @@ def unidade_inativar(equip_id: int, unidade_id: int):
     )
     conn.commit()
     conn.close()
+    anotar_na_atividade(request, f"Unidade {'reativada' if novo else 'inativada'} por %s: patrimônio %s, do equipamento %s.", row["patrimonio"], row["equipamento"])
     return redirect_msg(f"/equipamentos/{equip_id}/editar", "Unidade reativada." if novo else "Unidade inativada.")
 
 

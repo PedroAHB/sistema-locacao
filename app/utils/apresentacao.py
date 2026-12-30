@@ -346,6 +346,24 @@ def com_quem_fez(mensagem, usuario=None):
     return mensagem.replace("[ATIVIDADE] ", f"[ATIVIDADE] [por: {quem.replace(']', ')')}] ", 1)
 
 
+def usuario_do_pedido(request):
+    """Quem fez o pedido (o nome vem do login), ou None quando a função da rota é chamada sem pedido (nos testes)."""
+    return getattr(getattr(request, "state", None), "usuario", None)
+
+
+def anotar_na_atividade(request, texto, *args):
+    """Uma linha na Atividade do sistema, com quem fez (o primeiro %s do texto é sempre o nome)."""
+    from app.main import logger
+    logger.warning("[ATIVIDADE] " + texto, usuario_do_pedido(request), *args)
+
+
+def o_que_mudou(antes, depois, campos, em_texto=None):
+    """"endereço, CEP": os campos (coluna → nome) que mudaram entre as duas leituras do cadastro, ou "" se nenhum. Só o nome do campo, porque o dado antigo de uma pessoa não deve ficar
+    guardado para sempre na Atividade; com `em_texto` (coluna, valor) o campo leva também de quanto para quanto. Vazio e nulo são a mesma coisa."""
+    mudaram = [c for c in campos if antes[c] != depois[c] and not (antes[c] in ("", None) and depois[c] in ("", None))]
+    return ", ".join(campos[c] + (f" {em_texto(c, antes[c])} → {em_texto(c, depois[c])}" if em_texto else "") for c in mudaram)
+
+
 LIMITE_ATIVIDADE_RECENTE = 200
 
 

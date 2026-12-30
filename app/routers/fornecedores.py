@@ -3,7 +3,7 @@ from fastapi.responses import HTMLResponse
 
 from app.database import get_connection
 from app.edicao_simultanea import alterado_por_outra_pessoa, recusa_de_edicao_simultanea, versao_do_registro
-from app.utils import base_ctx, redirect_msg, resolver_ordenacao, validar_documento, validar_email, fornecedor_com_mesmo_documento
+from app.utils import anotar_na_atividade, o_que_mudou, base_ctx, redirect_msg, resolver_ordenacao, validar_documento, validar_email, fornecedor_com_mesmo_documento
 from app.validacao import LIMITE_ENDERECO, LIMITE_NOME, LIMITE_OBSERVACOES, aviso_de_documento, validar_nome, validar_tamanho, validar_telefone
 
 router = APIRouter(prefix="/fornecedores")
@@ -16,6 +16,9 @@ def _validar_cadastro(razao_social, nome_fantasia, endereco, observacoes, catego
             or validar_tamanho(categoria, "A categoria", LIMITE_NOME)
             or validar_tamanho(endereco, "O endereço", LIMITE_ENDERECO)
             or validar_tamanho(observacoes, "O campo observações", LIMITE_OBSERVACOES))
+
+_CAMPOS_DO_FORNECEDOR = {"razao_social": "razão social", "nome_fantasia": "nome fantasia", "cnpj_cpf": "CPF/CNPJ", "telefone": "telefone", "email": "e-mail", "endereco": "endereço",
+                         "categoria": "categoria", "observacoes": "observações"}
 
 COLUNAS_ORDENAVEIS = {
     "razao_social": "razao_social",
@@ -55,7 +58,7 @@ def novo_form(request: Request):
 def novo_salvar(
     razao_social: str = Form(""), nome_fantasia: str = Form(""), cnpj_cpf: str = Form(""),
     telefone: str = Form(""), email: str = Form(""), endereco: str = Form(""),
-    categoria: str = Form(""), observacoes: str = Form(""),
+    categoria: str = Form(""), observacoes: str = Form(""), request: Request = None,
 ):
     erro = (_validar_cadastro(razao_social, nome_fantasia, endereco, observacoes, categoria) or validar_documento(cnpj_cpf)
             or validar_telefone(telefone) or validar_email(email))
@@ -63,14 +66,15 @@ def novo_salvar(
         return redirect_msg("/fornecedores/novo", erro, "danger")
     conn = get_connection()
     duplicado = fornecedor_com_mesmo_documento(conn, cnpj_cpf)
-    conn.execute(
+    novo = conn.execute(
         """INSERT INTO fornecedores (razao_social, nome_fantasia, cnpj_cpf, telefone, email, endereco, categoria, observacoes)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
         (razao_social.strip(), nome_fantasia.strip() or None, cnpj_cpf.strip() or None, telefone.strip() or None,
          email.strip() or None, endereco.strip() or None, categoria.strip() or None, observacoes.strip() or None),
-    )
+    ).lastrowid
     conn.commit()
     conn.close()
+    anotar_na_atividade(request, "Fornecedor cadastrado por %s: %s (id %s).", razao_social.strip(), novo)
     aviso_do_documento = aviso_de_documento(cnpj_cpf)
     if duplicado or aviso_do_documento:
         texto = ("Fornecedor cadastrado." if not duplicado else
@@ -99,14 +103,15 @@ def editar_form(request: Request, fid: int):
 def editar_salvar(
     fid: int, razao_social: str = Form(""), nome_fantasia: str = Form(""), cnpj_cpf: str = Form(""),
     telefone: str = Form(""), email: str = Form(""), endereco: str = Form(""),
-    categoria: str = Form(""), observacoes: str = Form(""), versao: str = Form(""),
+    categoria: str = Form(""), observacoes: str = Form(""), versao: str = Form(""), request: Request = None,
 ):
     erro = (_validar_cadastro(razao_social, nome_fantasia, endereco, observacoes, categoria) or validar_documento(cnpj_cpf)
             or validar_telefone(telefone) or validar_email(email))
     if erro:
         return redirect_msg(f"/fornecedores/{fid}/editar", erro, "danger")
     conn = get_connection()
-    if not conn.execute("SELECT 1 FROM fornecedores WHERE id=?", (fid,)).fetchone():
+    antes = conn.execute("SELECT * FROM fornecedores WHERE id=?", (fid,)).fetchone()
+    if not antes:
         conn.close()
         return redirect_msg("/fornecedores", "Fornecedor não encontrado. Volte à lista e abra de novo.", "danger")
     if alterado_por_outra_pessoa(conn, "fornecedores", fid, versao):
@@ -118,8 +123,11 @@ def editar_salvar(
         (razao_social.strip(), nome_fantasia.strip() or None, cnpj_cpf.strip() or None, telefone.strip() or None,
          email.strip() or None, endereco.strip() or None, categoria.strip() or None, observacoes.strip() or None, fid),
     )
+    mudou = o_que_mudou(antes, conn.execute("SELECT * FROM fornecedores WHERE id=?", (fid,)).fetchone(), _CAMPOS_DO_FORNECEDOR)
     conn.commit()
     conn.close()
+    if mudou:
+        anotar_na_atividade(request, "Fornecedor alterado por %s: %s (id %s); mudou: %s.", razao_social.strip(), fid, mudou)
     aviso_do_documento = aviso_de_documento(cnpj_cpf)
     if duplicado or aviso_do_documento:
         texto = ("Fornecedor atualizado." if not duplicado else
@@ -130,12 +138,15 @@ def editar_salvar(
 
 
 @router.post("/{fid}/inativar")
-def inativar(fid: int):
+def inativar(fid: int, request: Request = None):
     conn = get_connection()
-    if not conn.execute("SELECT 1 FROM fornecedores WHERE id=?", (fid,)).fetchone():
+    fornecedor = conn.execute("SELECT razao_social, ativo FROM fornecedores WHERE id=?", (fid,)).fetchone()
+    if not fornecedor:
         conn.close()
         return redirect_msg("/fornecedores", "Fornecedor não encontrado. Volte à lista e abra de novo.", "danger")
     conn.execute("UPDATE fornecedores SET ativo=0 WHERE id=?", (fid,))
     conn.commit()
     conn.close()
+    if fornecedor["ativo"]:
+        anotar_na_atividade(request, "Fornecedor inativado por %s: %s (id %s).", fornecedor["razao_social"], fid)
     return redirect_msg("/fornecedores", "Fornecedor inativado.")

@@ -44,7 +44,7 @@ TEXTOS = [
     ('config.html', 'ajuda-exportar-backup',
      '<strong>Exportar Backup</strong> cria uma cópia nova na hora e baixa esse arquivo, que contém tudo o que foi lançado até o clique — leve-o a outro computador (por pendrive, por exemplo) para usar os mesmos dados por lá, sem precisar de rede. O arquivo não leva as senhas de ninguém.'),
     ('config.html', 'ajuda-atividade-do-sistema',
-     'Ações sensíveis, com data e quem fez: exclusões, contratos marcados como não devolvidos, restrições liberadas, exceções de estoque, correções do Caixa, devolução de dinheiro ao cliente, exportações, backups e trocas de senha.'),
+     'Ações sensíveis, com data e quem fez: exclusões, cadastros criados e alterados, contratos marcados como não devolvidos, restrições liberadas, exceções de estoque, correções do Caixa, devolução de dinheiro ao cliente, exportações, backups, entradas no sistema, senhas erradas e trocas de senha.'),
     ('dashboard.html', 'ajuda-pendentes-de-devolucao',
      'O prazo contratado terminou e ainda há equipamento com o cliente. Entram os contratos em que nada voltou ainda (Pendente de devolução) e os que já devolveram só uma parte (Devolvido parcial). A lista completa, com o que falta voltar, está em Documentos → Devoluções vencidas. Esse documento mostra também os contratos marcados como Não devolvido (o equipamento ficou com o cliente e o contrato foi encerrado à mão), que não entram nesta tabela; por isso o total de lá pode ser maior.'),
     ('dashboard.html', 'ajuda-maior-faturamento',

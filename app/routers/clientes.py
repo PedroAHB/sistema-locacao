@@ -7,7 +7,7 @@ from app.dinheiro import centavos, reais, somar
 from app.edicao_simultanea import alterado_por_outra_pessoa, recusa_de_edicao_simultanea, versao_do_registro
 from app.relatorios_dados import equipamentos_com_o_cliente
 from app.utils import (
-    base_ctx, redirect_msg, saldos_a_receber_dos_contratos, sql_com_defeito, status_efetivo_sql, STATUS_LABELS, resolver_ordenacao, valores_de_exibicao,
+    anotar_na_atividade, o_que_mudou, ultimos_digitos_do_telefone, base_ctx, redirect_msg, saldos_a_receber_dos_contratos, sql_com_defeito, status_efetivo_sql, STATUS_LABELS, resolver_ordenacao, valores_de_exibicao,
     salvar_telefone, partes_telefone, formatar_telefone, link_whatsapp, validar_documento, validar_cep, formatar_cep,
     validar_inscricao_identidade,
     saldo_receber_por_cliente, cadastro_com_mesmo_documento, pagina_valida, marcou, marcar_pendencias_resolvidas, uniao_do_cadastro_que_saiu,
@@ -37,6 +37,9 @@ def _validar_texto_do_cliente(nome, endereco, cidade, observacoes, apelido=None)
             or validar_tamanho(endereco, "O endereço", LIMITE_ENDERECO)
             or validar_tamanho(cidade, "A cidade", LIMITE_ENDERECO)
             or validar_tamanho(observacoes, "O campo observações", LIMITE_OBSERVACOES))
+
+_CAMPOS_DO_CLIENTE = {"nome": "nome", "apelido": "apelido", "tipo_pessoa": "tipo", "cpf_cnpj": "CPF/CNPJ", "inscricao_identidade": "inscrição/identidade", "endereco": "endereço", "cep": "CEP",
+                      "cidade": "cidade", "uf": "UF", "observacoes": "observações"}
 
 COLUNAS_ORDENAVEIS = {
     "nome": "c.nome",
@@ -179,7 +182,7 @@ def novo_form(request: Request):
 def novo_salvar(
     nome: str = Form(""), tipo_pessoa: str = Form("PENDENTE"), cpf_cnpj: str = Form(""),
     endereco: str = Form(""), cidade: str = Form(""), uf: str = Form(""),
-    telefone: str = Form(""), observacoes: str = Form(""), cep: str = Form(""), inscricao_identidade: str = Form(""), apelido: str = Form(None),
+    telefone: str = Form(""), observacoes: str = Form(""), cep: str = Form(""), inscricao_identidade: str = Form(""), apelido: str = Form(None), request: Request = None,
 ):
     erro = (_validar_texto_do_cliente(nome, endereco, cidade, observacoes, apelido) or validar_dados_obrigatorios_do_cliente(tipo_pessoa, cpf_cnpj, endereco)
             or validar_tipo_pessoa(tipo_pessoa) or validar_documento(cpf_cnpj, tipo_pessoa) or validar_cep(cep) or validar_inscricao_identidade(inscricao_identidade)
@@ -203,6 +206,7 @@ def novo_salvar(
         salvar_telefone(conn, cliente_id, telefone)
     conn.commit()
     conn.close()
+    anotar_na_atividade(request, "Cliente cadastrado por %s: %s (id %s).", nome.strip(), cliente_id)
     aviso_do_documento = aviso_de_documento(cpf_cnpj)
     if duplicado or aviso_do_documento:
         texto = ("Cliente cadastrado." if not duplicado else
@@ -310,7 +314,7 @@ def editar_form(request: Request, cliente_id: int):
 def editar_salvar(
     cliente_id: int, nome: str = Form(""), tipo_pessoa: str = Form("PENDENTE"),
     cpf_cnpj: str = Form(""), endereco: str = Form(""), cidade: str = Form(""), uf: str = Form(""),
-    observacoes: str = Form(""), cep: str = Form(""), inscricao_identidade: str = Form(""), versao: str = Form(""), apelido: str = Form(None),
+    observacoes: str = Form(""), cep: str = Form(""), inscricao_identidade: str = Form(""), versao: str = Form(""), apelido: str = Form(None), request: Request = None,
 ):
     erro = (_validar_texto_do_cliente(nome, endereco, cidade, observacoes, apelido) or validar_tipo_pessoa(tipo_pessoa)
             or validar_documento(cpf_cnpj, tipo_pessoa) or validar_cep(cep) or validar_inscricao_identidade(inscricao_identidade))
@@ -320,7 +324,7 @@ def editar_salvar(
         return redirect_msg(f"/clientes/{cliente_id}/editar", erro, "danger")
     cpf_cnpj_novo = formatar_documento(cpf_cnpj)          # com a pontuação de sempre, como os que vieram da planilha
     conn = get_connection()
-    atual = conn.execute("SELECT cpf_cnpj, apelido, tipo_pessoa, endereco FROM clientes WHERE id=?", (cliente_id,)).fetchone()
+    atual = conn.execute("SELECT * FROM clientes WHERE id=?", (cliente_id,)).fetchone()
     if not atual:
         conn.close()
         return redirect_msg("/clientes", "Cliente não encontrado. Volte à lista e abra de novo.", "danger")
@@ -346,8 +350,11 @@ def editar_salvar(
     # grafias de nome" sozinha — mesmo padrão já usado em equipamentos.editar_salvar para o preço de venda
     if atual and not atual["cpf_cnpj"] and cpf_cnpj_novo:
         marcar_pendencias_resolvidas(conn, "entidade_tipo='cliente' AND entidade_id=?", (cliente_id,))
+    mudou = o_que_mudou(atual, conn.execute("SELECT * FROM clientes WHERE id=?", (cliente_id,)).fetchone(), _CAMPOS_DO_CLIENTE)
     conn.commit()
     conn.close()
+    if mudou:
+        anotar_na_atividade(request, "Cliente alterado por %s: %s (id %s); mudou: %s.", nome.strip(), cliente_id, mudou)
     aviso_do_documento = aviso_de_documento(cpf_cnpj)
     if duplicado or aviso_do_documento:
         texto = ("Dados atualizados." if not duplicado else
@@ -358,9 +365,9 @@ def editar_salvar(
 
 
 @router.post("/{cliente_id}/inativar")
-def inativar(cliente_id: int):
+def inativar(cliente_id: int, request: Request = None):
     conn = get_connection()
-    row = conn.execute("SELECT ativo FROM clientes WHERE id=?", (cliente_id,)).fetchone()
+    row = conn.execute("SELECT nome, ativo FROM clientes WHERE id=?", (cliente_id,)).fetchone()
     if not row:
         conn.close()
         return redirect_msg("/clientes", "Cliente não encontrado. Volte à lista e abra de novo.", "danger")
@@ -368,6 +375,7 @@ def inativar(cliente_id: int):
     conn.execute("UPDATE clientes SET ativo=? WHERE id=?", (novo, cliente_id))
     conn.commit()
     conn.close()
+    anotar_na_atividade(request, f"Cliente {'reativado' if novo else 'inativado'} por %s: %s (id %s).", row["nome"], cliente_id)
     return redirect_msg(f"/clientes/{cliente_id}", "Cliente reativado." if novo else "Cliente inativado.")
 
 
@@ -425,8 +433,13 @@ def _telefone_nao_encontrado(conn, cliente_id, telefone_id=None):
     return None
 
 
+def _anotar_telefone(request, o_que, conn, cliente_id, telefone):
+    nome = conn.execute("SELECT nome FROM clientes WHERE id=?", (cliente_id,)).fetchone()["nome"]
+    anotar_na_atividade(request, f"Telefone {o_que} por %s: final %s, do cliente %s (id %s).", (ultimos_digitos_do_telefone(telefone) or telefone.strip())[-4:], nome, cliente_id)
+
+
 @router.post("/{cliente_id}/telefone")
-def add_telefone(cliente_id: int, telefone: str = Form(...), pessoa: str = Form("")):
+def add_telefone(cliente_id: int, telefone: str = Form(...), pessoa: str = Form(""), request: Request = None):
     if not telefone.strip():
         return redirect_msg(f"/clientes/{cliente_id}", "Informe um telefone.", "danger")
     erro = validar_telefone(telefone) or validar_tamanho(pessoa, "O nome de quem atende o telefone", LIMITE_NOME)
@@ -438,12 +451,13 @@ def add_telefone(cliente_id: int, telefone: str = Form(...), pessoa: str = Form(
         return nao_encontrado
     salvar_telefone(conn, cliente_id, telefone, pessoa)
     conn.commit()
+    _anotar_telefone(request, "incluído", conn, cliente_id, telefone)
     conn.close()
     return redirect_msg(f"/clientes/{cliente_id}", "Telefone adicionado.")
 
 
 @router.post("/{cliente_id}/telefone/{telefone_id}/editar")
-def editar_telefone(cliente_id: int, telefone_id: int, telefone: str = Form(...), pessoa: str = Form("")):
+def editar_telefone(cliente_id: int, telefone_id: int, telefone: str = Form(...), pessoa: str = Form(""), request: Request = None):
     if not telefone.strip():
         return redirect_msg(f"/clientes/{cliente_id}", "Informe um telefone.", "danger")
     erro = validar_telefone(telefone) or validar_tamanho(pessoa, "O nome de quem atende o telefone", LIMITE_NOME)
@@ -456,11 +470,10 @@ def editar_telefone(cliente_id: int, telefone_id: int, telefone: str = Form(...)
     _, ddd, local_fmt, nota_embutida = partes_telefone(telefone)
     nota = pessoa.strip() or nota_embutida
     final = formatar_telefone(ddd, local_fmt, nota) if local_fmt else telefone.strip()
-    conn.execute(
-        "UPDATE cliente_telefones SET telefone=? WHERE id=? AND cliente_id=?",
-        (final, telefone_id, cliente_id),
-    )
+    mudou = conn.execute("UPDATE cliente_telefones SET telefone=? WHERE id=? AND cliente_id=? AND telefone<>?", (final, telefone_id, cliente_id, final)).rowcount
     conn.commit()
+    if mudou:
+        _anotar_telefone(request, "alterado", conn, cliente_id, telefone)
     conn.close()
     return redirect_msg(f"/clientes/{cliente_id}", "Telefone atualizado.")
 

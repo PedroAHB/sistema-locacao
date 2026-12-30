@@ -45,12 +45,15 @@ mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("text/javascript", ".js")
 
 # log local (nunca sai deste computador) — sem isso, um erro inesperado só aparecia
-# no terminal, que ninguém olha no dia a dia; guarda os últimos arquivos (até ~10MB
+# no terminal, que ninguém olha no dia a dia; guarda os últimos arquivos (até ~40MB
 # no total) para dar pra investigar depois de o sistema já ter sido fechado. As ações
 # da tela Atividade ficam em outro arquivo, atividade.log, que nunca apaga nada
 LOG_DIR = DATA_DIR / "logs"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 _MAIOR_ATIVIDADE = 4_000
+# quantos arquivos antigos de cada registro ficam guardados (os números estão também no README, em "Registros (logs), saúde e versão"); juntos, no máximo ~90 MB
+COPIAS_DO_REGISTRO_DE_ERROS = 20
+COPIAS_DO_REGISTRO_DE_ACESSO = 50
 _QUEBRAS_DE_LINHA = re.compile(r"[\r\n\x0b\x0c\x85\u2028\u2029]+")
 
 
@@ -86,7 +89,7 @@ def _e_da_atividade(record):
     return record.getMessage().startswith("[ATIVIDADE]")
 
 
-_manipulador_do_log = RotatingFileHandler(LOG_DIR / "app.log", maxBytes=2_000_000, backupCount=5, encoding="utf-8")
+_manipulador_do_log = RotatingFileHandler(LOG_DIR / "app.log", maxBytes=2_000_000, backupCount=COPIAS_DO_REGISTRO_DE_ERROS, encoding="utf-8")
 _manipulador_do_log.addFilter(lambda record: not _e_da_atividade(record))
 # sem rodízio: os registros da Atividade ficam para sempre (decisão do dono, 29/12/2026), e nenhum erro nem pedido recusado os empurra para fora.
 # shortcut: a tela lê o arquivo inteiro a cada abertura; passar para uma tabela do banco se ele chegar a uns 50 MB (perto de 300 mil ações)
@@ -104,7 +107,7 @@ acesso_log = logging.getLogger("locacao.acesso")
 acesso_log.setLevel(logging.INFO)
 acesso_log.propagate = False
 if not acesso_log.handlers:
-    _manipulador_de_acesso = RotatingFileHandler(LOG_DIR / "acesso.log", maxBytes=1_000_000, backupCount=5, encoding="utf-8")
+    _manipulador_de_acesso = RotatingFileHandler(LOG_DIR / "acesso.log", maxBytes=1_000_000, backupCount=COPIAS_DO_REGISTRO_DE_ACESSO, encoding="utf-8")
     _manipulador_de_acesso.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
     acesso_log.addHandler(_manipulador_de_acesso)
 

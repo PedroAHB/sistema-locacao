@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request, Form
 from app.database import get_connection
 from app.relatorios_dados import sem_acento
 from app.utils import (
-    base_ctx, redirect_msg, atualizar_revisao_depois_de_resolver, plural, pagina_valida, ENTIDADE_TIPO_LABELS, validar_data_do_contrato_antigo, gravar_data_do_contrato_migrado,
+    anotar_na_atividade as _atividade, usuario_do_pedido as _usuario, base_ctx, redirect_msg, atualizar_revisao_depois_de_resolver, plural, pagina_valida, ENTIDADE_TIPO_LABELS, validar_data_do_contrato_antigo, gravar_data_do_contrato_migrado,
     gravar_numero_do_contrato_migrado, ligar_itens_ao_equipamento, guia_do_motivo, motivos_por_categoria, PENDENCIA_CLIENTE, PENDENCIA_DATA, PENDENCIA_PREFIXO, GUIA, CATEGORIAS,
     MOTIVO_ITEM_NAO_MAPEADO, MOTIVO_SEM_DATA, MOTIVO_SEM_NUMERO, EM_BRANCO, marcar_pendencias_resolvidas, reabrir_pendencias_resolvidas, DECISOES_DO_ITEM, DECISAO_HISTORICO,
     sugerir, agrupar_textos, normalizar_documento, unioes_recentes, itens_abertos_sem_equipamento, ultimos_digitos_do_telefone, documentos_parecidos, documentos_permitem_unir,
@@ -117,17 +117,6 @@ def _voltar_para_a_fila(entidade, motivo, pagina, q="", situacao="", de="", ate=
     """Depois de uma ação, a pessoa volta para a mesma tela (o mesmo filtro, a mesma busca, os mesmos anos, a mesma ordem e a mesma página); a página que deixou de existir vira a última
     (ver pagina_valida na tela)."""
     return url_da_fila(_texto(entidade), _texto(motivo), _texto(pagina) or 1, _texto(q), _texto(situacao), _texto(de), _texto(ate), _texto(ordem))
-
-
-def _usuario(request):
-    """Quem fez o pedido (o nome vem do login), ou None quando a função da rota é chamada sem pedido (nos testes)."""
-    return getattr(getattr(request, "state", None), "usuario", None)
-
-
-def _atividade(request, texto, *args):
-    """Uma linha na Atividade do sistema, com quem fez (o primeiro %s do texto é sempre o nome)."""
-    from app.main import logger
-    logger.warning("[ATIVIDADE] " + texto, _usuario(request), *args)
 
 
 def _como(texto):

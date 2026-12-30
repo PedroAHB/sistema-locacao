@@ -22,7 +22,7 @@ from app.backup import (
 from app.database import (
     get_connection, gravacoes_paradas, leituras_paradas, atualizar_esquema_do_arquivo, ler_acessos_do_banco, levar_acessos_para_o_arquivo, DB_PATH, DATA_DIR,
 )
-from app.utils import base_ctx, redirect_msg, endereco_rede_local, filtrar_atividade, intervalo_periodo, ler_atividade_recente
+from app.utils import anotar_na_atividade, o_que_mudou, base_ctx, redirect_msg, endereco_rede_local, filtrar_atividade, intervalo_periodo, ler_atividade_recente
 from app.utils.apresentacao import LIMITE_ATIVIDADE_RECENTE
 from app.validacao import LIMITE_CONTATO, LIMITE_ENDERECO, LIMITE_NOME, aviso_de_documento, validar_textos
 from app.versao import versao_do_sistema
@@ -105,7 +105,7 @@ def atividade(request: Request, pessoa: str = "", busca: str = "", periodo: str 
 @router.post("/empresa")
 def salvar_empresa(
     empresa_nome: str = Form(""), empresa_endereco: str = Form(""),
-    empresa_telefone: str = Form(""), empresa_cnpj: str = Form(""),
+    empresa_telefone: str = Form(""), empresa_cnpj: str = Form(""), request: Request = None,
 ):
     erro = (None if empresa_nome.strip() else "Informe o nome da empresa.") or validar_textos(
         ("O nome da empresa", empresa_nome, LIMITE_NOME), ("O endereço", empresa_endereco, LIMITE_ENDERECO),
@@ -117,6 +117,7 @@ def salvar_empresa(
         "empresa_nome": empresa_nome.strip(), "empresa_endereco": empresa_endereco.strip(),
         "empresa_telefone": empresa_telefone.strip(), "empresa_cnpj": empresa_cnpj.strip(),
     }
+    antes = dict.fromkeys(valores) | {c["chave"]: c["valor"] for c in conn.execute("SELECT chave, valor FROM config")}
     for chave, valor in valores.items():
         conn.execute(
             "INSERT INTO config (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
@@ -124,6 +125,9 @@ def salvar_empresa(
         )
     conn.commit()
     conn.close()
+    mudou = o_que_mudou(antes, valores, {"empresa_nome": "nome", "empresa_endereco": "endereço", "empresa_telefone": "telefone", "empresa_cnpj": "CNPJ"})
+    if mudou:
+        anotar_na_atividade(request, "Dados da empresa alterados por %s; mudou: %s.", mudou)
     aviso = aviso_de_documento(empresa_cnpj)
     if aviso:
         return redirect_msg("/config", f"Dados da empresa atualizados. {aviso}", "warning")

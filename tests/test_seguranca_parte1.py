@@ -508,6 +508,14 @@ class TestTextoDigitadoNoServidor(_Servidor):
                 self.assertIn(self.FRASE, r.msg)
         self.assertEqual(self._um("SELECT COUNT(*) FROM clientes"), antes)
 
+    def test_o_tipo_do_pedido_em_maiusculas_nao_escapa_da_conferencia(self):
+        nome, codigo = f"Cliente {self._n()}", f"codigo-de-envio-{self._n()}"[:64]
+        with mock.patch("tests.ajuda_servidor.TIPO_DO_FORMULARIO", "Application/X-WWW-Form-URLencoded"):
+            self.assertIn(self.FRASE, self._novo_cliente(nome="a\x1bb").msg)
+            for _ in range(2):                       # e o código que evita gravar duas vezes o mesmo envio também é lido
+                self.assertEqual(self._novo_cliente(nome=nome, envio_id=codigo).status, 303)
+        self.assertEqual(self._um("SELECT COUNT(*) FROM clientes WHERE nome=?", nome), 1)
+
     def test_a_caixa_de_observacoes_aceita_varias_linhas(self):
         nome = f"Cliente {self._n()}"
         r = self._pedido("POST", "/clientes/novo", dados_do_cliente(nome, observacoes="linha 1\nlinha 2\r\nlinha 3"), self._no_mesmo_site())

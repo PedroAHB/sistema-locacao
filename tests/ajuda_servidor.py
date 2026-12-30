@@ -30,6 +30,9 @@ from app.main import app
 from tests.ajuda_confirmacao import com_confirmacao
 
 
+TIPO_DO_FORMULARIO = "application/x-www-form-urlencoded"
+
+
 class Resposta:
     def __init__(self, status, local, corpo=b"", cabecalhos=None):
         self.status = status
@@ -92,7 +95,7 @@ class BaseComServidor(unittest.TestCase):
             corpo = urlencode(com_confirmacao(caminho, dados) or {}, doseq=True) if metodo == "POST" else None
             cabecalhos = {"Cookie": f"locacao_sessao={self.token}", **(cabecalhos_extras or {})}
             if corpo is not None:
-                cabecalhos["Content-Type"] = "application/x-www-form-urlencoded"
+                cabecalhos["Content-Type"] = TIPO_DO_FORMULARIO
             conn.request(metodo, caminho, body=corpo, headers=cabecalhos)
             r = conn.getresponse()
             return Resposta(r.status, r.getheader("Location") or "", r.read(), r.getheaders())

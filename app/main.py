@@ -182,7 +182,7 @@ _LIMITE_DO_CORPO_PARA_CODIGO = 1_000_000
 async def _codigo_de_envio(request):
     """(código, corpo): o código único do formulário enviado (campo oculto "envio_id"), ou None: só formulário comum (não o de arquivo), de tamanho normal e
     com um código de formato válido; e o corpo lido aqui (None se não foi preciso ler), que a rota recebe de volta (ver _devolver_o_corpo)."""
-    if request.method != "POST" or not request.headers.get("content-type", "").startswith("application/x-www-form-urlencoded"):
+    if request.method != "POST" or not request.headers.get("content-type", "").lower().startswith("application/x-www-form-urlencoded"):
         return None, None
     try:
         if int(request.headers.get("content-length") or 0) > _LIMITE_DO_CORPO_PARA_CODIGO:

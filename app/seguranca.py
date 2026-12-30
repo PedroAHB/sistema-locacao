@@ -228,7 +228,7 @@ LIMITE_DE_CAMPOS_DO_FORMULARIO = 20000       # o Starlette só aceita 1000 campo
 async def conferir_textos_do_formulario(request: Request):
     """Vale para todo formulário enviado (POST): recusa o envio inteiro, sem gravar nada, se algum campo de texto tem o que não pode ser guardado. É esta conferência que lê o
     formulário primeiro (e o guarda para a rota), por isso o limite de campos é o daqui."""
-    if request.method != "POST" or not request.headers.get("content-type", "").startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
+    if request.method != "POST" or not request.headers.get("content-type", "").lower().startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
         return
     try:
         formulario = await request.form(max_fields=LIMITE_DE_CAMPOS_DO_FORMULARIO)

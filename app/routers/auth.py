@@ -1,3 +1,4 @@
+import logging
 from urllib.parse import quote
 
 from fastapi import APIRouter, Form, Request
@@ -5,6 +6,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.auth import COOKIE_SESSAO, LoginOcupado, autenticar, criar_sessao, encerrar_sessao, por_cookie_da_sessao, segundos_bloqueado
 from app.seguranca import destino_depois_do_login
+
+logger = logging.getLogger("locacao")
 
 router = APIRouter()
 
@@ -31,6 +34,8 @@ def login_confirmar(request: Request, nome_usuario: str = Form(...), senha: str 
     token = criar_sessao(*conferido) if conferido else None         # None também quando a senha foi trocada enquanto era conferida
     if not token:
         return RedirectResponse(url=f"/login?erro=1{de_novo}", status_code=303)
+    # as senhas erradas e os bloqueios são anotados em app/auth.py; `quem`: neste pedido ainda não havia ninguém logado
+    logger.warning("[ATIVIDADE] Entrada no sistema por %s, do aparelho %s.", conferido[0], aparelho, extra={"quem": conferido[0]})
     resposta = RedirectResponse(url=volta or "/", status_code=303)
     por_cookie_da_sessao(resposta, token)
     return resposta

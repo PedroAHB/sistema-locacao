@@ -5,6 +5,7 @@ banco, então nem uma cópia do banco ou do backup permite entrar com a sessão 
 guardada em texto puro: só um hash com sal (PBKDF2, biblioteca padrão do Python, sem dependência nova).
 Quem sabe a senha a troca na tela "Minha conta" (trocar_senha); quem a esqueceu usa o "Redefinir Senha.bat" no computador do sistema (redefinir_senha)."""
 import hashlib
+import logging
 import math
 import secrets
 import sqlite3
@@ -14,6 +15,8 @@ from collections import namedtuple
 
 from app.database import get_connection
 from app.relogio import TOLERANCIA_DO_RELOGIO_MINUTOS
+
+logger = logging.getLogger("locacao")
 
 _ITERACOES = 600_000          # OWASP Password Storage Cheat Sheet para PBKDF2-HMAC-SHA256 (AUD-05 da auditoria de 08/12/2026)
 _ITERACOES_ANTIGAS = 200_000  # hash no formato antigo "sal:hash" (sem o número gravado): ainda vale e é regravado no novo na próxima entrada certa
@@ -180,7 +183,17 @@ def _conferir_senha(nome_usuario, senha, aparelho):
             except sqlite3.Error:
                 pass          # banco ocupado: a pessoa entra do mesmo jeito e o hash é regravado no próximo login
         return row["nome_usuario"], vigente
+    _anotar_senha_errada(nome_usuario, row, aparelho)
     return None
+
+
+def _anotar_senha_errada(nome_usuario, row, aparelho):
+    """A linha da tela Atividade. Nunca leva a senha, nem o que foi digitado no lugar do usuário quando não é de ninguém (pode ser a senha, no campo errado). Só escreve quando
+    a senha foi mesmo conferida: durante o bloqueio, nada, para ninguém encher de fora um arquivo que não é apagado."""
+    espera = segundos_bloqueado(nome_usuario, aparelho)
+    logger.warning("[ATIVIDADE] %s, do aparelho %s.%s",
+                   f"Senha errada na conta {row['nome_usuario']}" if row else "Tentativa de entrar com um usuário que não existe ou está desativado", aparelho,
+                   f" Login bloqueado nesse aparelho por {texto_de_espera(espera)}." if espera else "")
 
 
 def _hash_token(token: str) -> str:

@@ -78,7 +78,7 @@ class _FormatoDaAtividade(logging.Formatter):
     """Põe quem fez no lugar fixo do começo da linha, de onde a tela Atividade lê o nome (ver com_quem_fez)."""
 
     def formatMessage(self, record):
-        record.message = com_quem_fez(record.message, _usuario_do_pedido.get())
+        record.message = com_quem_fez(record.message, getattr(record, "quem", None) or _usuario_do_pedido.get())
         return super().formatMessage(record)
 
 

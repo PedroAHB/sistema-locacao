@@ -4,7 +4,7 @@ Achado ACH-10 da auditoria de 05/10/2026: a suíte entrava no sistema sempre com
 conferir o hash, registrar a falha) e o bloqueio por tentativas nunca eram executados. Aqui o servidor sobe de verdade num banco temporário, com senhas SÓ DE
 TESTE (as variáveis de ambiente de BaseComServidor; nada é escrito na tela) e cada passo passa pelo formulário de login.
 
-- senha certa: entra, recebe o cookie da sessão (só para o servidor ler, SameSite, uma semana) e o cookie abre as telas; usuário sem diferenciar maiúscula;
+- senha certa: entra, recebe o cookie da sessão (só para o servidor ler, SameSite, 15 dias) e o cookie abre as telas; usuário sem diferenciar maiúscula;
 - senha errada, usuário que não existe e campo vazio: voltam para o login com a mensagem, sem cookie, sem sessão;
 - 5 erros seguidos bloqueiam o usuário (30 s, depois 2 min, depois 10 min), mesmo com a senha certa; os outros usuários seguem livres; passado o prazo, entra;
 - acertar zera as tentativas erradas; usuário desativado não entra; sair apaga a sessão e o cookie.

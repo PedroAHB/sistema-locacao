@@ -1,6 +1,6 @@
 """Login do sistema — contas fixas (sem autocadastro). A sessão fica guardada no banco (tabela `sessoes`),
 e por isso reiniciar o sistema NÃO desconecta ninguém: quem estava logado continua logado, até a sessão
-vencer (7 dias, o mesmo prazo do cookie) ou alguém sair. Do token da sessão só o hash (SHA-256) vai para o
+vencer (15 dias, o mesmo prazo do cookie) ou alguém sair. Do token da sessão só o hash (SHA-256) vai para o
 banco, então nem uma cópia do banco ou do backup permite entrar com a sessão de alguém. Senha nunca é
 guardada em texto puro: só um hash com sal (PBKDF2, biblioteca padrão do Python, sem dependência nova).
 Quem sabe a senha a troca na tela "Minha conta" (trocar_senha); quem a esqueceu usa o "Redefinir Senha.bat" no computador do sistema (redefinir_senha)."""
@@ -18,7 +18,7 @@ from app.relogio import TOLERANCIA_DO_RELOGIO_MINUTOS
 _ITERACOES = 600_000          # OWASP Password Storage Cheat Sheet para PBKDF2-HMAC-SHA256 (AUD-05 da auditoria de 08/12/2026)
 _ITERACOES_ANTIGAS = 200_000  # hash no formato antigo "sal:hash" (sem o número gravado): ainda vale e é regravado no novo na próxima entrada certa
 COOKIE_SESSAO = "locacao_sessao"
-DURACAO_SESSAO = 60 * 60 * 24 * 7  # segundos (uma semana) — vale também para o cookie (max_age)
+DURACAO_SESSAO = 60 * 60 * 24 * 15  # segundos (15 dias, decisão do dono em 30/12/2026; antes eram 7) — vale também para o cookie (max_age)
 _TOLERANCIA_DO_RELOGIO = TOLERANCIA_DO_RELOGIO_MINUTOS * 60       # segundos: um login criado até 10 minutos "à frente" do relógio de agora ainda é de agora
 
 # Bloqueio de tentativas de login — mesmo padrão do dicionário de sessões acima
@@ -215,8 +215,8 @@ def usuario_da_sessao(token: str):
     if not token:
         return None
     agora = int(time.time())
-    # vale o menor entre o prazo gravado e "uma semana desde o login": uma sessão aberta quando o prazo era de 30 dias
-    # (ainda com data de vencimento lá na frente) também deixa de valer depois de 7 dias. E um login criado com data do FUTURO não vale: o relógio do computador estava adiantado
+    # vale o menor entre o prazo gravado e "15 dias desde o login": uma sessão aberta quando o prazo era de 30 dias
+    # (ainda com data de vencimento lá na frente) também deixa de valer depois de 15 dias. E um login criado com data do FUTURO não vale: o relógio do computador estava adiantado
     # quando a pessoa entrou e, corrigido o relógio, ele valeria por quase o tempo do adiantamento (1 ano de relógio adiantado = 1 ano de login). A pessoa entra de novo uma vez.
     conn = get_connection()
     linha = conn.execute(

@@ -152,7 +152,7 @@ class TestTrocar(_Base):
         self.assertNotEqual(self.token, antiga)
         self.assertFalse(self._tem_sessao(antiga))                             # uma cópia da sessão de antes da troca também deixa de valer
         self.assertTrue(self._tem_sessao(self.token))                          # quem trocou continua entrado, com a sessão nova
-        for trecho in ("HttpOnly", "Max-Age=604800", "SameSite=lax"):
+        for trecho in ("HttpOnly", "Max-Age=1296000", "SameSite=lax"):
             self.assertIn(trecho, r.cabecalhos["set-cookie"])
         self.assertEqual(self._pedido("GET", "/clientes").status, 200)
         self.assertTrue(self._tem_sessao(do_outro))                            # a sessão de OUTRA conta não é tocada

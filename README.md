@@ -26,6 +26,7 @@ equipamentos, preços e financeiro em um só lugar — no lugar de planilhas sol
 9. [Problemas comuns e o que fazer](#9-problemas-comuns-e-o-que-fazer)
 10. [Para quem for mexer no código (parte técnica)](#10-para-quem-for-mexer-no-código-parte-técnica)
 11. [Licença](#11-licença)
+12. [Política de segurança](#12-política-de-segurança)
 
 ---
 
@@ -228,8 +229,8 @@ simples:
    sistema (poucos segundos);
 3. Entre com o seu usuário e a sua senha e use normalmente, como qualquer site. O login **continua
    valendo depois que o sistema é fechado e aberto de novo** (ou o computador é reiniciado): você só
-   precisa entrar outra vez depois de 7 dias (uma semana) ou se clicar em **"Sair"** (no menu lateral). (Se o relógio do computador estiver
-   adiantado quando você entra e depois for corrigido, esse login deixa de valer e o sistema pede a senha de novo uma vez: assim ele nunca vale mais que a semana.) Quando o login vence com uma tela aberta e você clica em algum link, o sistema pede a senha e, **depois de entrar, abre a tela que você estava abrindo** (com a busca e o filtro que ela tinha), e não o Dashboard; vale também para quem estava mandando um formulário (volta para a tela do formulário; o que foi digitado nele não é guardado). O sistema só volta para telas dele mesmo, nunca para o endereço de outro site. Para trocar a sua senha, use **"Minha conta"** (seção [3.4](#34-trocar-a-minha-senha-e-o-que-fazer-se-eu-esquecer));
+   precisa entrar outra vez depois de 15 dias ou se clicar em **"Sair"** (no menu lateral). (Se o relógio do computador estiver
+   adiantado quando você entra e depois for corrigido, esse login deixa de valer e o sistema pede a senha de novo uma vez: assim ele nunca vale mais que os 15 dias.) Quando o login vence com uma tela aberta e você clica em algum link, o sistema pede a senha e, **depois de entrar, abre a tela que você estava abrindo** (com a busca e o filtro que ela tinha), e não o Dashboard; vale também para quem estava mandando um formulário (volta para a tela do formulário; o que foi digitado nele não é guardado). O sistema só volta para telas dele mesmo, nunca para o endereço de outro site. Para trocar a sua senha, use **"Minha conta"** (seção [3.4](#34-trocar-a-minha-senha-e-o-que-fazer-se-eu-esquecer));
 4. Para encerrar o sistema de verdade, feche a **janela preta** (pode minimizá-la
    enquanto usa o sistema, só não feche).
 
@@ -2050,3 +2051,42 @@ usar, copiar, modificar, distribuir e vender o sistema, de graça, desde que man
 resultados e por fazer os backups (seção [6](#6-backup--como-proteger-os-dados)).
 
 A fonte **Inter** (`app/static/fonts/`) tem licença própria, a SIL Open Font License (arquivo `OFL-Inter.txt`).
+
+## 12. Política de segurança
+
+O combinado para quem usa e para quem cuida do sistema. Escrita em 30/12/2026; mude aqui quando uma regra mudar.
+
+### Quem entra
+
+- **Uma conta por pessoa**, e a senha não se empresta: é pelo nome da conta que a tela **Atividade** diz quem fez cada coisa. Cada pessoa nova ganha a própria conta pelo `Criar Usuario.bat`.
+- A senha tem pelo menos 8 caracteres e não é a mesma do e-mail nem do banco (seção [3.4](#34-trocar-a-minha-senha-e-o-que-fazer-se-eu-esquecer)).
+- O login vale **15 dias** em cada aparelho. Em aparelho que não é seu, clique em **"Sair"** ao terminar.
+- Toda conta pode ver, mudar, excluir e baixar tudo. Por isso só tem conta quem trabalha com os contratos.
+- Quando alguém deixa a empresa, ponha uma senha nova na conta dela com o `Redefinir Senha.bat` no mesmo dia e não a conte a ninguém: quem estava com a conta aberta é desconectado na hora.
+
+### Onde o sistema funciona
+
+- Só no computador onde está instalado e nos aparelhos da **mesma rede**. Nunca abra a porta do sistema no roteador nem o ponha na internet.
+- Na rede, o endereço é `http://`, sem cifra. Use só no Wi-Fi da empresa, com senha, e deixe os visitantes em outra rede.
+- O computador do sistema fica com o Windows e o antivírus em dia e com a tela bloqueada quando ninguém está usando.
+
+### Os dados
+
+- O sistema guarda nome, CPF ou CNPJ, endereço e telefones dos clientes, os contratos e o financeiro. Servem para alugar, entregar, cobrar e prestar contas, e não para outra coisa.
+- A pasta `data/` nunca vai para o GitHub, para o e-mail nem para o WhatsApp. O mesmo vale para backup, planilha e PDF com dados de vários clientes.
+- **Uma cópia fora do computador a cada 30 dias**, no máximo (o Dashboard avisa). Ela vai sem as senhas, mas **leva os dados dos clientes**: guarde o pendrive trancado (seção [6](#6-backup--como-proteger-os-dados)).
+- Os registros da **Atividade** ficam guardados para sempre. Os outros registros, que são técnicos, têm tamanho máximo e apagam os mais antigos.
+
+### As atualizações
+
+- O GitHub avisa das falhas conhecidas nas bibliotecas, e toda semana propõe as versões novas. Nenhuma entra sem passar pelos testes (seção [10](#10-para-quem-for-mexer-no-código-parte-técnica)).
+
+### Se algo der errado
+
+| O que houve | O que fazer, nesta ordem |
+|---|---|
+| Alguém descobriu uma senha | 1. Troque a senha em **Minha conta** ou no `Redefinir Senha.bat`: os outros logins daquela conta caem. 2. Confira na **Atividade** o que foi feito com ela |
+| Celular ou computador de alguém sumiu | Troque a senha da conta que estava aberta nele |
+| O computador do sistema ou o pendrive sumiu | 1. Troque as senhas do sistema e as que estavam salvas no navegador. 2. Recupere os dados pela cópia de fora (`COMO RECUPERAR.txt`). 3. Anote o dia e quais dados havia nele e procure orientação sobre avisar os clientes e a ANPD: a LGPD pede esse aviso quando há risco para as pessoas, e o prazo é curto |
+| Dados mudados ou apagados sem explicação | 1. Não apague nada. 2. Veja a **Atividade**. 3. Copie a pasta `data/` antes de restaurar um backup |
+| Suspeita de vírus ou invasão no computador | 1. Tire-o da rede (cabo e Wi-Fi). 2. Não ligue nele o pendrive da cópia. 3. Chame quem cuida do sistema |

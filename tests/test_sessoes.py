@@ -91,40 +91,40 @@ class TestSessoesNoBanco(unittest.TestCase):
         (linha,) = self._sql("SELECT * FROM sessoes")
         self.assertAlmostEqual(linha["expira_em"] - linha["criado_em"], auth.DURACAO_SESSAO, delta=1)
         self.assertGreaterEqual(linha["criado_em"], antes)
-        self.assertEqual(auth.DURACAO_SESSAO, 60 * 60 * 24 * 7)  # uma semana
+        self.assertEqual(auth.DURACAO_SESSAO, 60 * 60 * 24 * 15)  # 15 dias
 
-    def test_o_login_vale_uma_semana_e_nao_mais_que_isso(self):
+    def test_o_login_vale_15_dias_e_nao_mais_que_isso(self):
         dia = 60 * 60 * 24
         token = auth.criar_sessao("admin")
-        self._sql("UPDATE sessoes SET criado_em = ?, expira_em = ?", int(time.time()) - 6 * dia, int(time.time()) + dia)
-        self.assertEqual(auth.usuario_da_sessao(token), "admin")  # 6 dias depois do login: ainda vale
-        self._sql("UPDATE sessoes SET criado_em = ?, expira_em = ?", int(time.time()) - 8 * dia, int(time.time()) - 1 * dia + 7 * dia)
-        self.assertIsNone(auth.usuario_da_sessao(token))  # 8 dias depois do login: pede a senha de novo
+        self._sql("UPDATE sessoes SET criado_em = ?, expira_em = ?", int(time.time()) - 14 * dia, int(time.time()) + dia)
+        self.assertEqual(auth.usuario_da_sessao(token), "admin")  # 14 dias depois do login: ainda vale
+        self._sql("UPDATE sessoes SET criado_em = ?, expira_em = ?", int(time.time()) - 16 * dia, int(time.time()) + 6 * dia)
+        self.assertIsNone(auth.usuario_da_sessao(token))  # 16 dias depois do login: pede a senha de novo
 
-    def test_sessao_aberta_no_tempo_dos_30_dias_tambem_vence_em_uma_semana(self):
+    def test_sessao_aberta_no_tempo_dos_30_dias_tambem_vence_em_15_dias(self):
         dia = 60 * 60 * 24
         agora = int(time.time())
         # como as sessões eram gravadas antes: vencimento 30 dias depois do login
         antiga = "a" * 64
         recente = "b" * 64
-        for token, dias_atras in ((antiga, 8), (recente, 2)):
+        for token, dias_atras in ((antiga, 16), (recente, 8)):
             self._sql("INSERT INTO sessoes (token_hash, usuario, criado_em, expira_em) VALUES (?, 'operador', ?, ?)",
                       hashlib.sha256(token.encode()).hexdigest(), agora - dias_atras * dia, agora - dias_atras * dia + 30 * dia)
         self.assertIsNone(auth.usuario_da_sessao(antiga))
         self.assertEqual(auth.usuario_da_sessao(recente), "operador")
-        auth.criar_sessao("admin")  # ao abrir outra sessão, a que passou de uma semana é apagada da tabela
+        auth.criar_sessao("admin")  # ao abrir outra sessão, a que passou de 15 dias é apagada da tabela
         restantes = {r["usuario"] for r in self._sql("SELECT usuario FROM sessoes")}
         self.assertEqual(len(self._sql("SELECT * FROM sessoes")), 2)
         self.assertEqual(restantes, {"operador", "admin"})
 
-    def test_o_cookie_do_navegador_tambem_dura_uma_semana(self):
+    def test_o_cookie_do_navegador_tambem_dura_15_dias(self):
         from unittest import mock
         from app.routers import auth as rota
         with mock.patch.object(rota, "autenticar", return_value=("admin", "hash")), mock.patch.object(rota, "criar_sessao", return_value="tok"):
             resposta = rota.login_confirmar(mock.Mock(client=None), nome_usuario="admin", senha="qualquer")
         cookie = resposta.headers["set-cookie"]
         self.assertIn(f"{auth.COOKIE_SESSAO}=tok", cookie)
-        self.assertIn("Max-Age=604800", cookie)  # 7 dias em segundos
+        self.assertIn("Max-Age=1296000", cookie)  # 15 dias em segundos
         self.assertIn("HttpOnly", cookie)
 
     def test_usuario_desativado_perde_a_sessao(self):

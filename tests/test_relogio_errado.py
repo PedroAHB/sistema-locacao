@@ -2,7 +2,7 @@
 19/10/2026.
 
 Um relógio adiantado derrubava o login de todos e, pior, o login criado nessa hora continuava valendo por quase o tempo do adiantamento depois de corrigido o relógio (1 ano de relógio
-adiantado = 1 ano de login; o normal é 7 dias). Decisão do dono (20/10): o login criado com data do futuro (mais de 10 minutos à frente do relógio de agora) deixa de valer, e toda tela
+adiantado = 1 ano de login; o normal é 15 dias). Decisão do dono (20/10): o login criado com data do futuro (mais de 10 minutos à frente do relógio de agora) deixa de valer, e toda tela
 compara o relógio do navegador com o do servidor e avisa quando passam de 10 minutos de diferença. O aviso de backup do Dashboard fica como era (não foi ampliado).
 
 Sobe o sistema inteiro com um banco temporário; nunca toca o banco real.
@@ -64,11 +64,11 @@ class TestLoginCriadoComODataDoFuturo(BaseComServidor):
             self.assertIsNone(auth.usuario_da_sessao(token))                                    # para o relógio atrasado, o login é "do futuro"
         self.assertEqual(auth.usuario_da_sessao(token), "admin")                                # corrigido: continua valendo (a sessão não foi apagada)
 
-    def test_o_prazo_de_7_dias_continua(self):
+    def test_o_prazo_de_15_dias_continua(self):
         token = auth.criar_sessao("admin")
-        with _com_o_relogio_em(6 * DIA):
+        with _com_o_relogio_em(14 * DIA):
             self.assertEqual(auth.usuario_da_sessao(token), "admin")
-        with _com_o_relogio_em(8 * DIA):
+        with _com_o_relogio_em(16 * DIA):
             self.assertIsNone(auth.usuario_da_sessao(token))
 
     def test_o_proximo_login_apaga_os_logins_do_futuro_de_todo_mundo(self):
